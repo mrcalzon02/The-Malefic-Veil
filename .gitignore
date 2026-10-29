@@ -14,3 +14,15 @@ assets/source_working.blend
 previews/
 reports/*.log
 *.blend1
+
+# Local-first multiplayer private runtime state
+/network-profile/
+/server-network/
+keystore.pass
+room.secret
+server.p12
+room.verifier*
+invitation.secret
+
+/gpu-client/target/
+/logs/

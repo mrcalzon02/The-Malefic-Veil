@@ -134,7 +134,7 @@ public final class ArenaSystems {
         SIGNAL_RELAY=47,SECURITY_GRID=48,FUEL_REFINERY=49,
         TERROR_COLLECTOR=50,NUTRIENT_DIGESTOR=51,
         UNRAVELED_DEFENSE_WORKS=52,PENITENT_WARD_SANCTUM=53,
-        BEGOTTEN_ORGAN_LATTICE=54;
+        BEGOTTEN_ORGAN_LATTICE=54,UNRAVELED_RESILIENCE_GRID=55;
     public static final class Player {
         public final int id;
         public final CharacterProgression progression=new CharacterProgression();
@@ -604,11 +604,12 @@ public final class ArenaSystems {
             case UNRAVELED_DEFENSE_WORKS -> "unraveled-defense-works";
             case PENITENT_WARD_SANCTUM -> "penitent-ward-sanctum";
             case BEGOTTEN_ORGAN_LATTICE -> "begotten-organ-lattice";
+            case UNRAVELED_RESILIENCE_GRID -> "resilience-grid";
             default -> null;
         };
     }
     public static int kindForFacility(String facility){
-        for(int kind=UNRAVELED_SCRAP_OUTPOST;kind<=BEGOTTEN_ORGAN_LATTICE;kind++)
+        for(int kind=UNRAVELED_SCRAP_OUTPOST;kind<=UNRAVELED_RESILIENCE_GRID;kind++)
             if(java.util.Objects.equals(factionFacility(kind),facility))return kind;
         return -1;
     }
@@ -624,7 +625,8 @@ public final class ArenaSystems {
             case PENITENT_RELIQUARY,PENITENT_CANTOR_DAIS,PENITENT_CHOIR_RELAY,
                 TERROR_COLLECTOR,PENITENT_WARD_SANCTUM ->
                 CharacterRoster.Faction.THE_PENITENT;
-            case UNRAVELED_PRESSURE_SHOP,UNRAVELED_SENSOR_LAB,UNRAVELED_DEFENSE_WORKS ->
+            case UNRAVELED_PRESSURE_SHOP,UNRAVELED_SENSOR_LAB,UNRAVELED_DEFENSE_WORKS,
+                UNRAVELED_RESILIENCE_GRID ->
                 CharacterRoster.Faction.THE_UNRAVELED;
             default -> null;
         };
@@ -662,6 +664,7 @@ public final class ArenaSystems {
             case UNRAVELED_DEFENSE_WORKS -> "unraveled-defense-scanner";
             case PENITENT_WARD_SANCTUM -> "penitent-sanctify-shell";
             case BEGOTTEN_ORGAN_LATTICE -> "begotten-pulse-organ";
+            case UNRAVELED_RESILIENCE_GRID -> "resilience-core";
             default -> null;
         };
     }
@@ -733,7 +736,7 @@ public final class ArenaSystems {
         Player p=player(id);
         if(p==null||p.dead)return new BuildReview(false,"DEAD_OR_MISSING",0,0,0,0);
         if(vehicles.carDrivenBy(id)>=0)return new BuildReview(false,"IN_VEHICLE",0,0,0,0);
-        if(kind<0||kind>BEGOTTEN_ORGAN_LATTICE)return new BuildReview(false,"UNKNOWN_STRUCTURE",0,0,0,0);
+        if(kind<0||kind>UNRAVELED_RESILIENCE_GRID)return new BuildReview(false,"UNKNOWN_STRUCTURE",0,0,0,0);
         int price=kind>=FIELD_FIRE?0:
             kind==CAMP_STAKE?35:kind==0?(p.classId==0?60:100):kind==1?75:kind==2?120:45;
         int supplies=kind>=FIELD_FIRE?0:
@@ -760,9 +763,15 @@ public final class ArenaSystems {
             CharacterRoster.Faction needed=facilityFaction(kind);
             if(needed!=null&&factions.faction(p.accountKey)!=needed)
                 return new BuildReview(false,"WRONG_FACTION_FACILITY",price,supplies,x,y);
-            if(world.devices.stream().anyMatch(d->d.hp>0&&d.kind==kind&&
-               p.accountKey.equals(d.ownerKey)))
+            long ownedKind=world.devices.stream().filter(d->d.hp>0&&d.kind==kind&&
+                p.accountKey.equals(d.ownerKey)).count();
+            // Incursion's 25-load work requires two individually funded plants.
+            if(ownedKind>=(kind==GENERATOR?2:1))
                 return new BuildReview(false,"ALREADY_OWNS_FACTION_SITE",price,supplies,x,y);
+            if(kind==GENERATOR&&world.devices.stream().anyMatch(d->
+                d.hp>0&&d.kind==GENERATOR&&p.accountKey.equals(d.ownerKey)&&
+                Math.hypot(d.x-x,d.y-y)<1.0))
+                return new BuildReview(false,"GENERATOR_CLEARANCE",price,supplies,x,y);
             boolean ownsCamp=world.devices.stream().anyMatch(d->
                 d.hp>0&&d.kind==CAMP_STAKE&&p.accountKey.equals(d.ownerKey)&&
                 Math.hypot(x-d.x,y-d.y)<=8);
@@ -951,8 +960,8 @@ public final class ArenaSystems {
                    Math.hypot(crate.x-device.x,crate.y-device.y)>5.5)continue;
                 if(process.utilityDemand()>0){
                     boolean powered=process.era().ordinal()>=CraftingEraRegistry.Era.ELECTRIC.ordinal()?
-                        ElectricUtility.available(world.devices,device,
-                            process.utilityDemand(),Map.of(),lastUtilityTickMs)!=null:
+                        !ElectricUtility.allocation(world.devices,device,
+                            process.utilityDemand(),Map.of(),lastUtilityTickMs).isEmpty():
                         SteamUtility.available(world.devices,device,
                             process.utilityDemand(),Map.of(),lastUtilityTickMs)!=null;
                     if(!powered)continue;
@@ -1030,11 +1039,11 @@ public final class ArenaSystems {
                 d.factoryHold="WAIT_WITNESS";
                 continue;
             }
-            World.Device generator=ElectricUtility.available(world.devices,d,
+            Map<World.Device,Integer> sources=ElectricUtility.allocation(world.devices,d,
                 recipe.utilityDemand(),allocated,ms);
-            if(generator==null){
-                d.factoryHold=ElectricUtility.available(world.devices,d,
-                    recipe.utilityDemand(),Map.of(),ms)==null?
+            if(sources.isEmpty()){
+                d.factoryHold=ElectricUtility.allocation(world.devices,d,
+                    recipe.utilityDemand(),Map.of(),ms).isEmpty()?
                     "WAIT_POWER":"WAIT_CAPACITY";
                 continue;
             }
@@ -1052,7 +1061,8 @@ public final class ArenaSystems {
                 // cycle must independently obtain genuine ingredients/power.
                 if(!AutomationOrders.repeating(d.queuedRecipeId))
                     d.queuedRecipeId="";
-                allocated.merge(generator,recipe.utilityDemand(),Integer::sum);
+                for(var source:sources.entrySet())
+                    allocated.merge(source.getKey(),source.getValue(),Integer::sum);
                 paid=true;
                 break;
             }
@@ -1130,15 +1140,16 @@ public final class ArenaSystems {
             }
             if(recipe.era().ordinal()>=CraftingEraRegistry.Era.ELECTRIC.ordinal()&&
                recipe.utilityDemand()>0&&d.productionMs<needMs){
-                World.Device generator=ElectricUtility.available(world.devices,d,
+                Map<World.Device,Integer> sources=ElectricUtility.allocation(world.devices,d,
                     recipe.utilityDemand(),electricDraw,ms);
-                if(generator==null){
-                    d.factoryHold=ElectricUtility.available(world.devices,d,
-                        recipe.utilityDemand(),Map.of(),ms)==null?
+                if(sources.isEmpty()){
+                    d.factoryHold=ElectricUtility.allocation(world.devices,d,
+                        recipe.utilityDemand(),Map.of(),ms).isEmpty()?
                         "WAIT_POWER":"WAIT_CAPACITY";
                     continue;
                 }
-                electricDraw.merge(generator,recipe.utilityDemand(),Integer::sum);
+                for(var source:sources.entrySet())
+                    electricDraw.merge(source.getKey(),source.getValue(),Integer::sum);
                 advanceFactionBatch(d,ms);
             }else if(recipe.utilityDemand()>0&&d.productionMs<needMs){
                 World.Device boiler=SteamUtility.available(world.devices,d,
@@ -1433,8 +1444,8 @@ public final class ArenaSystems {
             boolean electric=job.era().ordinal()>=
                 CraftingEraRegistry.Era.ELECTRIC.ordinal();
             boolean on=electric?
-                ElectricUtility.available(world.devices,d,job.utilityDemand(),
-                    Map.of(),lastUtilityTickMs)!=null:
+                !ElectricUtility.allocation(world.devices,d,job.utilityDemand(),
+                    Map.of(),lastUtilityTickMs).isEmpty():
                 SteamUtility.available(world.devices,d,job.utilityDemand(),
                     Map.of(),lastUtilityTickMs)!=null;
             if(!on)return electric?"WAIT_POWER":"WAIT_STEAM";

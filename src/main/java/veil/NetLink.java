@@ -56,17 +56,20 @@ public final class NetLink implements AutoCloseable {
     public final int id;
     public final ConcurrentHashMap<Integer,Remote> others=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,Car> cars=new ConcurrentHashMap<>();
+    private volatile java.util.List<GpuMachineWire.Operating> operatingMachines=java.util.List.of();
+    public java.util.List<GpuMachineWire.Operating> operatingMachines(){return operatingMachines;}
+
     public final ConcurrentHashMap<Integer,NpcRank> npcRanks=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,AiActor> aiActors=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<String,Integer> survivalInventory=new ConcurrentHashMap<>();
 
     public final ConcurrentHashMap<Integer,ResourceNode> resourceNodes=new ConcurrentHashMap<>();
-    public final ConcurrentLinkedQueue<String> harvestResults=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<String> harvestResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentHashMap<Integer,SalvageNode> salvageNodes=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Long,LooseItem> looseItems=new ConcurrentHashMap<>();
-    public final ConcurrentLinkedQueue<String> itemResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> arsenalResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<Integer> arsenalPicked=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<String> itemResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> arsenalResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<Integer> arsenalPicked=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentHashMap<Integer,Integer> benchTiers=new ConcurrentHashMap<>();
     private volatile ArsenalSystems.View arsenalView;
     private volatile java.util.List<ArsenalSystems.Effect> arsenalEffects=java.util.List.of();
@@ -86,22 +89,22 @@ public final class NetLink implements AutoCloseable {
     public final ConcurrentHashMap<Integer,String> truckCargo=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,CargoYard> cargoYards=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,CargoDrop> cargoDrops=new ConcurrentHashMap<>();
-    public final ConcurrentLinkedQueue<String> cargoResults=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<String> cargoResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentHashMap<String,Integer> campStock=new ConcurrentHashMap<>();
-    public final ConcurrentLinkedQueue<String> campStockResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> factoryResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> factionResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> craftResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> consumeResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> rideResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<Integer> pickedUp=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<DeviceEvent> structures=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<String> campStockResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> factoryResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> factionResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> craftResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> consumeResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> rideResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<Integer> pickedUp=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<DeviceEvent> structures=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentHashMap<Integer,FieldEvent> activeFields=new ConcurrentHashMap<>();
-    public final ConcurrentLinkedQueue<FieldBurst> fieldBursts=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<String> fieldResults=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<NpcEvent> npcs=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<ShotEvent> shots=new ConcurrentLinkedQueue<>();
-    public final ConcurrentLinkedQueue<BuildEvent> buildResults=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<FieldBurst> fieldBursts=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<String> fieldResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<NpcEvent> npcs=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<ShotEvent> shots=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<BuildEvent> buildResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     private final AtomicLong shotIds=new AtomicLong();
     private volatile Self self;
     private volatile String accountKey;
@@ -116,32 +119,38 @@ public final class NetLink implements AutoCloseable {
         long elapsed=TimeUnit.NANOSECONDS.toMillis(Math.max(0,System.nanoTime()-respawnTimerReceivedAt));
         return Math.max(0,respawnRemainingMs-elapsed);
     }
-    public final ConcurrentLinkedQueue<String> respawnResults=new ConcurrentLinkedQueue<>();
+    public final ConcurrentLinkedQueue<String> respawnResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     /** Authenticated, authoritative inspection for one nearby owned factory. */
     public volatile ArenaSystems.FactoryInspection factoryInspection;
     public volatile ArenaSystems.ConveyorInspection conveyorInspection;
     public volatile ArenaSystems.ProductionOverview productionOverview;
+    private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed){}
+    private static Greeting greet(Socket socket,String host,int port,boolean legacy)throws IOException{
+        try{
+            socket.setSoTimeout(4000);
+            BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            PrintWriter writer=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true);
+            String hello=hbnet.Lines.read(reader,16384);String[] parts=hello==null?new String[0]:hello.split("\\|");
+            if(parts.length!=4||!parts[0].equals("WELCOME")||!parts[3].equals("3"))throw hbnet.Hbnet.failure();
+            int id=Integer.parseInt(parts[1]);long seed=Long.parseLong(parts[2]);
+            if(id<1)throw hbnet.Hbnet.failure();
+            if(legacy)writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
+            if(writer.checkError())throw hbnet.Hbnet.failure();socket.setSoTimeout(0);return new Greeting(reader,writer,id,seed);
+        }catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
+    }
+    private void overflow(){connected=false;try{if(socket!=null)socket.close();}catch(IOException ignored){}}
     public NetLink(String host,int port)throws IOException {
-        socket=new Socket();
-        socket.connect(new InetSocketAddress(host,port),4000);
-        // A TCP peer can accept and then never send WELCOME. Bound the
-        // handshake too, or cancel/back leaves a stuck background client.
-        socket.setSoTimeout(4000);
-        BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        writer=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true);
-        String hello=reader.readLine();
-        socket.setSoTimeout(0);
-        String[] parts=hello==null?new String[0]:hello.split("\\|");
-        if(parts.length!=4||!parts[0].equals("WELCOME")||!parts[3].equals("3"))
-            throw new IOException("Unsupported or invalid LAN protocol");
-        try{id=Integer.parseInt(parts[1]);seed=Long.parseLong(parts[2]);}
-        catch(NumberFormatException e){throw new IOException("Malformed host greeting",e);}
-        writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
-        if(writer.checkError())throw new IOException("Authentication greeting not sent");
+        this(host,port,null);
+    }
+    public NetLink(String host,int port,hbnet.Hbnet.Client transport)throws IOException {
+        socket=transport==null?new Socket():transport.connect(host,port);
+        if(transport==null)try{socket.connect(new InetSocketAddress(hbnet.Hbnet.lanAddress(host),port),4000);}catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
+        Greeting greeting=greet(socket,host,port,transport==null);
+        BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();
         Thread t=new Thread(()->{
             String line;
             try{
-                while((line=reader.readLine())!=null){
+                while((line=hbnet.Lines.read(reader,16384))!=null){
                     String[] s=line.split("\\|");
                     try{
                         switch(s[0]){
@@ -239,6 +248,14 @@ public final class NetLink implements AutoCloseable {
                             }
                             case "FIELD_THROW_RESULT" -> {
                                 if(s.length==3)fieldResults.add(s[1]+"|"+s[2]);
+                            }
+                            case "MACHINE_AUDIO" -> {
+                                try{operatingMachines=GpuMachineWire.decode(line);}
+                                catch(IllegalArgumentException invalid){
+                                    // Fail silent instead of inventing active machinery
+                                    // from malformed or stale host packets.
+                                    operatingMachines=java.util.List.of();
+                                }
                             }
                             case "DEVICE" -> {
                                 if(s.length==6)structures.add(new DeviceEvent(Integer.parseInt(s[1]),

@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/classes
-          javac --release 17 -encoding UTF-8 -d build/classes src/main/java/veil/*.java src/main/java/dev/mrcalzon/water/*.java
+          javac --release 17 -encoding UTF-8 -d build/classes src/main/java/hbnet/*.java src/main/java/veil/*.java src/main/java/dev/mrcalzon/water/*.java
           java -cp build/classes veil.WorldDayNightTest
           java -cp build/classes veil.UrbanLightingTest
       - name: Resolve pinned standalone Beckenburg editor dependency
@@ -90,6 +90,8 @@ jobs:
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'org/beckenburg/editor/EditorProject.class'
           test -s gpu-client/target/MaleficVeil-GPU.jar
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'veil/gpu/GpuKenneyPreview.class'
+          jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'veil-original-art/pack02/malefic-veil-64.png'
+          jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'veil-original-art/pack02/file-ui.png'
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingRecipeIndexTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.FactionIndustrySeparationTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.FieldWorkbenchRuntimeTest
@@ -99,9 +101,24 @@ jobs:
           test -s build/test-visuals/crafting-completion-catalog.csv
           java -Djava.awt.headless=true -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingIconPacksTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuClientSettingsTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuScreenLayoutTest
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'crafting/icons_index.csv'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'crafting/packs/shared_core_sprites_only.zip'
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAudioBus
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAudioSynthesis
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAudioEventGate
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuWorldAudioGate
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuCombatAudioGate
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuFootstepSurface
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAudioQualityGate
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuIndustryAudioPlanner
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.GpuMachineWire
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuBiomeAudioPlanner
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuDeployableAudioGate
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuVehicleAudioDynamics
+          for sound in Single_click.wav Cathonk.wav Metal_wonk.wav Book_snap.wav Shot.mp3 LAS.mp3 Plas.mp3 Lightning-crackle.mp3 FLAME.mp3 RELOAD.mp3 Coins.wav Drawer.wav Shifting_cloth.wav Granade.wav Bash.mp3; do
+            jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -Fx "audio/library/$sound"
+          done
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'kenney/retro-urban-kit-2.0.zip'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'ggbot/psx-style-cars.zip'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'psx-ui/psx-horror-ui-free-assets.zip'
@@ -186,6 +203,9 @@ jobs:
             timeout 140s java -jar gpu-client/target/MaleficVeil-GPU.jar \
               --frontend-smoke | tee build/test-visuals/unified-menu.log
           grep -q 'PASS GPU_UNIFIED_FRONTEND_MENU' build/test-visuals/unified-menu.log
+          grep -q 'PASS GPU_ULTRAWIDE_MENU_LAYOUT' build/test-visuals/unified-menu.log
+          grep -q 'PASS GPU_LEFT_LOADING_MENU' build/test-visuals/unified-menu.log
+          test -s build/test-visuals/gpu-frontend-loading-left.png
           grep -q 'VEIL_ORIGINAL_UI_ART_READY' build/test-visuals/unified-menu.log
           grep -q 'PASS GPU_FRAME_PRESENTATION_ORIENTATION' build/test-visuals/unified-menu.log
           test -s build/test-visuals/gpu-unified-front-end.png

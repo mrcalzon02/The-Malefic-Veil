@@ -48,6 +48,10 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     private String enemy="normal",loot="normal",address="127.0.0.1",portText="7777";
     private int ai=6,capacity=12;
     private boolean hardcore;
+    private hbnet.LocalProfile network;
+    private int networkPage,networkOffset,selectedServer=-1,selectedFriend=-1;
+    private boolean secureJoin=true,exportArmed;
+    private String roomSecret="",serverFingerprint="",friendCard="",friendLabel="",friendNotes="";
     private WorldCreationConfig chosenWorld;
     private CharacterRoster.Faction faction=CharacterRoster.Faction.THE_UNRAVELED;
     private volatile MaleficVeil ready;
@@ -65,6 +69,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         DesktopDiagnostics.install("desktop");
         DesktopDiagnostics.note("UNIFIED_GPU_MAIN_MENU");
         settings=GpuClientSettings.load();
+        try{network=new hbnet.LocalProfile(java.nio.file.Path.of(System.getProperty("hbnet.profile",System.getProperty("user.home")+"/.malefic-veil/network")));}
+        catch(Exception invalid){message="Local network profile requires recovery (NET-20)";}
         ui=new SpriteBatch();
         skin=new PsxHorrorMenu(true);
         modelPortraits=new GpuItemPortraits();
@@ -76,6 +82,9 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         applyVideo();
         typing=new InputAdapter(){
             @Override public boolean keyDown(int key){
+                if(key==Input.Keys.V&&(Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT)||Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT))&&selected>=0&&selected<entries.size()){
+                    String field=entries.get(selected).textField();if(field!=null){String value=Gdx.app.getClipboard().getContents();if(value==null||value.length()>fieldLimit(field)||value.chars().anyMatch(c->c<32||c>126)){note("Invalid printable ASCII input (NET-01)");return true;}setText(field,value);replaceFieldOnType=false;return true;}
+                }
                 if((key==Input.Keys.A)&&
                     (Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT)||
                      Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT)) &&
@@ -98,7 +107,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                     }else if(!val.isEmpty())setText(field,val.substring(0,val.length()-1));
                     return true;
                 }
-                if(character>=32&&character<=126&&val.length()<50){
+                if(character>=32&&character<=126&&val.length()<fieldLimit(field)){
                     setText(field,(replaceFieldOnType?"":val)+character);
                     replaceFieldOnType=false;
                     return true;
@@ -109,20 +118,59 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         Gdx.input.setInputProcessor(typing);
         rebuild();
     }
+    private static int fieldLimit(String key){return switch(key){case "address"->253;case "port"->5;case "password"->128;case "fingerprint"->64;case "card"->4096;case "notes"->256;default->64;};}
+    private static String masked(String value){return "*".repeat(Math.min(32,value.length()));}
+    private interface NetworkAction{void run()throws Exception;}
+    private void networkAction(NetworkAction action){try{action.run();rebuild(false);}catch(Exception invalid){note("Network action unavailable; check private input (NET-04)");}}
+    private void networkEntries(){
+        if(network==null){item("LOCAL PROFILE RECOVERY REQUIRED",()->{});item("BACK",()->gotoScreen(Screen.HOME));return;}
+        if(networkPage==0){
+            edit("HOST / IP: "+masked(address)+"_","address");edit("PORT: "+masked(portText)+"_","port");
+            edit("FINGERPRINT: "+masked(serverFingerprint)+"_","fingerprint");edit("ROOM KEY: "+masked(roomSecret)+"_","password");
+            item("TRANSPORT: "+(secureJoin?"PINNED TLS":"TRUSTED LAN (UNENCRYPTED)"),()->{secureJoin=!secureJoin;rebuild(false);});
+            item("STREAM SAFE: "+(network.streamSafe()?"ON":"OFF"),()->networkAction(()->network.streamSafe(!network.streamSafe())));
+            item("SAVED SERVERS",()->{networkPage=1;networkOffset=0;rebuild();});item("FRIENDS",()->{networkPage=2;networkOffset=0;rebuild();});
+            item("SELECT FACTION",()->networkAction(()->{hbnet.Hbnet.host(address);hbnet.Hbnet.port(portText);if(secureJoin){hbnet.Hbnet.pin(serverFingerprint);hbnet.Hbnet.password(roomSecret.toCharArray());}chosenWorld=null;gotoScreen(Screen.FACTION);}));
+            item("BACK",()->gotoScreen(Screen.HOME));return;
+        }
+        if(networkPage==1){
+            var saved=network.servers();for(int n=networkOffset;n<Math.min(saved.size(),networkOffset+4);n++){final int at=n;var server=saved.get(n);item(network.serverLabel(server,n),()->{selectedServer=at;address=server.host();portText=Integer.toString(server.port());serverFingerprint=server.pin();friendLabel=server.label();secureJoin=true;networkPage=0;rebuild();});}
+            edit("PRIVATE LABEL: "+masked(friendLabel)+"_","label");
+            item("SAVE / EDIT CURRENT ENDPOINT",()->networkAction(()->network.server(selectedServer>=0&&selectedServer<saved.size()?saved.get(selectedServer).id():null,friendLabel,address,hbnet.Hbnet.port(portText),serverFingerprint)));
+            item("FAVORITE SELECTED",()->networkAction(()->{if(selectedServer>=0&&selectedServer<saved.size())network.favoriteServer(saved.get(selectedServer).id(),!saved.get(selectedServer).favorite());}));
+            item("REMOVE SELECTED",()->networkAction(()->{if(selectedServer>=0&&selectedServer<saved.size()){network.removeServer(saved.get(selectedServer).id());selectedServer=-1;}}));
+            if(saved.size()>4)item("MORE / FIRST",()->{networkOffset=networkOffset+4<saved.size()?networkOffset+4:0;rebuild();});
+        }else if(networkPage==2){
+            var contacts=network.friends();for(int n=networkOffset;n<Math.min(contacts.size(),networkOffset+4);n++){final int at=n;var friend=contacts.get(n);item(network.friendLabel(friend,n)+" / "+friend.state(),()->{selectedFriend=at;friendLabel=friend.label();friendNotes=friend.notes();networkPage=3;rebuild();});}
+            edit("CARD / INVITE: "+masked(friendCard)+"_","card");edit("PRIVATE LABEL: "+masked(friendLabel)+"_","label");
+            item("IMPORT CARD / SIGNED INVITE",()->networkAction(()->{if(friendCard.startsWith("HBI1.")){var invite=hbnet.Invitation.parse(friendCard,"malefic-veil");address=invite.host();portText=Integer.toString(invite.port());serverFingerprint=invite.fingerprint();secureJoin=true;networkPage=0;}else network.importCard(friendCard,friendLabel);friendCard="";}));
+            item(exportArmed?"CONFIRM PRIVATE COPY OF OWN CARD":"EXPORT OWN CARD (PRIVATE CLIPBOARD)",()->networkAction(()->{if(!exportArmed){exportArmed=true;note("Clipboard / other apps may be captured. Select again to confirm.");}else{Gdx.app.getClipboard().setContents(network.identity.card());exportArmed=false;note("Private card copied. Presence is unknown until directly observed.");}}));
+            if(contacts.size()>4)item("MORE / FIRST",()->{networkOffset=networkOffset+4<contacts.size()?networkOffset+4:0;rebuild();});
+        }else{
+            var contacts=network.friends();if(selectedFriend<0||selectedFriend>=contacts.size()){networkPage=2;networkEntries();return;}var friend=contacts.get(selectedFriend);
+            edit("PRIVATE LABEL: "+masked(friendLabel)+"_","label");edit("PRIVATE NOTES: "+masked(friendNotes)+"_","notes");
+            item("SAVE NAME / NOTES / FAVORITE",()->networkAction(()->network.edit(friend.id(),friendLabel,friendNotes,!friend.favorite())));
+            for(var state:hbnet.LocalProfile.ContactState.values())item(state==hbnet.LocalProfile.ContactState.PENDING?"UNBLOCK TO PENDING":state.name(),()->networkAction(()->network.state(friend.id(),state)));
+            item("REMOVE CONTACT",()->networkAction(()->{network.removeFriend(friend.id());networkPage=2;}));
+            item("PRESENCE: UNKNOWN / LAST DIRECT OBSERVATION",()->note("No global friend tracking or arbitrary offline join is available."));
+        }
+        item("BACK",()->{networkPage=0;rebuild();});
+    }
     private String getText(String key){return switch(key){
         case "world"->worldName;case "seed"->seedText;
-        case "address"->address;case "port"->portText;
+        case "address"->address;case "port"->portText;case "password"->roomSecret;case "fingerprint"->serverFingerprint;case "card"->friendCard;case "label"->friendLabel;case "notes"->friendNotes;
         default->throw new IllegalArgumentException("Unknown input");
     };}
     private void setText(String key,String value){
         switch(key){
             case "world"->worldName=value;case "seed"->seedText=value;
-            case "address"->address=value;case "port"->portText=value;
+            case "address"->address=value;case "port"->portText=value;case "password"->roomSecret=value;case "fingerprint"->serverFingerprint=value;case "card"->friendCard=value;case "label"->friendLabel=value;case "notes"->friendNotes=value;
             default->throw new IllegalArgumentException("Unknown input");
         }
         rebuild(false);
     }
     private void gotoScreen(Screen next){
+        if(audio!=null&&screen!=next)audio.panel();
         screen=next;selected=0;rebuild();
         message=switch(next){
             case HOME -> "Select a mode. All setup stays in this window.";
@@ -137,7 +185,18 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             case CONNECTING -> "Connecting... ESC or Cancel returns to classes.";
         };
     }
-    private void note(String value){message=value;System.out.println("GPU_MENU "+value);}
+    private void note(String value){
+        message=hbnet.Privacy.enabled?(value.contains("NET-")?
+            "Operation unavailable (NET-04)":"Private session update (Stream Safe)"):value;
+        if(audio!=null){
+            String signal=value.toUpperCase(Locale.ROOT);
+            if(signal.startsWith("CANNOT")||signal.startsWith("NO EXISTING")||
+               signal.contains("INVALID")||signal.contains("UNAVAILABLE"))audio.reject();
+            else if(signal.startsWith("CREATED")||signal.startsWith("CLIENT OPTIONS SAVED"))
+                audio.confirm();
+        }
+        System.out.println("GPU_MENU_UPDATE");
+    }
     private void item(String label,Runnable action){
         entries.add(new Entry(label,action,null,null,null));
     }
@@ -169,7 +228,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                 item("BACK",()->gotoScreen(Screen.HOME));
             }
             case CREATE -> {
-                edit("WORLD NAME: "+worldName+"_", "world");
+                edit("WORLD NAME: "+(hbnet.Privacy.enabled?masked(worldName):worldName)+"_", "world");
                 edit("SEED (BLANK=RANDOM): "+seedText+"_", "seed");
                 adjustable("MODE: "+(hardcore?"HARDCORE":"NORMAL")+
                     " < >",()->{hardcore=!hardcore;rebuild(false);},
@@ -194,20 +253,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                     item("MORE WORLDS",()->{loadOffset+=9;rebuild();});
                 item("BACK",()->gotoScreen(Screen.WORLDS));
             }
-            case JOIN -> {
-                edit("HOST / IP: "+address+"_", "address");
-                edit("PORT: "+portText+"_", "port");
-                item("SELECT FACTION",()->{
-                    try{
-                        if(address.isBlank()||address.length()>253)throw new IllegalArgumentException("Host required");
-                        int port=Integer.parseInt(portText);
-                        if(port<1||port>65535)throw new IllegalArgumentException("Port must be 1-65535");
-                        chosenWorld=null;gotoScreen(Screen.FACTION);
-                    }catch(NumberFormatException invalid){note("Invalid network port");}
-                    catch(IllegalArgumentException invalid){note(invalid.getMessage());}
-                });
-                item("BACK",()->gotoScreen(Screen.HOME));
-            }
+            case JOIN -> networkEntries();
             case FACTION -> {
                 for(CharacterRoster.Faction f:CharacterRoster.Faction.values())
                     item(f.display.toUpperCase(Locale.ROOT),()->{
@@ -323,7 +369,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             final int port=mode.equals("join")?Integer.parseInt(portText):0;
             MaleficVeil.GpuLaunch request=new MaleficVeil.GpuLaunch(
                 mode.equals("join")?null:chosenWorld,
-                mode.equals("join")?address:null,port,faction,role);
+                mode.equals("join")?address:null,port,faction,role,
+                mode.equals("join")&&secureJoin?new hbnet.Hbnet.Client(serverFingerprint,"malefic-veil",java.util.Objects.requireNonNull(network).identity,roomSecret.toCharArray()):null);
             gotoScreen(Screen.CONNECTING);
             note("Connecting to authoritative world...");
             final int ticket=connectionAttempt.incrementAndGet();
@@ -482,16 +529,20 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         if(Gdx.input.isKeyJustPressed(Input.Keys.DOWN)||
             Gdx.input.isKeyJustPressed(Input.Keys.TAB))
             selected=Math.floorMod(selected+1,Math.max(1,entries.size()));
-        if(selected!=formerlySelected)replaceFieldOnType=true;
+        if(selected!=formerlySelected){
+            replaceFieldOnType=true;
+            if(audio!=null)audio.navigate();
+        }
         if(Gdx.input.isKeyJustPressed(Input.Keys.LEFT))activate(-1);
         if(Gdx.input.isKeyJustPressed(Input.Keys.RIGHT))activate(1);
         if(Gdx.input.isKeyJustPressed(Input.Keys.ENTER))activate(0);
         if(Gdx.input.justTouched()){
-            float px=Gdx.input.getX()*W/(float)Gdx.graphics.getWidth();
-            float py=H-Gdx.input.getY()*H/(float)Gdx.graphics.getHeight();
+            float px=GpuScreenLayout.pointerX(Gdx.input.getX(),
+                Gdx.graphics.getWidth(),backdrop.frameWidth());
+            float py=GpuScreenLayout.pointerY(Gdx.input.getY(),
+                Gdx.graphics.getHeight());
             for(int i=0;i<entries.size();i++){
-                int baseline=START_Y-i*ROW;
-                if(px>=37&&px<426&&py>=baseline&&py<baseline+22){
+                if(GpuScreenLayout.leftMenuHit(px,py,i,START_Y,ROW)){
                     if(selected!=i)replaceFieldOnType=true;
                     selected=i;activate(0);break;
                 }
@@ -499,7 +550,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         }
     }
     private void draw(){
-        ui.setProjectionMatrix(new Matrix4().setToOrtho2D(0,0,W,H));
+        ui.setProjectionMatrix(new Matrix4().setToOrtho2D(0,0,backdrop.frameWidth(),H));
         ui.begin();
         skin.frame(ui,16,21,424,360);
         skin.band(ui,27,332,400,35);
@@ -534,8 +585,28 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             skin.originalFolderIcon(ui,screen==Screen.LOAD?3:0,371,339,22);
         for(int i=0;i<entries.size();i++){
             String label=entries.get(i).label();
-            if(label.length()>49)label=label.substring(0,48)+"~";
-            skin.choice(ui,label,35,START_Y-i*ROW,390,22,selected==i);
+            String iconGroup=null;
+            int iconIndex=0;
+            if(screen==Screen.LOAD&&i<Math.min(9,saves.size()-loadOffset)){
+                iconGroup="files";iconIndex=1; // saved world
+            }else if(screen==Screen.WORLDS&&i<2){
+                iconGroup=i==0?"folders":"files";
+                iconIndex=i==0?7:1;
+            }else if(screen==Screen.HOME&&i<4){
+                iconGroup="folders";
+                iconIndex=switch(i){case 0->7;case 1,2->5;default->4;};
+            }else if(screen==Screen.HOME&&i==4){
+                iconGroup="actions";iconIndex=6;
+            }else if(screen==Screen.CREATE&&i==0){
+                iconGroup="files";iconIndex=0;
+            }
+            int max=iconGroup==null?49:45;
+            if(label.length()>max)label=label.substring(0,max-1)+"~";
+            if(iconGroup==null)
+                skin.choice(ui,label,35,START_Y-i*ROW,390,22,selected==i);
+            else
+                skin.choiceWithFileIcon(ui,label,35,START_Y-i*ROW,390,22,
+                    selected==i,iconGroup,iconIndex);
         }
         // Rotating display of a real model; not a shop or placeholder button.
         if(screen==Screen.HOME&&modelPortraits!=null){
@@ -561,6 +632,12 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             skin.font().draw(ui,"HEYHEYTHERE  /  CC BY 4.0",454,80);
         }
         ui.end();
+    }
+    @Override public void resize(int width,int height){
+        // Subrenderers are manually created and do not receive libGDX resize
+        // events automatically; propagate to both launcher and live world.
+        if(backdrop!=null)backdrop.resize(width,height);
+        if(gameRenderer!=null)gameRenderer.resize(width,height);
     }
     private void capture(String basename){
         // glReadPixels starts at the bottom row; PNG images start at the top.
@@ -638,7 +715,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             if(screen==Screen.CONNECTING&&failedAttempt==connectionAttempt.get()){
                 gotoScreen(Screen.CLASS);
                 Throwable root=why.getCause()==null?why:why.getCause();
-                note("Cannot join/start world: "+root.getMessage());
+                note("Cannot join/start world (NET-04). No insecure fallback.");
             }
         }
         input();
@@ -680,10 +757,24 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             switch(frames){
                 case 10 -> {
                     backdrop.assertScreenOrientation();
+                    if(backdrop.frameWidth()!=GpuScreenLayout.width(
+                        Gdx.graphics.getWidth(),Gdx.graphics.getHeight()))
+                        throw new IllegalStateException("Incorrect widescreen launcher viewport");
                     capture("gpu-frontend-home");
+                }
+                case 14 -> Gdx.graphics.setWindowedMode(1000,420);
+                case 19 -> {
+                    int expected=GpuScreenLayout.width(1000,420);
+                    if(backdrop.frameWidth()!=expected)
+                        throw new IllegalStateException("Widescreen resize lost: "+
+                            backdrop.frameWidth()+" expected="+expected);
+                    backdrop.assertScreenOrientation();
+                    System.out.println("PASS GPU_ULTRAWIDE_MENU_LAYOUT frame="+
+                        expected+"x400 panel=left");
                 }
                 case 20 -> gotoScreen(Screen.VIDEO);
                 case 24 -> capture("gpu-frontend-video");
+                case 26 -> Gdx.graphics.setWindowedMode(1280,720);
                 case 28 -> gotoScreen(Screen.AUDIO);
                 case 32 -> capture("gpu-frontend-audio");
                 case 36 -> gotoScreen(Screen.CONTROLS);
@@ -699,7 +790,15 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                     portText="7777";
                     System.out.println("PASS GPU_FRONTEND_INVALID_JOIN_REJECTED");
                 }
-                case 58 -> gotoScreen(Screen.HOME);
+                case 58 -> gotoScreen(Screen.CONNECTING);
+                case 62 -> {
+                    if(screen!=Screen.CONNECTING)
+                        throw new IllegalStateException("Expected left anchored loading menu");
+                    capture("gpu-frontend-loading-left");
+                    System.out.println("PASS GPU_LEFT_LOADING_MENU frame="+
+                        backdrop.frameWidth()+"x400");
+                }
+                case 63 -> gotoScreen(Screen.HOME);
                 case 65 -> {
                     if(skin.sourcedDraws()<150)
                         throw new IllegalStateException("Original source menu skin absent");

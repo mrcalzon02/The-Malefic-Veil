@@ -26,7 +26,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private final ArsenalMeshes arsenalMeshes=new ArsenalMeshes();
     private long arsenalSequence;
     private int fieldChoice;
-    private record FieldBurstVisual(double x,double y,int faction,long untilTick){}
+    private long nextFieldAudioEvent;
+    private record FieldBurstVisual(long id,double x,double y,int faction,long untilTick){}
     private final java.util.List<FieldBurstVisual> fieldBurstVisuals=new java.util.ArrayList<>();
     private boolean arsenalMenuVisible,primaryHeld,secondaryHeld;
     private int arsenalMenuChoice;
@@ -68,9 +69,22 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<String> skillStats,
         java.util.List<GpuCraftRecipe> crafts,
         java.util.List<UrbanScene.ModelInstance> dynamic,
+        java.util.List<ArsenalSystems.Effect> combatEffects,
         ArsenalSystems.View arsenalState,boolean arsenalMenu,int arsenalChoice,
         String weatherPreset,double rain,double snow,double flash,
-        double sprintEnergy,String interactPrompt) {}
+        double sprintEnergy,String interactPrompt,
+        java.util.List<GpuMachineAudio> audioMachines,
+        java.util.List<GpuVehicleAudio> audioVehicles,
+        java.util.List<GpuFieldAudio> audioFields,
+        java.util.List<GpuFieldBurstAudio> audioBursts) {}
+    /** One-shot authoritative harmless burst, never client-inferred damage. */
+    public record GpuFieldBurstAudio(long id,double x,double y,int faction) {}
+    /** Local host operating state; LAN clients do not infer remote production. */
+    public record GpuMachineAudio(int kind,double x,double y,boolean operating) {}
+    public record GpuVehicleAudio(int id,double x,double y,double speed,
+                                  double fuel,int hp,int driverId) {}
+    public record GpuFieldAudio(int id,int blueprint,double x,double y,
+                                boolean flying,long remainingMs,int hp) {}
     public record GpuCraftRecipe(String id,String station,String description,
                                  boolean affordable) {}
     private volatile GpuFrame gpuFrame;
@@ -104,7 +118,23 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 cameraPitch-Math.max(-120,Math.min(120,deltaY))*.004));
         });
     }
-    public void gpuFire(){SwingUtilities.invokeLater(()->{if(!dead)shoot(false);});}
+    public void gpuFire(){gpuFire(false);}
+    public void gpuFire(boolean alternate){
+        SwingUtilities.invokeLater(()->{if(!dead)shoot(alternate);});
+    }
+    /** GPU input mirrors Swing's held primary/secondary firing, including
+     * server-validated windup, sustained fire, heat, release and cooldown.
+     * Only state transitions cross the render/EDT boundary. */
+    public void gpuHoldFire(boolean primary,boolean alternate){
+        SwingUtilities.invokeLater(()->{
+            boolean wasHeld=primaryHeld||secondaryHeld;
+            primaryHeld=primary;secondaryHeld=alternate;
+            if(wasHeld&&!primary&&!alternate){
+                if(net!=null)net.arsenalRelease();
+                else localHost.arsenal.release(1);
+            }
+        });
+    }
     public void gpuSceneReady(){SwingUtilities.invokeLater(()->{
         if(net!=null)net.sceneReady();
         DesktopDiagnostics.note("GPU_PLAY_SESSION_READY");
@@ -325,7 +355,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         CraftingEraRegistry.Faction selected=gpuCraftFaction();
         java.util.List<String> result=new java.util.ArrayList<>();
         for(int kind=ArenaSystems.CLAIM_HEART;
-                kind<=ArenaSystems.BEGOTTEN_ORGAN_LATTICE;kind++){
+                kind<=ArenaSystems.UNRAVELED_RESILIENCE_GRID;kind++){
             String id=ArenaSystems.factionFacility(kind);
             var facility=CraftingEraRegistry.facility(id);
             if(facility!=null&&(facility.faction()==CraftingEraRegistry.Faction.ALL||
@@ -626,15 +656,57 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         int selected=equipped==null?0:equipped.selected();
         int[] rounds=equipped==null?new int[32]:equipped.clip();
         int[] reserves=equipped==null?new int[32]:equipped.reserve();
+        // Sound is a projection of authoritative host observations, not an
+        // alternative simulation or a list of every visible factory prop.
+        java.util.List<GpuMachineAudio> audioMachines=new java.util.ArrayList<>();
+        if(localHost!=null){
+            for(World.Device d:world.devices)
+                if(d.hp>0&&d.productionActive&&d.factoryHold.isEmpty())
+                    audioMachines.add(new GpuMachineAudio(d.kind,d.x,d.y,true));
+        }else if(net!=null){
+            for(GpuMachineWire.Operating machine:net.operatingMachines())
+                audioMachines.add(new GpuMachineAudio(machine.kind(),
+                    machine.x(),machine.y(),true));
+        }
+        java.util.List<GpuVehicleAudio> audioVehicles=new java.util.ArrayList<>();
+        if(net!=null){
+            for(NetLink.Car car:net.cars.values())
+                audioVehicles.add(new GpuVehicleAudio(car.id(),car.x(),car.y(),
+                    car.speed(),car.fuel(),car.hp(),car.driverId()));
+        }else{
+            for(Vehicles.State car:localVehicles.states())
+                audioVehicles.add(new GpuVehicleAudio(car.id(),car.x(),car.y(),
+                    car.speed(),car.fuel(),car.hp(),car.driverId()));
+        }
+        java.util.List<GpuFieldAudio> audioFields=new java.util.ArrayList<>();
+        if(net!=null){
+            for(NetLink.FieldEvent f:net.activeFields.values())
+                audioFields.add(new GpuFieldAudio(f.id(),f.blueprint(),f.x(),f.y(),
+                    f.flying(),f.remaining(),f.hp()));
+        }else if(localHost!=null){
+            for(ThrownDeployables.View f:localHost.thrown.views())
+                audioFields.add(new GpuFieldAudio(f.id(),f.blueprint(),f.x(),f.y(),
+                    f.flying(),f.remainingMs(),f.hp()));
+        }
+        java.util.List<GpuFieldBurstAudio> audioBursts=new java.util.ArrayList<>();
+        for(FieldBurstVisual f:fieldBurstVisuals)
+            if(f.untilTick()>ticks)
+                audioBursts.add(new GpuFieldBurstAudio(f.id(),f.x(),f.y(),f.faction()));
         gpuFrame=new GpuFrame(px,py,angle,cameraPitch,weather.timeOfDay()*24,
             health,sanity,cash,scrap,medkits,rounds[0],reserves[0],
             rounds[6],reserves[6],selected,frags,dead,net==null||net.connected(),
             inventoryVisible,skillsVisible,mapVisible,continentVisible,
             noticeTicks>0?notice:"",java.util.Map.copyOf(carried()),
             java.util.List.copyOf(stats),gpuCraftingSnapshot(),
-            java.util.List.copyOf(actors),equipped,arsenalMenuVisible,arsenalMenuChoice,
+            java.util.List.copyOf(actors),
+            net==null?localHost.arsenal.effects():java.util.List.copyOf(net.arsenalEffects()),
+            equipped,arsenalMenuVisible,arsenalMenuChoice,
             weather.current(),weather.rain(),weather.snow(),weather.flash(),
-            sprintEnergy,gpuInteractionPrompt());
+            sprintEnergy,gpuInteractionPrompt(),
+            java.util.List.copyOf(audioMachines),
+            java.util.List.copyOf(audioVehicles),
+            java.util.List.copyOf(audioFields),
+            java.util.List.copyOf(audioBursts));
     }
 
     private String gpuInteractionPrompt(){
@@ -700,6 +772,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             throw new IllegalStateException("Gameplay must initialize on Swing EDT");
         MaleficVeil game=new MaleficVeil(null,seed,0,null);
         game.gpuPresentation=true;
+        game.weather.disableAudio();
         game.publishGpuFrame();
         return game;
     }
@@ -709,7 +782,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
      * host-side authority remains with LanServer and NetLink.
      */
     public record GpuLaunch(WorldCreationConfig world,String joinHost,int joinPort,
-                            CharacterRoster.Faction faction,FactionClasses.Role role) {
+                            CharacterRoster.Faction faction,FactionClasses.Role role,hbnet.Hbnet.Client transport) {
+        public GpuLaunch(WorldCreationConfig world,String joinHost,int joinPort,CharacterRoster.Faction faction,FactionClasses.Role role){this(world,joinHost,joinPort,faction,role,null);}
         public GpuLaunch {
             if(faction==null||role==null||role.faction()!=faction||!role.playable())
                 throw new IllegalArgumentException("Choose a playable faction class");
@@ -744,13 +818,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 link=new NetLink("127.0.0.1",host.port());
                 worldSeed=options.seed();
             }else{
-                link=new NetLink(requested.joinHost(),requested.joinPort());
+                link=new NetLink(requested.joinHost(),requested.joinPort(),requested.transport());
                 worldSeed=link.seed;
             }
             link.selectFaction(requested.faction());
             MaleficVeil game=new MaleficVeil(null,worldSeed,
                 requested.role().existingAbilityId(),link);
             game.gpuPresentation=true;
+        game.weather.disableAudio();
             game.gpuHostedServer=host;
             game.publishGpuFrame();
             DesktopDiagnostics.note("GPU_FRONTEND_WORLD_READY seed="+worldSeed+
@@ -924,21 +999,15 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                         config.hardcore(),bots);
                     link=new NetLink("127.0.0.1",hostedServer.port());
                 } else {
-                    String host=JOptionPane.showInputDialog(null,
-                        "Host IP / hostname and port (default 7777)","127.0.0.1:7777");
-                    if(host==null||host.isBlank())return;
-                    String address=host.trim();int port=7777;
-                    if(address.contains(":")){
-                        int separator=address.lastIndexOf(':');
-                        port=Integer.parseInt(address.substring(separator+1));
-                        address=address.substring(0,separator);
-                    }
-                    link=new NetLink(address,port);
+                    hbnet.LocalProfile network=new hbnet.LocalProfile(java.nio.file.Path.of(System.getProperty("hbnet.profile",System.getProperty("user.home")+"/.malefic-veil/network")));
+                    hbnet.JoinDialog.Request request=hbnet.JoinDialog.show(null,network,"malefic-veil",7777);
+                    if(request==null)return;
+                    link=new NetLink(request.host(),request.port(),request.transport());
                 }
-            } catch(IOException|IllegalArgumentException ex) {
+            } catch(IOException|IllegalArgumentException|java.security.GeneralSecurityException ex) {
                 DesktopDiagnostics.note("SESSION_CONNECT_FAILURE "+
-                    ex.getClass().getSimpleName()+": "+ex.getMessage());
-                JOptionPane.showMessageDialog(null,"LAN connection failed: "+ex.getMessage(),"Network error",JOptionPane.ERROR_MESSAGE);
+                    ex.getClass().getSimpleName());
+                JOptionPane.showMessageDialog(null,"Connection unavailable (NET-04)","Network error",JOptionPane.ERROR_MESSAGE);
                 return;
             }
             if(link!=null)seed=link.seed;
@@ -951,6 +1020,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 try{
                     game=new MaleficVeil(null,seed,character,link);
                     game.gpuPresentation=true;
+        game.weather.disableAudio();
                     game.gpuHostedServer=hostedServer;
                     game.publishGpuFrame();
                     Class<?> desktop=Class.forName("veil.gpu.GpuDesktop");
@@ -1117,7 +1187,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             while((fieldResult=net.fieldResults.poll())!=null)toast("THROWN FIELD "+fieldResult);
             NetLink.FieldBurst fieldBurst;
             while((fieldBurst=net.fieldBursts.poll())!=null)
-                fieldBurstVisuals.add(new FieldBurstVisual(fieldBurst.x(),fieldBurst.y(),
+                fieldBurstVisuals.add(new FieldBurstVisual(++nextFieldAudioEvent,fieldBurst.x(),fieldBurst.y(),
                     fieldBurst.faction(),ticks+25));
             Integer pickupIndex;
             while((pickupIndex=net.pickedUp.poll())!=null){
@@ -1154,7 +1224,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             p.x=px;p.y=py;p.angle=angle;
             localHost.advance(33);
             for(ThrownDeployables.Burst burst:localHost.thrown.drainBursts())
-                fieldBurstVisuals.add(new FieldBurstVisual(burst.x(),burst.y(),burst.faction(),ticks+25));
+                fieldBurstVisuals.add(new FieldBurstVisual(++nextFieldAudioEvent,burst.x(),burst.y(),
+                    burst.faction(),ticks+25));
             localHost.thrown.drainRemoved();
         }
         if(!dead&&ticks%2==0&&(primaryHeld||secondaryHeld))shoot(secondaryHeld);

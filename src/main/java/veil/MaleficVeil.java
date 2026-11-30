@@ -101,6 +101,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     }
     /** Only immutable snapshots cross the Swing simulation / OpenGL threads. */
     public GpuFrame gpuFrame(){return gpuFrame;}
+    /** Client-side read-only copy of the joined host's verified water document. */
+    public dev.mrcalzon.water.WaterDocument gpuAuthoredWater(){
+        return net==null?null:net.authoredWater();
+    }
+    /** LAN clients never substitute a local editor document for host water. */
+    public boolean gpuUsesHostWater(){return net!=null;}
     /** Synthetic GPU events use original gameplay input handlers on Swing EDT. */
     public void gpuKey(int key,boolean pressed){
         SwingUtilities.invokeLater(()->{
@@ -355,7 +361,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         CraftingEraRegistry.Faction selected=gpuCraftFaction();
         java.util.List<String> result=new java.util.ArrayList<>();
         for(int kind=ArenaSystems.CLAIM_HEART;
-                kind<=ArenaSystems.UNRAVELED_RESILIENCE_GRID;kind++){
+                kind<=ArenaSystems.MONUMENT_GRAVEYARD;kind++){
             String id=ArenaSystems.factionFacility(kind);
             var facility=CraftingEraRegistry.facility(id);
             if(facility!=null&&(facility.faction()==CraftingEraRegistry.Faction.ALL||
@@ -775,6 +781,31 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         game.weather.disableAudio();
         game.publishGpuFrame();
         return game;
+    }
+    /** Test-only real LAN gameplay session; static snapshot for matched GPU frames. */
+    public static MaleficVeil gpuLanWaterSmokeSession(long seed,NetLink client){
+        if(!SwingUtilities.isEventDispatchThread())
+            throw new IllegalStateException("LAN GPU smoke must initialize on Swing EDT");
+        if(client==null||client.seed!=seed||!client.connected()||
+           client.authoredWater()==null)
+            throw new IllegalArgumentException("Missing verified host water LAN session");
+        MaleficVeil game=new MaleficVeil(null,seed,0,client);
+        game.gpuPresentation=true;
+        game.weather.disableAudio();
+        game.timer.stop();
+        game.publishGpuFrame();
+        return game;
+    }
+    /** CI-only change to REAL local-solo weather, not a LAN client forecast.
+     * Called on Swing EDT and immediately published as an immutable GPU frame. */
+    public void gpuSmokeWeatherPreset(String preset){
+        if(!SwingUtilities.isEventDispatchThread()||!gpuPresentation||net!=null||
+           !java.util.Set.of("CLEAR","HEAVY_RAIN","SNOW").contains(preset))
+            throw new IllegalStateException("Unauthorized weather proof");
+        weather.autoWeather(false,240,.55,65);
+        weather.setPreset(preset,0);
+        weather.tick(.1,px,py,angle,VeilWeather.exposure(world,px,py));
+        publishGpuFrame();
     }
     /**
      * In-window frontend path. No modal dialogs or duplicate game simulation.

@@ -9,9 +9,11 @@ import java.util.*;
  * instead of allocating a permanent OpenAL source per car.
  */
 public final class GpuVehicleAudioDynamics {
-    public enum Event { NONE, IGNITION, SHUTDOWN, ACCELERATE, BRAKE, COLLISION }
+    public enum Event { NONE, IGNITION, SHUTDOWN, ACCELERATE, BRAKE, BODY_DAMAGE }
     public record Mix(float idleGain,float runningGain,float pitch,float pan,
-                      Event event,float eventGain) {}
+                      Event event,float eventGain,float eventPan,
+                      double sourceX,double sourceY,
+                      double eventX,double eventY) {}
     private record Prior(double x,double y,double speed,double fuel,int hp,int driver) {}
     private Map<Integer,Prior> previous=Map.of();
     private boolean initialized;
@@ -25,28 +27,46 @@ public final class GpuVehicleAudioDynamics {
         Map<Integer,Prior> next=new HashMap<>();
         MaleficVeil.GpuVehicleAudio closest=null;
         double best=-1;
+        float bodyGain=0,bodyPan=0;
+        double bodyX=Double.NaN,bodyY=Double.NaN;
         for(var car:vehicles){
             if(car==null||car.id()<0||!Double.isFinite(car.x())||
                 !Double.isFinite(car.y())||!Double.isFinite(car.speed())||
                 !Double.isFinite(car.fuel()))continue;
             next.put(car.id(),new Prior(car.x(),car.y(),car.speed(),
                 car.fuel(),car.hp(),car.driverId()));
+            Prior priorCar=previous.get(car.id());
+            double damageDistance=Math.hypot(car.x()-px,car.y()-py);
+            if(initialized&&priorCar!=null&&priorCar.hp()>car.hp()&&
+                    damageDistance<36&&Double.isFinite(damageDistance)){
+                float gain=(float)(1/(1+Math.pow(damageDistance/10,2)));
+                if(gain>bodyGain){
+                    bodyGain=gain;
+                    bodyX=car.x();bodyY=car.y();
+                    bodyPan=(float)Math.max(-1,Math.min(1,
+                        Math.sin(Math.atan2(car.y()-py,car.x()-px)-yaw)*
+                        Math.min(1,damageDistance/3)));
+                }
+            }
             if(car.hp()<=0||car.driverId()<0||car.fuel()<=0)continue;
             double d=Math.hypot(car.x()-px,car.y()-py);
             if(d>40||!Double.isFinite(d))continue;
             double strength=1/(1+Math.pow(d/10,2));
             if(strength>best){best=strength;closest=car;}
         }
-        Event cue=Event.NONE;
-        float cueGain=0;
+        Event cue=bodyGain>0?Event.BODY_DAMAGE:Event.NONE;
+        float cueGain=bodyGain;
+        float cuePan=bodyPan;
+        double cueX=bodyX,cueY=bodyY;
         // Host-driven shutdown is audible only when its previous state was
         // actually witnessed. Missing/stale LAN snapshots are not events.
-        if(initialized&&closest==null&&dominant>=0){
+        if(cue==Event.NONE&&initialized&&closest==null&&dominant>=0){
             Prior before=previous.get(dominant);
             Prior after=next.get(dominant);
             if(before!=null&&after!=null&&before.driver()>=0&&
                     (after.driver()<0||after.fuel()<=0||after.hp()<=0)){
                 cue=Event.SHUTDOWN;
+                cueX=after.x();cueY=after.y();
                 cueGain=(float)Math.max(0,Math.min(1,
                     1/(1+Math.pow(Math.hypot(after.x()-px,after.y()-py)/10,2))));
             }
@@ -58,7 +78,8 @@ public final class GpuVehicleAudioDynamics {
             if(cue!=Event.NONE&&elapsedSeconds-lastCueSeconds>.075f)
                 lastCueSeconds=elapsedSeconds;
             else cue=Event.NONE;
-            return new Mix(0,0,1,0,cue,cueGain);
+            return new Mix(0,0,1,0,cue,cueGain,cuePan,
+                Double.NaN,Double.NaN,cueX,cueY);
         }
 
         double d=Math.hypot(closest.x()-px,closest.y()-py);
@@ -73,10 +94,8 @@ public final class GpuVehicleAudioDynamics {
             .85+speed*.115));
         if(closest.speed()<-.05)pitch*=.89f; // reverse gear timbre
         Prior prior=previous.get(closest.id());
-        if(initialized&&prior!=null&&elapsedSeconds-lastCueSeconds>=.075f){
-            if(closest.hp()<prior.hp()&&prior.hp()>0){
-                cue=Event.COLLISION;
-            }else if(prior.driver()<0&&closest.driverId()>=0&&
+        if(cue==Event.NONE&&initialized&&prior!=null&&elapsedSeconds-lastCueSeconds>=.075f){
+            if(prior.driver()<0&&closest.driverId()>=0&&
                     closest.fuel()>0){
                 cue=Event.IGNITION;
             }else if(prior.driver()>=0&&closest.driverId()>=0&&
@@ -87,13 +106,19 @@ public final class GpuVehicleAudioDynamics {
                 else if(delta<=-.55&&Math.abs(prior.speed())>1.1)
                     cue=Event.BRAKE;
             }
-            if(cue!=Event.NONE)lastCueSeconds=elapsedSeconds;
         }
-        if(cue!=Event.NONE)cueGain=falloff;
+        if(cue!=Event.NONE&&elapsedSeconds-lastCueSeconds>=.075f){
+            if(cueGain==0){
+                cueGain=falloff;cuePan=pan;
+                cueX=closest.x();cueY=closest.y();
+            }
+            lastCueSeconds=elapsedSeconds;
+        }else cue=Event.NONE;
         dominant=closest.id();
         previous=Map.copyOf(next);
         initialized=true;
-        return new Mix(idle,moving,pitch,pan,cue,cueGain);
+        return new Mix(idle,moving,pitch,pan,cue,cueGain,cuePan,
+            closest.x(),closest.y(),cueX,cueY);
     }
     public void reset(){
         previous=Map.of();initialized=false;dominant=-1;
@@ -119,13 +144,15 @@ public final class GpuVehicleAudioDynamics {
         check(brake.event()==Event.BRAKE&&brake.pitch()<accelerate.pitch(),
             "Vehicle slowdown must brake and lower pitch");
         var collision=gate.accept(List.of(car(0,1,98,185)),0,0,0,.4f);
-        check(collision.event()==Event.COLLISION,"Host HP loss must confirm impact");
+        check(collision.event()==Event.BODY_DAMAGE,"Host HP loss must confirm vehicle body damage");
         var shutdown=gate.accept(List.of(car(0,-1,98,185)),0,0,0,.4f);
         check(shutdown.event()==Event.SHUTDOWN&&shutdown.idleGain()==0,
             "Driver leaving must silence engine");
         var ignition=gate.accept(List.of(car(0,1,98,185)),0,0,0,.4f);
         check(ignition.event()==Event.IGNITION,"Real reentry should start motor");
         var reverse=gate.accept(List.of(car(-2,1,98,185)),0,0,0,.4f);
+        check(reverse.sourceX()==2&&reverse.sourceY()==0,
+            "Mix source must track the chosen authoritative car");
         check(reverse.runningGain()>0&&reverse.pitch()<1.15,
             "Reverse should have a distinct lower engine pitch");
         gate.reset();
@@ -137,6 +164,17 @@ public final class GpuVehicleAudioDynamics {
             "Unoccupied car must remain silent");
         check(gate.accept(List.of(car(1,1,0,200)),0,0,0,.4f).idleGain()==0,
             "Empty fuel tank must remain silent");
-        System.out.println("PASS GPU_VEHICLE_DYNAMICS engine,pitch,reverse,brake,collision,join");
+        var parkedGate=new GpuVehicleAudioDynamics();
+        parkedGate.accept(List.of(car(0,-1,100,200)),0,0,0,.1f);
+        var parkedHit=parkedGate.accept(List.of(car(0,-1,100,182)),0,0,0,.1f);
+        check(parkedHit.event()==Event.BODY_DAMAGE&&parkedHit.idleGain()==0&&
+              parkedHit.eventX()==2,
+            "A parked vehicle must have positional body damage without engine");
+        var ruinedGate=new GpuVehicleAudioDynamics();
+        ruinedGate.accept(List.of(car(3,1,100,20)),0,0,0,.1f);
+        var destroyed=ruinedGate.accept(List.of(car(0,-1,100,0)),0,0,0,.1f);
+        check(destroyed.event()==Event.BODY_DAMAGE&&destroyed.idleGain()==0,
+            "Destroyed car must not sound like ordinary engine shutdown");
+        System.out.println("PASS GPU_VEHICLE_DYNAMICS engine,pitch,reverse,brake,damage,join");
     }
 }

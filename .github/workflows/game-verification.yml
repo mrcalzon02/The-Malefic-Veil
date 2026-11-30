@@ -39,9 +39,18 @@ jobs:
       - name: Paid Unraveled Incursion grid and restart acceptance
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.IncursionResilienceGridTest
+      - name: Paid Penitent dread works and restart acceptance
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.IncursionDreadWorksTest
+      - name: Paid Begotten incursion anchor and restart acceptance
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.IncursionAnchorTest
       - name: Paid dual-generator 25-load resilience-core acceptance
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.IncursionDualGeneratorTest
+      - name: Host-paid 384-unit graveyard monument and 30-load commissioning
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.IncursionGraveyardMonumentTest
       - name: City generation and geometry
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.WorldSelfTest
@@ -66,14 +75,18 @@ jobs:
       - name: Water SDK regression WaterShapesSnapTest
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.WaterShapesSnapTest
+      - name: Verify visible E interaction collects ammo on the real host
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.PickupInteractionRangeTest
+      - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest
       - name: Host-owned LAN weather and late-join synchronization
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.WeatherLanTest
       - name: Authoritative combat, regeneration, pickups, medicine, turrets, structures
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.ArenaSystemsTest
-      - name: Verify visible E interaction collects ammo on the real host
-        run: java -Djava.awt.headless=true -cp build/classes veil.PickupInteractionRangeTest
       - name: Import all 124 CC0 GLBs and render seeded district models
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.UrbanAssetTest
@@ -109,6 +122,9 @@ jobs:
           java -Djava.awt.headless=true -cp build/classes veil.SecondEraFactionProductionTest
           java -Djava.awt.headless=true -cp build/classes veil.PhysicalFacilityDependencyTest
           java -Djava.awt.headless=true -cp build/classes veil.ConstructionFundingTest
+          java -Djava.awt.headless=true -cp build/classes veil.IncursionGraveyardMonumentTest
+          java -Djava.awt.headless=true -cp build/classes veil.IncursionDreadWorksTest
+          java -Djava.awt.headless=true -cp build/classes veil.IncursionAnchorTest
           java -Djava.awt.headless=true -cp build/classes veil.SteamEraProductionTest
           java -Djava.awt.headless=true -cp build/classes veil.ElectricEraProductionTest
           java -Djava.awt.headless=true -cp build/classes veil.ConveyorLogisticsTest
@@ -147,6 +163,14 @@ jobs:
       - name: Seven-era industrial tech DAG and faction endgame recipe validation
         shell: bash
         run: |
+          java -Djava.awt.headless=true -cp build/classes veil.AirPowerCatalog
+          java -Djava.awt.headless=true -cp build/classes veil.AircraftFlightTest
+          java -Djava.awt.headless=true -cp build/classes veil.TransportInfrastructureTest
+          java -Djava.awt.headless=true -cp build/classes veil.TransportProductionTest
+          java -Djava.awt.headless=true -cp build/classes veil.TransportFactoryDeliveryTest
+          java -Djava.awt.headless=true -cp build/classes veil.TransportFleetDeliveryTest
+          java -Djava.awt.headless=true -cp build/classes veil.RailTrafficSafetyTest
+          java -Djava.awt.headless=true -cp build/classes veil.ContinentTransportSectorsTest
           java -Djava.awt.headless=true -cp build/classes veil.CraftingEraRegistryTest
           java -Djava.awt.headless=true -cp build/classes veil.CraftingRecipeIndexTest
           java -Djava.awt.headless=true -cp build/classes veil.FactionIndustrySeparationTest
@@ -164,6 +188,9 @@ jobs:
       - name: Full arsenal inventory loss on death, disarmed respawn and save/reconnect
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.ArsenalDeathInventoryTest
+      - name: Persistent owned-gun identity, death loss and paired checkpoint restart
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.DeathWeaponIdentityCheckpointTest
       - name: RPG death/reset, 5-8 second grace, slow skills and protected hand crafting
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.CharacterProgressionTest
@@ -208,6 +235,10 @@ jobs:
         run: |
           java -Djava.awt.headless=true -cp build/classes veil.WorldCreationConfigTest
           java -Djava.awt.headless=true -cp build/classes veil.WorldCreationEndToEndTest
+          java -Djava.awt.headless=true -cp build/classes veil.DedicatedHostWaterPersistenceTest
+      - name: Two-client TCP host water polygon and revision boundary
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.HostWorldWaterLanTest
       - name: Assemble runnable jar
         shell: bash
         run: |

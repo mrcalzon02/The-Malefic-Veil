@@ -23,6 +23,8 @@ public final class LanServer implements AutoCloseable {
     private final long startup=System.currentTimeMillis();
     private final ConcurrentMap<Integer,Peer> connections=new ConcurrentHashMap<>();
     public final ArenaSystems match;
+    /** Read-only world-water geometry, loaded from this host's saved world directory. */
+    public final HostWorldWater authoredWater;
     public final ContinentSectors continentSectors;
     public final WorldHarvesting harvesting;
     public final CityLootEconomy loot;
@@ -34,12 +36,18 @@ public final class LanServer implements AutoCloseable {
         int id;
         Socket socket;
         PrintWriter out;
-        hbnet.Lines.Outbox outbound;
+        LanOutbox outbound;
+        Thread connectionWorker;
         boolean authenticated;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
-        void send(String message){outbound.send(message);}
+        void send(String message){
+            // Only this peer's own socket worker may wait for snapshot capacity.
+            // Host simulation ticks and broadcasts remain nonblocking.
+            if(Thread.currentThread()==connectionWorker)outbound.sendReliable(message);
+            else outbound.send(message);
+        }
     }
     public LanServer(int port,long seed)throws IOException {this(port,seed,null,false);}
     public LanServer(int port,long seed,Path saveDir)throws IOException {
@@ -74,6 +82,7 @@ public final class LanServer implements AutoCloseable {
         boolean active=HostRules.bind(saveDir,hardcore);
         moderation=saveDir==null?null:new HostModeration(saveDir);
         match=new ArenaSystems(seed,active);
+        authoredWater=new HostWorldWater(saveDir,seed);
         ContinentLayout continent=match.world.continent();
         continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
         harvesting=new WorldHarvesting(match.world);
@@ -336,6 +345,7 @@ public final class LanServer implements AutoCloseable {
     }
     private void serve(Socket socket){
         Peer peer=new Peer();peer.id=id();peer.socket=socket;
+        peer.connectionWorker=Thread.currentThread();
         try(socket;
             BufferedReader in=new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter out=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true)){
@@ -343,7 +353,7 @@ public final class LanServer implements AutoCloseable {
             if(secureTransport==null&&!hbnet.Hbnet.trustedLan(socket.getInetAddress()))return;
             String signer=secureTransport==null?null:secureTransport.admit(socket,"malefic-veil");
             peer.out=out;
-            peer.outbound=new hbnet.Lines.Outbox(out,socket);
+            peer.outbound=new LanOutbox(out,socket);
             ArenaSystems.Player actor=match.join(peer.id);
             if(signer!=null){
                 String account="acct_"+signer;
@@ -355,6 +365,10 @@ public final class LanServer implements AutoCloseable {
             if(signer!=null)peer.send("AUTH_OK|acct_"+signer);
             peer.send("SERVER_MODE|"+(match.hardcore?"HARDCORE":"NORMAL"));
             peer.send(weatherPacket());
+            // Snapshot is captured from this host's validated, persisted world.
+            // Each joining client receives a complete revision-checked document.
+            for(String waterFrame:HostWaterWire.lines(authoredWater.snapshot().document()))
+                peer.send(waterFrame);
             connections.put(peer.id,peer);
             sendWorld(peer);peer.send(selfPacket(actor));syncResources(peer,actor);
             for(var c:loot.containers())

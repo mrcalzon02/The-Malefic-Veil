@@ -1,6 +1,9 @@
 package veil;
 
 import java.util.*;
+import java.io.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /**
  * Host-owned arena state. All mutations are serialized by synchronized methods.
@@ -19,6 +22,48 @@ public final class ArenaSystems {
     private final Map<String,Profile> accountProfiles=new LinkedHashMap<>();
     private final Map<String,CharacterProgression.Snapshot> accountSkills=new LinkedHashMap<>();
     private final Map<String,SurvivalCrafting.Status> accountSurvival=new LinkedHashMap<>();
+    // One bounded permanent-loss receipt per authenticated account. This is an
+    // inventory-migration audit, NOT an item-instance escrow or retrieval key.
+    private final Map<String,DeathLossAudit> deathLossAudits=new LinkedHashMap<>();
+    /** Permanent-loss audit of the latest death. IDs are evidence, not recoverable escrow. */
+    public record DeathLossAudit(String eventId,long sequence,String inventoryFingerprint,
+        Map<Integer,String> lostWeaponInstances){
+        public DeathLossAudit{lostWeaponInstances=Map.copyOf(lostWeaponInstances);}
+        public DeathLossAudit(String eventId,long sequence,String inventoryFingerprint){
+            this(eventId,sequence,inventoryFingerprint,Map.of());
+        }
+    }
+    public static boolean validDeathLossAudit(DeathLossAudit record){
+        return record!=null&&record.sequence()>0&&record.sequence()<Long.MAX_VALUE&&
+            record.eventId()!=null&&record.eventId().matches(
+                "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")&&
+            record.inventoryFingerprint()!=null&&record.inventoryFingerprint().matches("[0-9a-f]{64}")&&
+            record.lostWeaponInstances()!=null&&record.lostWeaponInstances().size()<=32&&
+            record.lostWeaponInstances().entrySet().stream().allMatch(e->
+                e.getKey()!=null&&e.getKey()>=0&&e.getKey()<32&&
+                e.getValue()!=null&&e.getValue().matches(
+                    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))&&
+            new HashSet<>(record.lostWeaponInstances().values()).size()==
+                record.lostWeaponInstances().size();
+    }
+    public synchronized Map<String,DeathLossAudit> deathLossSnapshot(){
+        return Collections.unmodifiableMap(new TreeMap<>(deathLossAudits));
+    }
+    public synchronized DeathLossAudit lastDeathLoss(String account){
+        return deathLossAudits.get(account);
+    }
+    /** Restore only before sessions join, from a validated host account ledger. */
+    public synchronized void restoreDeathLossAudits(Map<String,DeathLossAudit> records){
+        if(!players.isEmpty())throw new IllegalStateException("Live death journal restore forbidden");
+        Map<String,DeathLossAudit> checked=new TreeMap<>();
+        for(var entry:records.entrySet()){
+            if(!entry.getKey().matches("acct_[a-f0-9]{64}")||
+                !validDeathLossAudit(entry.getValue()))
+                throw new IllegalArgumentException("Invalid death loss audit");
+            checked.put(entry.getKey(),entry.getValue());
+        }
+        deathLossAudits.clear();deathLossAudits.putAll(checked);
+    }
     private final java.security.SecureRandom respawnRandom=new java.security.SecureRandom();
     /** Last bounded host simulation interval. Real dedicated servers tick at
      * 100ms, while deterministic tests may advance in 1-1000ms increments.
@@ -134,7 +179,9 @@ public final class ArenaSystems {
         SIGNAL_RELAY=47,SECURITY_GRID=48,FUEL_REFINERY=49,
         TERROR_COLLECTOR=50,NUTRIENT_DIGESTOR=51,
         UNRAVELED_DEFENSE_WORKS=52,PENITENT_WARD_SANCTUM=53,
-        BEGOTTEN_ORGAN_LATTICE=54,UNRAVELED_RESILIENCE_GRID=55;
+        BEGOTTEN_ORGAN_LATTICE=54,UNRAVELED_RESILIENCE_GRID=55,
+        PENITENT_DREAD_WORKS=56,BEGOTTEN_INCURSION_ANCHOR=57,
+        INFIRMARY=58,MONUMENT_GRAVEYARD=59;
     public static final class Player {
         public final int id;
         public final CharacterProgression progression=new CharacterProgression();
@@ -149,6 +196,10 @@ public final class ArenaSystems {
         public String accountKey;
         public long lastHurt=-100000,shotAt=-100000,shadeUntil,abilityAt=-100000,respawnAt=-100000,moveAt;
         public boolean dead;
+        /** Transient last-fatal-tick status, not a persisted corpse receipt. */
+        public String lastDeathGraveyardStatus="NO_DEATH";
+        /** Host-transient event ID; only authenticated loss receipts survive a checkpoint. */
+        public String lastDeathEventId="";
         /** Independent host-only exposure clocks: food and water can run out at different times. */
         public long starvationMs,dehydrationMs;
         public long protectedUntil,lastSpawnAt=-100000;
@@ -327,6 +378,36 @@ public final class ArenaSystems {
         if(p==null||p.dead||clock<p.protectedUntil||hp<=0)return;
         applyHostDamage(p,hp,0);
     }
+    /** Canonical, read-only fingerprint of the current host-owned carried
+     * representations. This is NOT an item-instance list and cannot restore gear.
+     * It detects omitted legacy, survival and arsenal fields during migration. */
+    private String deathInventoryFingerprint(Player p){
+        ArsenalSystems.View equipped=arsenal.view(p.id);
+        if(equipped==null)throw new IllegalStateException("Absent authoritative arsenal");
+        try{
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(DataOutputStream out=new DataOutputStream(bytes)){
+                out.writeInt(0x444c4132); // loss-audit schema 2: actual gun identities
+                out.writeUTF(p.accountKey);
+                out.writeInt(p.cash);out.writeInt(p.scrap);out.writeInt(p.medkits);
+                out.writeInt(p.pistolReserve);out.writeInt(p.shellReserve);
+                out.writeInt(p.pistolClip);out.writeInt(p.shellClip);
+                out.writeInt(SurvivalCrafting.Item.values().length);
+                for(SurvivalCrafting.Item item:SurvivalCrafting.Item.values())
+                    out.writeInt(p.survival.count(item));
+                out.writeLong(equipped.owned());out.writeInt(equipped.selected());
+                Map<Integer,String> identities=arsenal.ownedItemInstances(p.id);
+                for(int w=0;w<32;w++)out.writeUTF(identities.getOrDefault(w,""));
+                for(int n:equipped.clip())out.writeInt(n);
+                for(int n:equipped.reserve())out.writeInt(n);
+                for(int n:equipped.materials())out.writeInt(n);
+            }
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));
+        }catch(IOException|NoSuchAlgorithmException impossible){
+            throw new IllegalStateException("Host death inventory audit failed",impossible);
+        }
+    }
     /** Every lethal cause funnels through the same inventory, arsenal and
      * normal/hardcore XP loss. Never create an alternate survival death path. */
     private void applyHostDamage(Player p,int hp,int sanity){
@@ -334,6 +415,20 @@ public final class ArenaSystems {
         p.sanity=Math.max(0,p.sanity-Math.max(0,sanity));
         p.lastHurt=clock;
         if(p.hp==0){
+            // Take a canonical pre-wipe account inventory audit. It becomes
+            // durable ONLY after a paired HostCheckpoint commit.
+            Map<Integer,String> lostGunInstances=arsenal.ownedItemInstances(p.id);
+            String fingerprint=deathInventoryFingerprint(p);
+            String eventId=UUID.randomUUID().toString();
+            p.lastDeathEventId=eventId;
+            if(p.accountKey.matches("acct_[a-f0-9]{64}")){
+                DeathLossAudit previous=deathLossAudits.get(p.accountKey);
+                long sequence=previous==null?1:Math.addExact(previous.sequence(),1);
+                deathLossAudits.put(p.accountKey,
+                    new DeathLossAudit(eventId,sequence,fingerprint,lostGunInstances));
+            }
+            // Never imply inventory is insured before an atomic corpse journal exists.
+            p.lastDeathGraveyardStatus=inspectGraveyardForDeath(p).reason();
             p.dead=true;p.respawnAt=clock;p.protectedUntil=0;
             p.starvationMs=0;p.dehydrationMs=0;
             if(hardcore){
@@ -605,11 +700,15 @@ public final class ArenaSystems {
             case PENITENT_WARD_SANCTUM -> "penitent-ward-sanctum";
             case BEGOTTEN_ORGAN_LATTICE -> "begotten-organ-lattice";
             case UNRAVELED_RESILIENCE_GRID -> "resilience-grid";
+            case PENITENT_DREAD_WORKS -> "dread-works";
+            case BEGOTTEN_INCURSION_ANCHOR -> "incursion-anchor";
+            case INFIRMARY -> "infirmary";
+            case MONUMENT_GRAVEYARD -> "monument-graveyard";
             default -> null;
         };
     }
     public static int kindForFacility(String facility){
-        for(int kind=UNRAVELED_SCRAP_OUTPOST;kind<=UNRAVELED_RESILIENCE_GRID;kind++)
+        for(int kind=UNRAVELED_SCRAP_OUTPOST;kind<=MONUMENT_GRAVEYARD;kind++)
             if(java.util.Objects.equals(factionFacility(kind),facility))return kind;
         return -1;
     }
@@ -618,12 +717,12 @@ public final class ArenaSystems {
             case UNRAVELED_SCRAP_OUTPOST -> CharacterRoster.Faction.THE_UNRAVELED;
             case PENITENT_VOTIVE_ALTAR -> CharacterRoster.Faction.THE_PENITENT;
             case BEGOTTEN_BROOD_NEST,BEGOTTEN_SPORE_BASIN,BEGOTTEN_CHITIN_VAT,BEGOTTEN_MEMBRANE_LAB,
-                NUTRIENT_DIGESTOR,BEGOTTEN_ORGAN_LATTICE ->
+                NUTRIENT_DIGESTOR,BEGOTTEN_ORGAN_LATTICE,BEGOTTEN_INCURSION_ANCHOR ->
                 CharacterRoster.Faction.THE_BEGOTTEN;
             case UNRAVELED_MACHINIST_BAY ->
                 CharacterRoster.Faction.THE_UNRAVELED;
             case PENITENT_RELIQUARY,PENITENT_CANTOR_DAIS,PENITENT_CHOIR_RELAY,
-                TERROR_COLLECTOR,PENITENT_WARD_SANCTUM ->
+                TERROR_COLLECTOR,PENITENT_WARD_SANCTUM,PENITENT_DREAD_WORKS ->
                 CharacterRoster.Faction.THE_PENITENT;
             case UNRAVELED_PRESSURE_SHOP,UNRAVELED_SENSOR_LAB,UNRAVELED_DEFENSE_WORKS,
                 UNRAVELED_RESILIENCE_GRID ->
@@ -665,6 +764,8 @@ public final class ArenaSystems {
             case PENITENT_WARD_SANCTUM -> "penitent-sanctify-shell";
             case BEGOTTEN_ORGAN_LATTICE -> "begotten-pulse-organ";
             case UNRAVELED_RESILIENCE_GRID -> "resilience-core";
+            case PENITENT_DREAD_WORKS -> "dread-ward";
+            case BEGOTTEN_INCURSION_ANCHOR -> "breach-seed";
             default -> null;
         };
     }
@@ -730,13 +831,55 @@ public final class ArenaSystems {
         }
         return candidates;
     }
+    /** Commissioning a graveyard requires 30 load across actual same-owner
+     * bus/generator devices. This temporary probe is never a free world device. */
+    private Map<World.Device,Integer> graveyardCommissionPower(Player p,double x,double y){
+        World.Device probe=new World.Device(x,y,MONUMENT_GRAVEYARD);
+        probe.ownerKey=p.accountKey;
+        return ElectricUtility.allocation(world.devices,probe,
+            CraftingEraRegistry.facility("monument-graveyard").utilityDemand(),
+            Map.of(),Math.max(1,lastUtilityTickMs));
+    }
+    /** Physical graveyard prerequisite ONLY, not an escrow or item return.
+     * The durable item-instance journal, niche reservations and timed recovery
+     * channel are separate mandatory requirements before any insured death. */
+    public record GraveyardDeathGate(boolean physicalReady,String reason,int monumentIndex){}
+    private GraveyardDeathGate inspectGraveyardForDeath(Player p){
+        if(p==null||p.dead)return new GraveyardDeathGate(false,"DEAD_OR_MISSING",-1);
+        if(p.accountKey==null||!p.accountKey.matches("acct_[a-f0-9]{64}"))
+            return new GraveyardDeathGate(false,"AUTHENTICATION_REQUIRED",-1);
+        FactionGroups.Crew crew=factions.crewFor(p.accountKey);
+        if(crew==null)return new GraveyardDeathGate(false,"CREW_REQUIRED",-1);
+        boolean found=false,intact=false;
+        for(int i=0;i<world.devices.size();i++){
+            World.Device d=world.devices.get(i);
+            if(d.kind!=MONUMENT_GRAVEYARD)continue;
+            FactionGroups.Crew cryptCrew=factions.crewFor(d.ownerKey);
+            if(cryptCrew==null||!crew.id().equals(cryptCrew.id()))continue;
+            found=true;
+            if(d.hp<=0||world.detailedCity(d.x,d.y)||!world.canWalk(d.x,d.y))
+                continue;
+            intact=true;
+            if(!ElectricUtility.allocation(world.devices,d,
+                    CraftingEraRegistry.facility("monument-graveyard").utilityDemand(),
+                    Map.of(),Math.max(1,lastUtilityTickMs)).isEmpty())
+                return new GraveyardDeathGate(true,
+                    "PHYSICAL_READY_ESCROW_JOURNAL_MISSING",i);
+        }
+        return new GraveyardDeathGate(false,
+            !found?"NO_CREW_MONUMENT":!intact?"MONUMENT_DISABLED":"MONUMENT_UNPOWERED",-1);
+    }
+    /** Read-only host/crew/power check; no electric debit or corpse allocation. */
+    public synchronized GraveyardDeathGate graveyardDeathGate(int id){
+        return inspectGraveyardForDeath(player(id));
+    }
     public record BuildReview(boolean allowed,String reason,int cashCost,int suppliesCost,double x,double y){}
     /** Returns a concrete rejection without mutating inventories. */
     public synchronized BuildReview reviewBuild(int id,int kind){
         Player p=player(id);
         if(p==null||p.dead)return new BuildReview(false,"DEAD_OR_MISSING",0,0,0,0);
         if(vehicles.carDrivenBy(id)>=0)return new BuildReview(false,"IN_VEHICLE",0,0,0,0);
-        if(kind<0||kind>UNRAVELED_RESILIENCE_GRID)return new BuildReview(false,"UNKNOWN_STRUCTURE",0,0,0,0);
+        if(kind<0||kind>MONUMENT_GRAVEYARD)return new BuildReview(false,"UNKNOWN_STRUCTURE",0,0,0,0);
         int price=kind>=FIELD_FIRE?0:
             kind==CAMP_STAKE?35:kind==0?(p.classId==0?60:100):kind==1?75:kind==2?120:45;
         int supplies=kind>=FIELD_FIRE?0:
@@ -757,6 +900,8 @@ public final class ArenaSystems {
                    p.accountKey.equals(existing.ownerKey))
                     return new BuildReview(false,"ALREADY_OWNS_CAMP",price,supplies,x,y);
         }
+        if(kind==MONUMENT_GRAVEYARD&&!p.accountKey.startsWith("acct_"))
+            return new BuildReview(false,"REQUIRES_AUTHENTICATED_OWNER",price,supplies,x,y);
         if(factionFacility(kind)!=null){
             if(world.detailedCity(x,y))
                 return new BuildReview(false,"CITY_PROTECTED",price,supplies,x,y);
@@ -782,6 +927,10 @@ public final class ArenaSystems {
                     price,supplies,x,y);
             if(fundedFactoryCrates(p,x,y,kind).isEmpty())
                 return new BuildReview(false,"NEEDS_STOCKED_OWN_CRATE",
+                    price,supplies,x,y);
+            if(kind==MONUMENT_GRAVEYARD&&
+               graveyardCommissionPower(p,x,y).isEmpty())
+                return new BuildReview(false,"NEEDS_POWERED_NETWORK",
                     price,supplies,x,y);
         }
         if(kind==STORAGE_CRATE&&world.detailedCity(x,y))
@@ -858,6 +1007,10 @@ public final class ArenaSystems {
         BuildReview review=reviewBuild(id,kind);
         if(!review.allowed())return new BuildOutcome(false,review,-1);
         Player p=player(id);
+        Map<World.Device,Integer> commissioning=kind==MONUMENT_GRAVEYARD?
+            graveyardCommissionPower(p,review.x(),review.y()):Map.of();
+        if(kind==MONUMENT_GRAVEYARD&&commissioning.isEmpty())
+            throw new IllegalStateException("Verified monument power changed");
         if(kind==CAMP_STAKE&&!p.survival.debit(SurvivalCrafting.Item.TENT_KIT,1))
             throw new IllegalStateException("Camp inventory changed after authoritative preflight");
         if(kind==FIELD_FIRE&&!p.survival.debit(SurvivalCrafting.Item.CAMPFIRE,1))
@@ -876,6 +1029,10 @@ public final class ArenaSystems {
                     facilityMaterialCost(kind)))
                 throw new IllegalStateException("Preflighted construction stock changed");
         }
+        // Only a successful funded monument consumes this real commissioning
+        // tick from both charged generators; no power is minted on rejection.
+        for(World.Device generator:commissioning.keySet())
+            generator.electricMs-=Math.max(1,lastUtilityTickMs);
         p.cash-=review.cashCost();p.scrap-=review.suppliesCost();
         World.Device device=new World.Device(review.x(),review.y(),kind);
         device.ownerId=p.id;

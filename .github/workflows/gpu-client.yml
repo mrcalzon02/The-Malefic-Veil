@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'gpu-client/**'
+      - 'economy/**' # GPU bundled crafting indexes must match canonical CSV exports
       - 'src/main/java/veil/**'
       - 'src/main/java/dev/mrcalzon/water/**'
       - 'assets/game/kenney/**'
@@ -96,10 +97,19 @@ jobs:
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.FactionIndustrySeparationTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.FieldWorkbenchRuntimeTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingEconomyCsvTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.AirPowerCatalog
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.AircraftFlightTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.TransportInfrastructureTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.TransportProductionTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.TransportFactoryDeliveryTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.TransportFleetDeliveryTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.RailTrafficSafetyTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.ContinentTransportSectorsTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingCatalogExportTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingCatalogExport
           test -s build/test-visuals/crafting-completion-catalog.csv
           java -Djava.awt.headless=true -cp gpu-client/target/MaleficVeil-GPU.jar veil.CraftingIconPacksTest
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuRoofExposureTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuClientSettingsTest
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuScreenLayoutTest
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'crafting/icons_index.csv'
@@ -116,6 +126,9 @@ jobs:
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuBiomeAudioPlanner
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuDeployableAudioGate
           java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuVehicleAudioDynamics
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAcousticSpace
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuAudioMastering
+          java -cp gpu-client/target/MaleficVeil-GPU.jar veil.gpu.GpuSpatialOcclusionGate
           for sound in Single_click.wav Cathonk.wav Metal_wonk.wav Book_snap.wav Shot.mp3 LAS.mp3 Plas.mp3 Lightning-crackle.mp3 FLAME.mp3 RELOAD.mp3 Coins.wav Drawer.wav Shifting_cloth.wav Granade.wav Bash.mp3; do
             jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -Fx "audio/library/$sound"
           done
@@ -160,6 +173,25 @@ jobs:
           test -s build/test-visuals/gpu-ggbot-city-cars.png
           test -s build/test-visuals/gpu-kenney-foliage.png
           file build/test-visuals/gpu-kenney-city.png
+      - name: Real host-snapshot rain and snow sheltered-material framebuffer invariant
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
+            timeout 120s java -Dveil.gpu.weatherMaterialProof=true \
+              -jar gpu-client/target/MaleficVeil-GPU.jar --play-smoke |
+            tee build/test-visuals/gpu-weather-material.log
+          grep -q 'PASS GPU_WEATHER_MATERIAL_SHELTER hostPreset=HEAVY_RAIN shelteredChangedPixels=0' build/test-visuals/gpu-weather-material.log
+          grep -q 'PASS GPU_WEATHER_MATERIAL_SHELTER hostPreset=SNOW shelteredChangedPixels=0' build/test-visuals/gpu-weather-material.log
+          grep -q 'PASS GPU_WEATHER_MATERIAL hostPreset=SNOW' build/test-visuals/gpu-weather-material.log
+          for weather in clear rain snow; do
+            test -s "build/test-visuals/gpu-weather-material-$weather.png"
+            test -s "build/test-visuals/gpu-weather-material-sheltered-$weather.png"
+            test -s "build/test-visuals/gpu-weather-material-exposed-$weather.png"
+          done
       - name: Coastline ocean OpenGL draw and VBO upload diagnostics
         if: runner.os == 'Linux'
         shell: bash
@@ -240,8 +272,35 @@ jobs:
             --editor-smoke --seed=20261020 | tee build/test-visuals/editor-kit.log
           grep -q 'PASS EXTERNAL_EDITOR_KIT_GPU_IMPORT' build/test-visuals/editor-kit.log
           grep -q 'PASS PSX_HORROR_UI_EDITOR_RENDER' build/test-visuals/editor-kit.log
+          grep -q 'PASS LIVE_WATER_EDITOR_GPU_EDIT' build/test-visuals/editor-kit.log
+          grep -q 'PASS LIVE_WATER_EDITOR_REVISION_GUARD' build/test-visuals/editor-kit.log
+          grep -q 'PASS LIVE_WATER_EDITOR_GPU_UNDO' build/test-visuals/editor-kit.log
+          grep -q 'PASS AUTHORED_WATER_ROOF_OCCLUSION' build/test-visuals/editor-kit.log
+          grep -q 'PASS AUTHORED_WATER_DEPTH_REFRACTION' build/test-visuals/editor-kit.log
+          test -s build/test-visuals/gpu-editor-authored-roof-no-water.png
+          test -s build/test-visuals/gpu-editor-authored-roof-with-water.png
+          test -s build/test-visuals/gpu-editor-authored-roof-refracted.png
+          test -s build/test-visuals/gpu-standalone-editor-water-before.png
+          test -s build/test-visuals/gpu-standalone-editor-water-after.png
+          test -s build/test-visuals/gpu-standalone-editor-water-moved.png
+          test -s build/test-visuals/gpu-standalone-editor-water-undone.png
           test -s build/test-visuals/gpu-standalone-editor-live-viewport.png
           test -s build/test-visuals/editor-kit-smoke/seed-20261020/city-A.properties
+      - name: Host-selected octagon after two real LAN seats changes native GL pixels
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
+            timeout 180s java -Dveil.weather.mute=true \
+            -jar gpu-client/target/MaleficVeil-GPU.jar \
+            --lan-water-smoke --seed=57113 | tee build/test-visuals/host-selected-water-gpu.log
+          grep -q 'HOST_WATER_GPU_LAN seed=57113 tcpClients=2' build/test-visuals/host-selected-water-gpu.log
+          grep -q 'PASS HOST_SELECTED_WATER_GPU seed=57113 clients=2' build/test-visuals/host-selected-water-gpu.log
+          test -s build/test-visuals/gpu-host-selected-water-dry.png
+          test -s build/test-visuals/gpu-host-selected-water-wet.png
       - name: Three seeded GPU worlds, ten city and exterior camera poses each
         if: runner.os == 'Linux'
         shell: bash
@@ -274,10 +333,22 @@ jobs:
             build/test-visuals/gpu-kenney-foliage.png
             build/test-visuals/gallery-seed-*.png
             build/test-visuals/gallery-seed-*.log
+            build/test-visuals/gpu-weather-material.log
+            build/test-visuals/gpu-weather-material-*.png
+            build/test-visuals/host-selected-water-gpu.log
+            build/test-visuals/gpu-host-selected-water-dry.png
+            build/test-visuals/gpu-host-selected-water-wet.png
             build/test-visuals/gpu-ocean-performance.log
             build/test-visuals/gpu-ocean-coastal-no-water.png
             build/test-visuals/gpu-ocean-coastal-benchmark.png
             build/test-visuals/gpu-standalone-editor-live-viewport.png
+            build/test-visuals/gpu-standalone-editor-water-before.png
+            build/test-visuals/gpu-standalone-editor-water-after.png
+            build/test-visuals/gpu-standalone-editor-water-moved.png
+            build/test-visuals/gpu-standalone-editor-water-undone.png
+            build/test-visuals/gpu-editor-authored-roof-no-water.png
+            build/test-visuals/gpu-editor-authored-roof-with-water.png
+            build/test-visuals/gpu-editor-authored-roof-refracted.png
             build/test-visuals/editor-kit.log
             build/test-visuals/psx-source-audit.log
             build/test-visuals/gpu-psx-ui-menu.log

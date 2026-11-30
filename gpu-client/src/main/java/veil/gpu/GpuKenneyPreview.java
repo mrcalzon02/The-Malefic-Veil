@@ -34,13 +34,16 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         in vec4 a_color;
         in vec2 a_texcoord;
         in vec4 a_instance;
-        in vec2 a_extra;
+        in vec3 a_extra;
+        in vec3 a_normal;
         uniform mat4 u_projView;
         uniform vec3 u_eye;
         out vec4 v_color;
         out float v_distance;
         out vec3 v_world;
         out vec2 v_texcoord;
+        out vec3 v_normal;
+        out float v_exposure;
         void main() {
             float cs=cos(a_instance.z),sn=sin(a_instance.z);
             vec3 scaled=a_position*a_instance.w;
@@ -53,6 +56,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             v_distance=length(world-u_eye);
             v_world=world;
             v_texcoord=a_texcoord;
+            v_normal=normalize(vec3(a_normal.x*cs-a_normal.z*sn,
+                a_normal.y,a_normal.x*sn+a_normal.z*cs));
+            v_exposure=a_extra.z;
         }
         """;
     static final String FRAGMENT_SHADER="""
@@ -61,6 +67,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         in float v_distance;
         in vec3 v_world;
         in vec2 v_texcoord;
+        in vec3 v_normal;
+        in float v_exposure;
+        uniform float u_weatherRain;
+        uniform float u_weatherSnow;
+        uniform int u_roofVisibilityAudit;
         uniform sampler2D u_diffuse;
         uniform int u_textured;
         uniform float u_fogFar;
@@ -72,6 +83,14 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         uniform vec3 u_dayTint;
         out vec4 fragColor;
         void main() {
+            // CI-only: render the original instanced city with its real depth
+            // occluders, encoding which source material actually wins a pixel.
+            // The normal gameplay pass always keeps this uniform at zero.
+            if(u_roofVisibilityAudit!=0){
+                fragColor=v_exposure<0.5?vec4(0.0,1.0,0.0,1.0):
+                    vec4(1.0,0.0,0.0,1.0);
+                return;
+            }
             float warm=0.0;
             for(int i=0;i<8;i++){
                 if(i>=u_lightCount)break;
@@ -85,6 +104,13 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             vec3 brightness=u_dayTint*u_ambient+vec3(1.00,0.73,0.46)*warm;
             vec3 sourceColor=v_color.rgb;
             if(u_textured!=0)sourceColor*=texture(u_diffuse,v_texcoord).rgb;
+            // The original host-published weather colors actual licensed 3D
+            // material surfaces; a roof triangle ray protects covered props.
+            float wet=clamp(u_weatherRain,0.0,1.0)*v_exposure;
+            float snow=clamp(u_weatherSnow,0.0,1.0)*v_exposure*
+                pow(max(0.0,v_normal.y),2.0);
+            sourceColor*=1.0-0.32*wet;
+            sourceColor=mix(sourceColor,vec3(.86,.90,.94),.73*snow);
             vec3 shaded=sourceColor*min(brightness,vec3(1.65));
             float fog=smoothstep(u_fogFar*.35,u_fogFar,v_distance);
             fragColor=vec4(mix(shaded,u_haze,fog),v_color.a);
@@ -105,13 +131,17 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         float[] values=new float[96];
         int size;
         void append(UrbanScene.ModelInstance instance){
-            if(size+6>values.length)values=Arrays.copyOf(values,values.length*2);
+            append(instance,0);
+        }
+        void append(UrbanScene.ModelInstance instance,float exposure){
+            if(size+7>values.length)values=Arrays.copyOf(values,values.length*2);
             values[size++]=(float)instance.x();
             values[size++]=(float)instance.y();
             values[size++]=(float)instance.heading();
             values[size++]=(float)instance.scale();
             values[size++]=(float)instance.opacity();
             values[size++]=(float)instance.heightOffset();
+            values[size++]=exposure;
         }
     }
 
@@ -122,10 +152,28 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private final MaleficVeil gameplay;
     private final boolean playSmoke;
     private final boolean editorMode,editorSmoke;
+    private final boolean lanWaterSmoke=Boolean.getBoolean("veil.gpu.lanWaterSmoke");
+    private int[] hostWaterDryPixels;
+    private double hostWaterLevel;
     private MaleficEditorProject editorProject;
     private MaleficEditorDock editorDock;
     private EditorHistory<MaleficEditorProject.Snapshot> editorTestHistory;
     private String smokeObject;
+    private String smokeWater;
+    private int[] smokeWaterBeforePixels;
+    private int[] smokeWaterEditedPixels;
+    private int[] smokeWaterMovedPixels;
+    private String smokeWaterBeforeRevision;
+    private String smokeWaterUndoRevision;
+    // Test-only controlled camera pair: a saved authored water polygon spans
+    // genuine City A roofs and pavement; sample original opaque GL depth.
+    private boolean editorRoofWaterOff;
+    private int[] editorRoofBaselinePixels;
+    private int[] editorRoofUnrefractedPixels;
+    private boolean editorRoofRefractionOff;
+    private java.nio.FloatBuffer editorRoofDepth;
+    private double editorRoofWaterLevel;
+    private String editorRoofWaterId;
     private final Set<Integer> liveHeld=new HashSet<>();
     private long firstSmokeFrames;
     private int smokeStartingAmmo=-1;
@@ -137,6 +185,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private final java.util.List<Double> oceanBenchmarkFrameMs=new java.util.ArrayList<>();
     private final java.util.List<Double> oceanBaselineFrameMs=new java.util.ArrayList<>();
     private int[] oceanBaselinePixels;
+    // Independent source parcel mask for the fixed-seed GPU wet/dry proof.
+    private VeilOcean coastalSource;
     private World world;
     private UrbanScene scene;
     private ShaderProgram shader;
@@ -152,6 +202,12 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private double oceanSeconds;
     private Texture cityMapTexture,continentMapTexture;
     private UrbanLighting lighting;
+    private GpuRoofExposure roofExposure;
+    private final boolean weatherMaterialProof=Boolean.getBoolean("veil.gpu.weatherMaterialProof");
+    private int[] weatherClearPixels;
+    private int[] weatherCoveredClearPixels,weatherOpenClearPixels;
+    private int[] weatherFullClearPixels,weatherVisibilityMask;
+    private UrbanScene.ModelInstance weatherCoveredRoad,weatherOpenRoad;
     private PsxHorrorMenu menu;
     private final Map<String,List<GpuModel>> models=new LinkedHashMap<>();
     private final Map<String,Texture> materialTextures=new HashMap<>();
@@ -175,10 +231,14 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private GpuClientSettings clientSettings=GpuClientSettings.load();
     private GpuAudioBus audioBus;
     private double audioLastStepX=Double.NaN,audioLastStepZ=Double.NaN,audioStepDistance;
+    private double lastAcousticX=Double.NaN,lastAcousticZ=Double.NaN;
+    private float acousticCheckIn;
+    private GpuAcousticSpace.Result acousticCache;
     private final GpuAudioEventGate audioEvents=new GpuAudioEventGate();
     private final GpuWorldAudioGate worldAudioEvents=new GpuWorldAudioGate();
     private final GpuDeployableAudioGate deployableAudioEvents=new GpuDeployableAudioGate();
     private final GpuVehicleAudioDynamics vehicleDynamics=new GpuVehicleAudioDynamics();
+    private final GpuSpatialOcclusionGate spatialAudio=new GpuSpatialOcclusionGate();
     private final GpuCombatAudioGate combatAudioEvents=new GpuCombatAudioGate();
     private boolean gpuPrimaryFireHeld,gpuAlternateFireHeld;
     private GpuOverlayMenu gameplayMenu;
@@ -300,7 +360,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             List<GpuModel> geometry=new ArrayList<>();
             for(var group:groups.entrySet()){
                 int count=group.getValue().size()*3;
-                float[] vertexData=new float[count*9];
+                float[] vertexData=new float[count*12];
                 int cursor=0;
                 for(GlbMesh.Surface surface:group.getValue()){
                     GlbMesh.Triangle tri=surface.triangle();
@@ -316,6 +376,12 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                         tri.cx(),tri.cy(),tri.cz(),surface.cu(),
                         GlbMesh.gpuAtlasV(group.getKey(),surface.cv())
                     };
+                    float ux=tri.bx()-tri.ax(),uy=tri.by()-tri.ay(),uz=tri.bz()-tri.az();
+                    float vx=tri.cx()-tri.ax(),vy=tri.cy()-tri.ay(),vz=tri.cz()-tri.az();
+                    float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+                    float n=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
+                    if(n>1e-7f){nx/=n;ny/=n;nz/=n;}
+                    else {nx=0;ny=0;nz=0;}
                     for(int i=0;i<15;i+=5){
                         vertexData[cursor++]=verts[i];
                         vertexData[cursor++]=verts[i+1];
@@ -326,15 +392,19 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                         vertexData[cursor++]=1;
                         vertexData[cursor++]=verts[i+3];
                         vertexData[cursor++]=verts[i+4];
+                        vertexData[cursor++]=nx;
+                        vertexData[cursor++]=ny;
+                        vertexData[cursor++]=nz;
                     }
                 }
                 Mesh mesh=new Mesh(Mesh.VertexDataType.VertexBufferObjectWithVAO,
                     true,count,0,VertexAttribute.Position(),VertexAttribute.ColorUnpacked(),
-                    new VertexAttribute(VertexAttributes.Usage.TextureCoordinates,2,"a_texcoord"));
+                    new VertexAttribute(VertexAttributes.Usage.TextureCoordinates,2,"a_texcoord"),
+                    new VertexAttribute(VertexAttributes.Usage.Normal,3,"a_normal"));
                 mesh.setVertices(vertexData);
                 mesh.enableInstancedRendering(false,capacity,
                     new VertexAttribute(VertexAttributes.Usage.Generic,4,"a_instance"),
-                    new VertexAttribute(VertexAttributes.Usage.Generic,2,"a_extra"));
+                    new VertexAttribute(VertexAttributes.Usage.Generic,3,"a_extra"));
                 Texture texture=null;
                 if(group.getKey()!=null){
                     texture=materialTextures.get(group.getKey());
@@ -376,8 +446,20 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
         terrain=new GpuContinentTerrain(continental);
         veil.VeilOcean seaModel=new veil.VeilOcean(world,continental);
+        coastalSource=seaModel;
         ocean=new GpuOcean(seaModel,continental);
+        if(gameplay!=null&&gameplay.gpuUsesHostWater()){
+            // Host snapshot is authoritative even with a local editor project.
+            var host=gameplay.gpuAuthoredWater();
+            if(host!=null){
+                if(!host.level().equals("seed-"+seed))
+                    throw new IllegalStateException("Wrong-world host water at GPU creation");
+                ocean.syncAuthored(host);
+            }
+        }else if(editorProject!=null)ocean.syncAuthored(editorProject.waterDocument());
         lighting=new UrbanLighting(world);
+        roofExposure=new GpuRoofExposure(scene);
+        if(playSmoke&&weatherMaterialProof)chooseWeatherSceneRoads();
         shader=new ShaderProgram(VERTEX_SHADER,FRAGMENT_SHADER);
         if(!shader.isCompiled())throw new IllegalStateException("PSX GPU shader failed: "+shader.getLog());
         // Mesh geometry is uploaded only once per source-material pair. A
@@ -421,11 +503,20 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             double cx=continental.cityCenterX(focusCity);
             double cz=continental.cityCenterZ(focusCity);
             var parcels=seaModel.sourceSeaParcels(cx-180,cz-180,cx+180,cz+180);
-            var nearest=parcels.stream().min(java.util.Comparator.comparingDouble(parcel->
+            // Choose a true wet/dry border, not an arbitrary offshore parcel,
+            // so one fixed camera observes both ocean and a source-dry control.
+            var shore=parcels.stream().filter(p->{
+                double mx=p.west()+p.size()*.5,mz=p.north()+p.size()*.5;
+                return seaModel.shorelineDistance(p,p.west()+.001,mz)<.2||
+                    seaModel.shorelineDistance(p,p.west()+p.size()-.001,mz)<.2||
+                    seaModel.shorelineDistance(p,mx,p.north()+.001)<.2||
+                    seaModel.shorelineDistance(p,mx,p.north()+p.size()-.001)<.2;
+            }).toList();
+            var nearest=shore.stream().min(java.util.Comparator.comparingDouble(parcel->
                 Math.hypot(parcel.west()+parcel.size()*.5-cx,
                            parcel.north()+parcel.size()*.5-cz)))
                 .orElseThrow(()->new IllegalStateException(
-                    "Coastal benchmark city has no real water parcel"));
+                    "Coastal benchmark has no real wet/dry source border"));
             x=nearest.west()+nearest.size()*.5;
             y=nearest.north()+nearest.size()*.5;
             cameraHeight=26;cameraPitch=-1.52;heading=.32;
@@ -443,11 +534,15 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             gameplay.gpuSceneReady();
         }
         if(editorMode){
-            x=61.5;y=61.5;cameraHeight=13;heading=.45;cameraPitch=-.38;
+            x=61.5;y=61.5;cameraHeight=8;heading=.45;cameraPitch=-.95;
             if(editorSmoke)editorTestHistory=new EditorHistory<>(editorProject,80);
             else{
                 editorDock=new MaleficEditorDock(editorProject,
-                    ()->new MaleficEditorDock.View(x,y,heading));
+                    ()->{
+                        double wx=x+Math.cos(heading)*5,wz=y+Math.sin(heading)*5;
+                        return new MaleficEditorDock.View(x,y,heading,
+                            Math.max(0,vista.sample(wx,wz).elevation()+.25));
+                    });
                 editorDock.open();
             }
         }
@@ -549,6 +644,20 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         boolean active=gameplayMenu.input();
         MaleficVeil.GpuFrame observed=gameplay.gpuFrame();
         if(observed!=null&&audioBus!=null){
+            // Coarse wall-density acoustics are derived from real collision
+            // geometry at most four times per second, not 16 ray sweeps per
+            // rendered frame. Large movements cause an immediate resample.
+            float audioDelta=Gdx.graphics.getDeltaTime();
+            acousticCheckIn-=Math.min(.1f,Math.max(0f,audioDelta));
+            if(acousticCache==null||acousticCheckIn<=0||
+                Math.hypot(observed.x()-lastAcousticX,
+                           observed.z()-lastAcousticZ)>2.5){
+                acousticCache=GpuAcousticSpace.inspect(gameplay.gpuWorld(),
+                    observed.x(),observed.z());
+                lastAcousticX=observed.x();lastAcousticZ=observed.z();
+                acousticCheckIn=.25f;
+            }
+            audioBus.acoustics(acousticCache,audioDelta);
             // A mouse press is a request, not a confirmed shot. Read the
             // immutable authoritative state for real firing/reload events.
             var state=observed.arsenalState();
@@ -590,12 +699,15 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             // thrown equipment can have an industrial or deployment sound.
             var industryMix=GpuIndustryAudioPlanner.plan(observed.x(),observed.z(),
                 observed.yaw(),observed.audioMachines());
-            audioBus.industry(industryMix,Gdx.graphics.getDeltaTime());
+            var visibility=GpuSpatialOcclusionGate.from(gameplay.gpuWorld());
+            audioBus.industry(spatialAudio.industry(industryMix,
+                observed.x(),observed.z(),visibility,audioDelta),audioDelta);
             // Live pitch, engine occupancy and cues use host-published
             // speed, fuel, driver and HP. Never infer throttle from keys.
-            audioBus.vehicle(vehicleDynamics.accept(observed.audioVehicles(),
-                observed.x(),observed.z(),observed.yaw(),
-                Gdx.graphics.getDeltaTime()));
+            var hostVehicleMix=vehicleDynamics.accept(observed.audioVehicles(),
+                observed.x(),observed.z(),observed.yaw(),audioDelta);
+            audioBus.vehicle(spatialAudio.vehicle(hostVehicleMix,
+                observed.x(),observed.z(),visibility,audioDelta));
             audioBus.biome(GpuBiomeAudioPlanner.at(gameplay.gpuWorld(),
                     observed.x(),observed.z(),observed.hour()),
                 Gdx.graphics.getDeltaTime());
@@ -608,7 +720,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     observed.yaw(),line);
             }
             audioBus.weather(observed.weatherPreset(),observed.rain(),
-                observed.snow(),observed.flash(),Gdx.graphics.getDeltaTime());
+                observed.snow(),observed.flash(),audioDelta);
+            // Delayed short reflections run on this same render thread.
+            audioBus.audioFrame(audioDelta);
         }
         for(int[] binding:LIVE_BINDINGS){
             boolean pressed=active&&Gdx.input.isKeyPressed(binding[0]);
@@ -797,10 +911,12 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             y+Math.sin(facing)*.65+Math.cos(facing)*.30,
             facing-Math.PI/2,.82,1,cameraHeight-.66);
         FloatList one=new FloatList();
-        one.append(held);
+        one.append(held,0);
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
         shader.bind();
         shader.setUniformf("u_fogFar",280f);
+        shader.setUniformf("u_weatherRain",0f);
+        shader.setUniformf("u_weatherSnow",0f);
         for(GpuModel weapon:weapons){
             weapon.mesh.setInstanceData(one.values,0,one.size);
             shader.setUniformi("u_textured",weapon.texture==null?0:1);
@@ -921,6 +1037,26 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 worldTimeMs=(long)(WorldDayNight.DAY_MS*f.hour()/24.0);
             }
         }
+        if(playSmoke&&weatherMaterialProof){
+            // Look outward from an existing roof-sheltered road toward a real
+            // exposed road. All city buildings, roofs and occluders remain.
+            x=weatherCoveredRoad.x();y=weatherCoveredRoad.y();
+            cameraHeight=weatherCoveredRoad.heightOffset()+1.35;
+            heading=Math.atan2(weatherOpenRoad.y()-y,weatherOpenRoad.x()-x);
+            cameraPitch=-.18;
+            visualDistance=85;
+            worldTimeMs=WorldDayNight.DAY_MS/2;
+        }
+        if(lanWaterSmoke){
+            var host=gameplay.gpuAuthoredWater();
+            if(host==null||host.placements().size()!=1||
+               !host.level().equals("seed-"+seed))
+                throw new IllegalStateException("LAN GPU proof lost selected host water");
+            hostWaterLevel=host.placements().get(0).y();
+            x=66;y=66;cameraHeight=hostWaterLevel+68;
+            heading=.24;cameraPitch=-1.52;visualDistance=240;
+            worldTimeMs=WorldDayNight.DAY_MS/2;
+        }
         environment=WorldDayNight.atElapsedMs(worldTimeMs);
         Gdx.gl.glClearColor(environment.hazeRed(),environment.hazeGreen(),environment.hazeBlue(),1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
@@ -954,7 +1090,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 dx*Math.cos(heading)+dy*Math.sin(heading)<-2)continue;
             if(visibleInstances>=MAX_VISIBLE_MODELS)break;
             if(!models.containsKey(placement.model()))continue;
-            visible.computeIfAbsent(placement.model(),ignore->new FloatList()).append(placement);
+            visible.computeIfAbsent(placement.model(),ignore->new FloatList())
+                .append(placement,roofExposure.exposure(placement,scene.models().get(placement.model())));
             visibleInstances++;
         }
         if(editorProject!=null)
@@ -962,17 +1099,22 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 double dx=item.x()-x,dz=item.z()-y;
                 if(dx*dx+dz*dz>visualDistance*visualDistance)continue;
                 ensureAuthoringModel(item.model());
+                var instance=item.instance();
                 visible.computeIfAbsent(item.model(),unused->new FloatList())
-                    .append(item.instance());
+                    .append(instance,roofExposure.exposure(instance,scene.models().get(item.model())));
                 visibleInstances++;
             }
-        if(gameplay!=null){
+        // Preserve the fully depth-occluded Kenney city for the weather test,
+        // but leave out walking host actors: they move between host weather
+        // snapshots and are not static source-material evidence.
+        if(gameplay!=null&&!weatherMaterialProof){
             MaleficVeil.GpuFrame frame=gameplay.gpuFrame();
             if(frame!=null)for(UrbanScene.ModelInstance entity:frame.dynamic()){
                 if(Math.hypot(entity.x()-x,entity.y()-y)>visualDistance)continue;
                 if(!models.containsKey(entity.model()))
                     throw new IllegalStateException("Missing live GPU actor model "+entity.model());
-                visible.computeIfAbsent(entity.model(),unused->new FloatList()).append(entity);
+                visible.computeIfAbsent(entity.model(),unused->new FloatList())
+                    .append(entity,roofExposure.exposure(entity,gameplay.gpuDynamicMeshes().get(entity.model())));
             }
         }
         shader.bind();
@@ -983,6 +1125,10 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         shader.setUniformf("u_lampStrength",(float)environment.lampStrength());
         shader.setUniformf("u_dayTint",environment.sunRed(),environment.sunGreen(),environment.sunBlue());
         shader.setUniformf("u_haze",environment.hazeRed(),environment.hazeGreen(),environment.hazeBlue());
+        MaleficVeil.GpuFrame hostWeather=gameplay==null?null:gameplay.gpuFrame();
+        shader.setUniformf("u_weatherRain",hostWeather==null?0f:(float)hostWeather.rain());
+        shader.setUniformf("u_weatherSnow",hostWeather==null?0f:(float)hostWeather.snow());
+        shader.setUniformi("u_roofVisibilityAudit",0);
         java.util.Arrays.fill(lightUniforms,0);
         var nearest=lighting.nearby(x,y,maxLights);
         activeLights=nearest.size();
@@ -1000,7 +1146,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             FloatList transforms=entry.getValue();
             if(geometry==null||transforms.size==0)continue;
             for(GpuModel gpu:geometry){
-                if(transforms.size/6>gpu.capacity)
+                if(transforms.size/7>gpu.capacity)
                     throw new IllegalStateException("Instance upload exceeds capacity "+entry.getKey());
                 gpu.mesh.setInstanceData(transforms.values,0,transforms.size);
                 shader.bind();
@@ -1014,13 +1160,31 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         String weatherPreset=gameplay!=null&&gameplay.gpuFrame()!=null?
             gameplay.gpuFrame().weatherPreset():"CLEAR";
         oceanSeconds+=Math.max(0,Math.min(.05,Gdx.graphics.getDeltaTime()));
+        // The two refraction proofs must share an identical ocean wave phase.
+        if(editorSmoke&&frames>=96&&frames<=107)oceanSeconds=0;
+        if(lanWaterSmoke)oceanSeconds=0;
         // Paired diagnostic uses the SAME city, camera and seeded world;
         // stage one measures the scene without ocean draws, stage two with.
         // Neither mode changes host physics or climate.
         boolean baselineOceanOff=gallery&&
             Boolean.getBoolean("veil.gpu.oceanBenchmark")&&frames<180;
+        if(gameplay!=null&&gameplay.gpuUsesHostWater()){
+            // No untrusted local editor fallback while LAN join is in flight.
+            // Diagnostic baseline clears only authored overlay, not sea parcels.
+            var fromHost=gameplay.gpuAuthoredWater();
+            if(lanWaterSmoke&&frames<24)
+                ocean.syncAuthored(new dev.mrcalzon.water.WaterDocument("seed-"+seed,List.of()));
+            else if(fromHost!=null){
+                if(!fromHost.level().equals("seed-"+seed))
+                    throw new IllegalStateException("Wrong-world host water reached renderer");
+                ocean.syncAuthored(fromHost);
+            }
+        }else if(editorProject!=null)ocean.syncAuthored(editorSmoke&&editorRoofWaterOff?
+            new dev.mrcalzon.water.WaterDocument("seed-"+seed,List.of()):
+            editorProject.waterDocument());
         if(!baselineOceanOff)
-            ocean.render(camera,environment,oceanSeconds,weatherPreset,visualDistance+10);
+            ocean.render(camera,environment,oceanSeconds,weatherPreset,visualDistance+10,
+                renderWidth,HEIGHT,!editorRoofRefractionOff);
         // These counters are measured in the actual OpenGL viewport; CPU
         // submission time is explicitly NOT presented as GPU execution time.
         if((smoke||gallery||playSmoke||editorSmoke)&&frames%15==0){
@@ -1035,14 +1199,21 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     sea.cpuSubmitNanos()/1_000_000.0)+
                 " fps="+Gdx.graphics.getFramesPerSecond());
         }
-        if(gameplay!=null){
+        // Likewise, the first-person weapon animation is not a roofed city
+        // material; keep it on the real gameplay path, not paired proof frames.
+        if(gameplay!=null&&!weatherMaterialProof){
             MaleficVeil.GpuFrame live=gameplay.gpuFrame();
             if(live!=null)renderLiveWeapon(live);
         }
+        // Real 3D source-material acceptance cannot compare HUD notifications:
+        // host messages expire between CLEAR and RAIN while scene geometry does
+        // not. Hide ONLY the 2D HUD in this opt-in material proof; the actual
+        // city, roofs, terrain, ocean, lights and instanced depth remain drawn.
+        if(!weatherMaterialProof){
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
         sprites.setProjectionMatrix(new Matrix4().setToOrtho2D(0,0,renderWidth,HEIGHT));
         sprites.begin();
-        if(gameplay!=null&&gameplay.gpuFrame()!=null)
+        if(gameplay!=null&&gameplay.gpuFrame()!=null&&!weatherMaterialProof)
             renderGpuWeather(sprites,gameplay.gpuFrame());
         if(menuBackdrop){
             // Foreground launcher paints its own source widgets; this viewport
@@ -1051,7 +1222,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             menu.panel(sprites,5,351,480,43);
             font.draw(sprites,"LEVEL EDITOR KIT / CITY A  F11 DOCK  CTRL+CLICK PICK",14,381);
             font.draw(sprites,"SEED "+seed+"  LAYER "+
-                editorProject.placements().size()+"  MESHES "+visibleInstances,14,364);
+                editorProject.placements().size()+"  WATER "+
+                editorProject.waterDocument().placements().size()+"  MESHES "+visibleInstances,14,364);
             menu.band(sprites,4,5,renderWidth-8,23);
             font.draw(sprites,"WASD FLY  MOUSE LOOK  SPACE UP  CTRL DOWN  F11 PALETTE",12,20);
         }else if(menu.running()&&gameplay!=null){
@@ -1087,6 +1259,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 "ms  GPU TIME NOT MEASURED",10,HEIGHT-53);
         }
         sprites.end();
+        }
     }
 
     /** CI camera searches genuine seeded in-world props; never inserts showcase-only assets. */
@@ -1111,6 +1284,186 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
         throw new IllegalStateException("No visually reachable seeded "+modelPrefix+
             " in scene; cannot prove model integration");
+    }
+
+    /**
+     * Pick a real under-roof street and a nearby exposed street for full-scene
+     * material acceptance. A high aerial camera cannot see roofed surfaces:
+     * passing the isolated-mesh probe alone is not enough.
+     */
+    private void chooseWeatherSceneRoads(){
+        var roads=scene.instances().stream()
+            .filter(p->p.model().startsWith("road-")).toList();
+        var sheltered=roads.stream()
+            .filter(p->roofExposure.exposure(p,scene.models().get(p.model()))<.5f)
+            .sorted(java.util.Comparator.comparingDouble(p->
+                Math.hypot(p.x()-66,p.y()-66))).limit(160).toList();
+        double nearest=Double.POSITIVE_INFINITY;
+        for(var inside:sheltered)for(var outside:roads){
+            if(roofExposure.exposure(outside,scene.models().get(outside.model()))<.5f)
+                continue;
+            double distance=Math.hypot(outside.x()-inside.x(),outside.y()-inside.y());
+            if(distance>2&&distance<nearest&&distance<17){
+                weatherCoveredRoad=inside;weatherOpenRoad=outside;nearest=distance;
+            }
+        }
+        if(weatherCoveredRoad==null||weatherOpenRoad==null)
+            throw new IllegalStateException("No genuine covered-to-open urban road pair");
+        System.out.println("GPU_WEATHER_SCENE_ROADS sheltered="+weatherCoveredRoad.x()+
+            ","+weatherCoveredRoad.y()+" exposed="+weatherOpenRoad.x()+
+            ","+weatherOpenRoad.y()+" distance="+nearest);
+    }
+
+    /**
+     * Render the ACTUAL static city instance batches with their roof meshes
+     * and depth occluders retained. Green=visible sheltered material, red=
+     * visible exposed material, black/other=terrain, empty or non-city pixels.
+     * This test-only diagnostic is separate from the normal gameplay image.
+     */
+    private int[] weatherSceneVisibilityMask(){
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDepthMask(true);
+        Gdx.gl.glClearColor(0,0,0,1);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
+        terrain.render(camera,environment,visualDistance+10);
+        shader.bind();
+        shader.setUniformi("u_roofVisibilityAudit",1);
+        for(var entry:visible.entrySet()){
+            if(!scene.models().containsKey(entry.getKey()))continue;
+            var geometry=models.get(entry.getKey());
+            if(geometry==null)continue;
+            FloatList instances=entry.getValue();
+            for(var gpu:geometry){
+                gpu.mesh.setInstanceData(instances.values,0,instances.size);
+                gpu.mesh.render(shader,GL20.GL_TRIANGLES,0,gpu.vertexCount);
+            }
+        }
+        shader.setUniformi("u_roofVisibilityAudit",0);
+        int[] mask=readWeatherProbePixels();
+        int sheltered=0,exposed=0;
+        for(int pixel:mask){
+            if((pixel&0xffffff00)==0x00ff0000)sheltered++;
+            else if((pixel&0xffffff00)==0xff000000)exposed++;
+        }
+        saveOceanBenchmarkFrame("gpu-weather-material-scene-visibility.png");
+        if(sheltered<80||exposed<80)
+            throw new IllegalStateException("Real depth-tested urban scene lacks both "
+                +"visible material classes: sheltered="+sheltered+" exposed="+exposed);
+        System.out.println("PASS GPU_WEATHER_SCENE_VISIBILITY sheltered="+sheltered+
+            " exposed="+exposed+" realRoofs="+roofExposure.roofCount());
+        return mask;
+    }
+    private static void verifyWeatherScenePixels(int[] clear,int[] current,int[] mask,
+            String weather){
+        if(clear==null||current==null||mask==null||clear.length!=current.length||
+            mask.length!=clear.length)
+            throw new IllegalStateException("Unpaired actual scene material frames");
+        int coveredChanged=0,openChanged=0,coveredPixels=0,openPixels=0;
+        for(int i=0;i<mask.length;i++){
+            int tag=mask[i]&0xffffff00;
+            if(tag==0x00ff0000){
+                coveredPixels++;
+                if(presentationRgbDistance(clear[i],current[i])>8)coveredChanged++;
+            }else if(tag==0xff000000){
+                openPixels++;
+                if(presentationRgbDistance(clear[i],current[i])>24)openChanged++;
+            }
+        }
+        if(coveredPixels<80||openPixels<80||coveredChanged>12||openChanged<80)
+            throw new IllegalStateException("Real-scene roof/weather acceptance failed "
+                +weather+": sheltered="+coveredChanged+"/"+coveredPixels+
+                " exposed="+openChanged+"/"+openPixels);
+        System.out.println("PASS GPU_WEATHER_SCENE_MATERIAL hostPreset="+weather+
+            " shelteredChangedPixels="+coveredChanged+" exposedChangedPixels="+openChanged+
+            " shelteredVisible="+coveredPixels+" exposedVisible="+openPixels);
+    }
+
+    /**
+     * Weather CI renders the actual seeded Kenney GLB meshes and their real
+     * instance transforms, isolated by the upward roof-ray exposure bit.
+     * Omit occluders only in this material diagnostic: the full-scene clear,
+     * rain and snow screenshots are captured separately. Identical camera,
+     * daylight, source colors, depth and host-snapshot uniforms are retained.
+     * This checks material shading, not whether a hidden roof-covered floor
+     * is visible from above in the finished scene.
+     */
+    private int[] weatherMaterialProbe(boolean sheltered,String fileName){
+        var frame=gameplay.gpuFrame();
+        if(frame==null)throw new IllegalStateException("Missing host weather probe frame");
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDepthMask(true);
+        Gdx.gl.glClearColor(0,0,0,1);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
+        shader.bind();
+        // The held-weapon pass deliberately clears weather uniforms; restore
+        // the actual host values before drawing the material-only probe.
+        shader.setUniformf("u_weatherRain",(float)frame.rain());
+        shader.setUniformf("u_weatherSnow",(float)frame.snow());
+        shader.setUniformf("u_fogFar",visualDistance);
+        shader.setUniformi("u_diffuse",0);
+        int actualStaticInstances=0;
+        for(var entry:visible.entrySet()){
+            if(!scene.models().containsKey(entry.getKey()))continue;
+            FloatList originals=entry.getValue();
+            float[] matched=new float[originals.size];
+            int count=0;
+            for(int i=0;i<originals.size;i+=7){
+                if((originals.values[i+6]<.5f)!=sheltered)continue;
+                System.arraycopy(originals.values,i,matched,count,7);
+                count+=7;
+            }
+            if(count==0)continue;
+            actualStaticInstances+=count/7;
+            for(GpuModel gpu:models.get(entry.getKey())){
+                gpu.mesh.setInstanceData(matched,0,count);
+                shader.setUniformi("u_textured",gpu.texture==null?0:1);
+                if(gpu.texture!=null)gpu.texture.bind(0);
+                gpu.mesh.render(shader,GL20.GL_TRIANGLES,0,gpu.vertexCount);
+            }
+        }
+        int[] pixels=readWeatherProbePixels();
+        int colored=0;
+        for(int pixel:pixels)if((pixel&0xffffff00)!=0)colored++;
+        if(actualStaticInstances==0||colored<60)
+            throw new IllegalStateException("No real "+(sheltered?"sheltered":"exposed")+
+                " city material in GPU probe: instances="+actualStaticInstances+
+                " pixels="+colored);
+        saveOceanBenchmarkFrame(fileName);
+        System.out.println("GPU_WEATHER_SOURCE_PROBE class="+
+            (sheltered?"sheltered":"exposed")+" preset="+frame.weatherPreset()+
+            " realInstances="+actualStaticInstances+" materialPixels="+colored);
+        return pixels;
+    }
+    private int[] readWeatherProbePixels(){
+        Pixmap readback=Pixmap.createFromFrameBuffer(0,0,renderWidth,HEIGHT);
+        try{
+            int[] pixels=new int[renderWidth*HEIGHT];
+            for(int py=0;py<HEIGHT;py++)
+                for(int px=0;px<renderWidth;px++)
+                    pixels[py*renderWidth+px]=readback.getPixel(px,py);
+            return pixels;
+        }finally{readback.dispose();}
+    }
+    private static int assertWeatherMaterialPixels(int[] clear,int[] weather,
+            boolean sheltered,String preset){
+        if(clear==null||weather==null||clear.length!=weather.length)
+            throw new IllegalStateException("Missing paired source material probe "+preset);
+        int materialPixels=0,changed=0;
+        for(int i=0;i<clear.length;i++){
+            if((clear[i]&0xffffff00)!=0)materialPixels++;
+            if(presentationRgbDistance(clear[i],weather[i])!=0)changed++;
+        }
+        if(materialPixels<60)
+            throw new IllegalStateException("Material proof has no real source pixels "+preset);
+        if(sheltered&&changed!=0)
+            throw new IllegalStateException("Roof-sheltered 3D material changed in "+preset+
+                ": "+changed+" RGB pixels");
+        if(!sheltered&&changed<80)
+            throw new IllegalStateException("Exposed 3D material did not visibly react to "+
+                preset+": "+changed+" RGB pixels");
+        return changed;
     }
 
     private void saveFrame(String filename) {
@@ -1174,6 +1527,49 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             return java.util.Arrays.copyOf(sampled,count);
         }finally{pixels.dispose();}
     }
+    /** Read the genuine opaque terrain/structure depth from the GL framebuffer. */
+    private java.nio.FloatBuffer editorOpaqueDepth(){
+        java.nio.ByteBuffer bytes=java.nio.ByteBuffer
+            .allocateDirect(renderWidth*HEIGHT*Float.BYTES)
+            .order(java.nio.ByteOrder.nativeOrder());
+        Gdx.gl.glReadPixels(0,0,renderWidth,HEIGHT,
+            GL20.GL_DEPTH_COMPONENT,GL20.GL_FLOAT,bytes);
+        return bytes.asFloatBuffer();
+    }
+    /** Project actual framebuffer samples onto the sea-level source map.
+     * Classification uses source wet parcels, NEVER the rendered water color.
+     * The +/-2m margin keeps wave parallax and parcel edges out of controls:
+     * 1 = wholly wet, -1 = wholly dry, 0 = mixed/unusable sample.
+     * Only the deterministic near-vertical coastal benchmark invokes this.
+     */
+    private byte[] oceanSourceMask(){
+        if(coastalSource==null)throw new IllegalStateException("Missing SDK source mask");
+        byte[] mask=new byte[((HEIGHT-72+3)/4)*((renderWidth-16+3)/4)];
+        int n=0;
+        for(int py=36;py<HEIGHT-36;py+=4)
+            for(int px=8;px<renderWidth-8;px+=4){
+                // Compute the ray in the OFFSCREEN framebuffer's own GL
+                // coordinates. Camera.getPickRay() uses the physical window
+                // height, which may differ from this 640x400 render target.
+                var atNear=new Vector3(
+                    2f*(px+.5f)/renderWidth-1f,
+                    2f*(py+.5f)/HEIGHT-1f,-1f).prj(camera.invProjectionView);
+                var direction=atNear.sub(camera.position).nor();
+                if(direction.y>=-.001){n++;continue;}
+                double t=(VeilOcean.SEA_LEVEL-camera.position.y)/direction.y;
+                if(t<=0||t>camera.far){n++;continue;}
+                double wx=camera.position.x+t*direction.x;
+                double wz=camera.position.z+t*direction.z;
+                boolean allWet=true,allDry=true;
+                for(double ox:new double[]{-2,0,2})
+                    for(double oz:new double[]{-2,0,2}){
+                        boolean wet=coastalSource.wet(wx+ox,wz+oz);
+                        allWet&=wet;allDry&=!wet;
+                    }
+                mask[n++]=(byte)(allWet?1:allDry?-1:0);
+            }
+        return mask;
+    }
     @Override public void render() {
         // Purely visual diagnostics: F8 never enters host gameplay controls
         // and never affects world simulation, purchases, or permissions.
@@ -1233,6 +1629,34 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     if(changed<200)
                         throw new IllegalStateException("Ocean was not visibly rendered: changed="+
                             changed+"/"+nowPixels.length+" sampled pixels");
+                    // Independent positive (wet) and negative (dry) controls.
+                    // Both frames used the same seed, city, camera and opaque
+                    // terrain/depth test; only actual GPU ocean draws differ.
+                    byte[] sourceMask=oceanSourceMask();
+                    if(sourceMask.length!=nowPixels.length)
+                        throw new IllegalStateException("Invalid source-pixel mask length");
+                    int wetSamples=0,drySamples=0,wetChanged=0,dryChanged=0;
+                    for(int i=0;i<sourceMask.length;i++){
+                        int a=nowPixels[i],b=oceanBaselinePixels[i];
+                        int delta=Math.abs(((a>>>24)&255)-((b>>>24)&255))+
+                            Math.abs(((a>>>16)&255)-((b>>>16)&255))+
+                            Math.abs(((a>>>8)&255)-((b>>>8)&255));
+                        if(sourceMask[i]==1){wetSamples++;if(delta>36)wetChanged++;}
+                        if(sourceMask[i]==-1){drySamples++;if(delta>36)dryChanged++;}
+                    }
+                    // The deliberately coastal camera must show both regions.
+                    // Require visible shading ON source water and preserve the
+                    // land control without pretending this proves roof occlusion
+                    // or depth-buffer refraction (separate later validations).
+                    if(wetSamples<40||drySamples<40||wetChanged<40||
+                       dryChanged>Math.max(10,drySamples/50))
+                        throw new IllegalStateException("Source-masked ocean GPU proof failed:"+
+                            " wet="+wetChanged+"/"+wetSamples+
+                            " dry="+dryChanged+"/"+drySamples);
+                    System.out.println("PASS GPU_OCEAN_SOURCE_MASK seed="+seed+
+                        " city="+focusCity+" wetChanged="+wetChanged+
+                        " wetSamples="+wetSamples+" dryChanged="+dryChanged+
+                        " drySamples="+drySamples+" (depth-tested same-pose frames)");
                     if(waterStats.visibleChunks()==0||waterStats.drawnTriangles()==0||
                        waterStats.vertexUploadBytes()!=0||
                        oceanBenchmarkFrameMs.size()<100||
@@ -1294,6 +1718,60 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 setGalleryView(galleryViews[galleryIndex]);
             }
         }
+        if(lanWaterSmoke){
+            frames++;
+            if(frames==16){
+                if(ocean.authoredTriangles()!=0)
+                    throw new IllegalStateException("Host-water dry baseline has authored triangles");
+                hostWaterDryPixels=oceanSamplePixels();
+                saveOceanBenchmarkFrame("gpu-host-selected-water-dry.png");
+            }else if(frames==40){
+                var document=gameplay.gpuAuthoredWater();
+                if(document==null||document.placements().size()!=1||
+                   !document.placements().get(0).id().equals("courtyard-pool")||
+                   document.placements().get(0).shape()!=
+                       dev.mrcalzon.water.WaterPlacement.Shape.OCTAGON||
+                   !document.level().equals("seed-"+seed)||
+                   ocean.authoredTriangles()!=8||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Selected host octagon not drawn by GL");
+                int[] now=oceanSamplePixels();
+                if(hostWaterDryPixels==null||hostWaterDryPixels.length!=now.length)
+                    throw new IllegalStateException("Missing paired host-water readback");
+                int wet=0,dry=0,wetChanged=0,dryChanged=0,index=0;
+                for(int py=36;py<HEIGHT-36;py+=4)
+                    for(int px=8;px<renderWidth-8;px+=4){
+                        int delta=presentationRgbDistance(now[index],hostWaterDryPixels[index]);
+                        index++;
+                        var near=new Vector3(2f*(px+.5f)/renderWidth-1f,
+                            2f*(py+.5f)/HEIGHT-1f,-1f)
+                            .prj(camera.invProjectionView);
+                        var direction=near.sub(camera.position).nor();
+                        if(direction.y>=-.001f)continue;
+                        double t=(hostWaterLevel-camera.position.y)/direction.y;
+                        if(t<=0||t>camera.far)continue;
+                        double wx=camera.position.x+t*direction.x;
+                        double wz=camera.position.z+t*direction.z;
+                        // Conservative octagon interior/exterior; no edge pixels.
+                        if(Math.abs(wx-66)<8&&Math.abs(wz-66)<8){
+                            wet++;if(delta>36)wetChanged++;
+                        }else if(Math.abs(wx-66)>25||Math.abs(wz-66)>25){
+                            dry++;if(delta>36)dryChanged++;
+                        }
+                    }
+                saveOceanBenchmarkFrame("gpu-host-selected-water-wet.png");
+                System.out.println("HOST_SELECTED_WATER_PIXELS wet="+wetChanged+"/"+wet+
+                    " dry="+dryChanged+"/"+dry+" triangles="+ocean.authoredTriangles()+
+                    " draws="+ocean.lastAuthoredDraws());
+                if(wet<35||wetChanged<35||dry<80||
+                   dryChanged>Math.max(12,dry/50))
+                    throw new IllegalStateException("LAN host water failed GL wet/dry controls");
+                System.out.println("PASS HOST_SELECTED_WATER_GPU seed="+seed+
+                    " clients=2 water=courtyard-pool shape=OCTAGON revision="+
+                    document.revision()+" wetChanged="+wetChanged+
+                    " dryChanged="+dryChanged+" triangles=8");
+                framebuffer.end();Gdx.app.exit();return;
+            }
+        }
         if(editorSmoke){
             frames++;
             if(frames==10){
@@ -1316,28 +1794,530 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 try{
                     editorProject.save();
                     new MaleficEditorProject(world).get(smokeObject);
+                    var waterModel=editorProject.water();
+                    double surface=Math.max(1.5,
+                        vista.sample(65.5,62).elevation()+1.5);
+                    smokeWater=waterModel.add(65.5,surface,62,6,6);
+                    waterModel.edit("$shape","OCTAGON");
+                    editorProject.saveWater();
+                    var saved=new MaleficEditorProject(world).waterDocument();
+                    if(saved.placements().size()!=1||
+                       !saved.placements().get(0).id().equals(smokeWater)||
+                       saved.placements().get(0).shape()!=
+                           dev.mrcalzon.water.WaterPlacement.Shape.OCTAGON||
+                       !saved.revision().equals(waterModel.document().revision()))
+                        throw new IllegalStateException("Live water editor document did not roundtrip");
                 }catch(java.io.IOException bad){
-                    throw new IllegalStateException("Interchangeable editor save/reload failed",bad);
+                    throw new IllegalStateException("Editor/water save-reload failed",bad);
                 }
             }
-            if(frames==65){
+            if(frames==20){
+                if(ocean.authoredTriangles()!=8||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Original octagon not visible before edit");
+                smokeWaterBeforePixels=oceanSamplePixels();
+                smokeWaterBeforeRevision=editorProject.waterDocument().revision();
+                saveFrame("gpu-standalone-editor-water-before.png");
+            }
+            if(frames==32){
+                var model=editorProject.water();
+                var selected=model.selected();
+                if(selected.size()!=1||!selected.get(0).id().equals(smokeWater))
+                    throw new IllegalStateException("Original water selection was lost");
+                var original=selected.get(0);
+                boolean rejected=false;
+                try{editorProject.moveSelectedWaterTo(Double.NaN,65);}
+                catch(IllegalArgumentException expected){rejected=true;}
+                if(!rejected||!model.document().revision().equals(smokeWaterBeforeRevision))
+                    throw new IllegalStateException("Invalid water move corrupted document");
+                model.select(List.of());
+                rejected=false;
+                try{editorProject.moveSelectedWaterTo(69,65);}
+                catch(IllegalStateException expected){rejected=true;}
+                if(!rejected||!model.document().revision().equals(smokeWaterBeforeRevision))
+                    throw new IllegalStateException("Unselected water move was accepted");
+                model.select(List.of(smokeWater));
+                // This is the same camera-relocation operation exposed by the
+                // native dock; the portable inspector already edits dimensions
+                // and footprints without a second water implementation.
+                editorProject.moveSelectedWaterTo(69,65);
+                model.edit("$shape","SQUARE");
+                model.edit("$width",9.5);
+                String editedRevision=model.document().revision();
+                if(editedRevision.equals(smokeWaterBeforeRevision))
+                    throw new IllegalStateException("Existing water edit did not publish revision");
+                rejected=false;
+                try{model.edit("$width",.01);}
+                catch(IllegalArgumentException expected){rejected=true;}
+                if(!rejected||!model.document().revision().equals(editedRevision))
+                    throw new IllegalStateException("Malformed water resize corrupted document");
+                boolean staleSaveRejected=false;
+                try{editorProject.saveWater(smokeWaterBeforeRevision);}
+                catch(java.io.IOException expected){staleSaveRejected=true;}
+                if(!staleSaveRejected||
+                   !editorProject.waterDocument().revision().equals(editedRevision))
+                    throw new IllegalStateException("Stale UI water revision was accepted");
+                try{
+                    editorProject.saveWater(editedRevision);
+                    var saved=new MaleficEditorProject(world).waterDocument();
+                    if(saved.placements().size()!=1||
+                       !saved.revision().equals(editedRevision)||
+                       !saved.placements().get(0).id().equals(smokeWater)||
+                       saved.placements().get(0).shape()!=
+                           dev.mrcalzon.water.WaterPlacement.Shape.SQUARE||
+                       Math.abs(saved.placements().get(0).x()-69)>.0001||
+                       Math.abs(saved.placements().get(0).z()-65)>.0001||
+                       Math.abs(saved.placements().get(0).width()-9.5)>.0001||
+                       Math.abs(saved.placements().get(0).y()-original.y())>.0001)
+                        throw new IllegalStateException("Edited water placement failed save/reopen");
+                    // Force the live GPU renderer to consume a *cleanly reloaded*
+                    // document, not the in-memory object that happened to save.
+                    editorProject.reloadWater();
+                    if(!editedRevision.equals(editorProject.waterDocument().revision()))
+                        throw new IllegalStateException("Reload did not publish edited water");
+                    // The old inspector model must be detached: its later edits
+                    // cannot replace the live document consumed by the GPU.
+                    model.add(81,original.y(),78,3,3);
+                    if(!editedRevision.equals(editorProject.waterDocument().revision()))
+                        throw new IllegalStateException("Detached water model republished old state");
+                    // Simulate two genuine editor instances saving the SAME
+                    // world; the first may not silently destroy newer disk work.
+                    var peer=new MaleficEditorProject(world);
+                    peer.water().add(83,original.y(),78,3,3);
+                    peer.saveWater();
+                    String peerRevision=peer.waterDocument().revision();
+                    boolean conflictRejected=false;
+                    try{editorProject.saveWater(editedRevision);}
+                    catch(java.io.IOException expected){conflictRejected=true;}
+                    if(!conflictRejected||
+                       !new MaleficEditorProject(world).waterDocument().revision()
+                           .equals(peerRevision))
+                        throw new IllegalStateException("Concurrent water save clobbered disk");
+                    peer.undoWaterEdit();
+                    peer.saveWater();
+                    editorProject.saveWater(editedRevision);
+                    if(!new MaleficEditorProject(world).waterDocument().revision()
+                           .equals(editedRevision))
+                        throw new IllegalStateException("Water save did not recover after conflict");
+                    System.out.println("PASS LIVE_WATER_EDITOR_REVISION_GUARD"+
+                        " staleUi=true detached=true diskConflict=true"+
+                        " restoredRevision="+editedRevision);
+                }catch(java.io.IOException bad){
+                    throw new IllegalStateException("Edited water save/reopen failed",bad);
+                }
+            }
+            if(frames==48){
+                if(ocean.authoredTriangles()!=4||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException(
+                        "Edited square water mesh was not rebuilt/rendered after reload");
+                int[] after=oceanSamplePixels();
+                if(smokeWaterBeforePixels==null||
+                   after.length!=smokeWaterBeforePixels.length)
+                    throw new IllegalStateException("Missing paired water frame readback");
+                int changed=0;
+                for(int i=0;i<after.length;i++){
+                    int a=smokeWaterBeforePixels[i],b=after[i];
+                    int delta=Math.abs(((a>>>16)&255)-((b>>>16)&255))+
+                        Math.abs(((a>>>8)&255)-((b>>>8)&255))+
+                        Math.abs((a&255)-(b&255));
+                    if(delta>40)changed++;
+                }
+                if(changed<40)
+                    throw new IllegalStateException(
+                        "Edited water produced insufficient real GPU pixel change: "+changed);
+                smokeWaterEditedPixels=after;
+                saveFrame("gpu-standalone-editor-water-after.png");
+                System.out.println("PASS LIVE_WATER_EDITOR_GPU_EDIT water="+smokeWater+
+                    " originalTriangles=8 editedTriangles="+ocean.authoredTriangles()+
+                    " changedPixels="+changed+
+                    " savedRevision="+editorProject.waterDocument().revision());
+            }
+            if(frames==50){
+                // Move the existing reloaded water body; SDK owns history.
+                var model=editorProject.water();
+                model.select(List.of(smokeWater));
+                var selected=model.selected();
+                if(selected.size()!=1||!selected.get(0).id().equals(smokeWater))
+                    throw new IllegalStateException("Reloaded water could not be reselected");
+                smokeWaterUndoRevision=model.document().revision();
+                editorProject.moveSelectedWaterTo(65.5,62);
+                var moved=model.selected();
+                if(moved.size()!=1||!moved.get(0).id().equals(smokeWater)||
+                   Math.abs(moved.get(0).x()-65.5)>.0001||
+                   Math.abs(moved.get(0).z()-62)>.0001||
+                   Math.abs(moved.get(0).y()-selected.get(0).y())>.0001||
+                   moved.get(0).shape()!=selected.get(0).shape()||
+                   model.document().revision().equals(smokeWaterUndoRevision))
+                    throw new IllegalStateException("Water move lost identity, shape, elevation or revision");
+            }
+            if(frames==59){
+                if(ocean.authoredTriangles()!=4||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Moved square water not visible in GL scene");
+                smokeWaterMovedPixels=oceanSamplePixels();
+                if(smokeWaterEditedPixels==null||
+                   smokeWaterMovedPixels.length!=smokeWaterEditedPixels.length)
+                    throw new IllegalStateException("Missing moved water GPU image");
+                int changed=0;
+                for(int i=0;i<smokeWaterMovedPixels.length;i++){
+                    int a=smokeWaterEditedPixels[i],b=smokeWaterMovedPixels[i];
+                    int delta=Math.abs(((a>>>16)&255)-((b>>>16)&255))+
+                        Math.abs(((a>>>8)&255)-((b>>>8)&255))+
+                        Math.abs((a&255)-(b&255));
+                    if(delta>40)changed++;
+                }
+                if(changed<40)throw new IllegalStateException(
+                    "Water move did not alter real GPU pixels: "+changed);
+                saveFrame("gpu-standalone-editor-water-moved.png");
+            }
+            if(frames==62){
+                var model=editorProject.water();
+                editorProject.undoWaterEdit();
+                var restored=model.selected();
+                if(!model.document().revision().equals(smokeWaterUndoRevision)||
+                   restored.size()!=1||!restored.get(0).id().equals(smokeWater)||
+                   Math.abs(restored.get(0).x()-69)>.0001||
+                   Math.abs(restored.get(0).z()-65)>.0001||
+                   restored.get(0).shape()!=dev.mrcalzon.water.WaterPlacement.Shape.SQUARE)
+                    throw new IllegalStateException("Undo lost original water selection or geometry");
+                editorProject.redoWaterEdit();
+                if(model.document().revision().equals(smokeWaterUndoRevision))
+                    throw new IllegalStateException("Water redo did not reapply relocation");
+                editorProject.undoWaterEdit();
+                if(!model.document().revision().equals(smokeWaterUndoRevision))
+                    throw new IllegalStateException("Second water undo failed");
+            }
+            if(frames==74){
+                if(ocean.authoredTriangles()!=4||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Undone square water not visible in GL scene");
+                int[] undone=oceanSamplePixels();
+                if(smokeWaterMovedPixels==null||
+                   undone.length!=smokeWaterMovedPixels.length)
+                    throw new IllegalStateException("Missing undone water framebuffer");
+                int changed=0;
+                for(int i=0;i<undone.length;i++){
+                    int a=smokeWaterMovedPixels[i],b=undone[i];
+                    int delta=Math.abs(((a>>>16)&255)-((b>>>16)&255))+
+                        Math.abs(((a>>>8)&255)-((b>>>8)&255))+
+                        Math.abs((a&255)-(b&255));
+                    if(delta>40)changed++;
+                }
+                if(changed<40)throw new IllegalStateException(
+                    "Water undo did not restore visibly different GPU geometry: "+changed);
+                saveFrame("gpu-standalone-editor-water-undone.png");
+                try{
+                    editorProject.saveWater();
+                    var reopened=new MaleficEditorProject(world).waterDocument();
+                    if(!reopened.revision().equals(smokeWaterUndoRevision)||
+                       reopened.placements().size()!=1||
+                       !reopened.placements().get(0).id().equals(smokeWater)||
+                       Math.abs(reopened.placements().get(0).x()-69)>.0001||
+                       Math.abs(reopened.placements().get(0).z()-65)>.0001)
+                        throw new IllegalStateException("Undone water did not save/reopen");
+                    editorProject.reloadWater();
+                    if(!editorProject.waterDocument().revision().equals(smokeWaterUndoRevision))
+                        throw new IllegalStateException("Undone water not published after reload");
+                }catch(java.io.IOException bad){
+                    throw new IllegalStateException("Undo water save/reopen failed",bad);
+                }
+                System.out.println("PASS LIVE_WATER_EDITOR_GPU_UNDO water="+smokeWater+
+                    " revision="+smokeWaterUndoRevision+
+                    " undoneFramebufferChanged="+changed);
+            }
+            if(frames==76){
+                // Native camera-copy action creates independent authored geometry
+                // through the SDK, leaving the existing selected body intact.
+                var model=editorProject.water();
+                model.select(List.of(smokeWater));
+                var source=model.selected().get(0);
+                String before=model.document().revision();
+                boolean rejected=false;
+                try{editorProject.duplicateSelectedWaterTo(Double.NaN,62);}
+                catch(IllegalArgumentException expected){rejected=true;}
+                if(!rejected||!model.document().revision().equals(before))
+                    throw new IllegalStateException("Invalid water copy mutated document");
+                model.select(List.of());
+                rejected=false;
+                try{editorProject.duplicateSelectedWaterTo(65.5,62);}
+                catch(IllegalStateException expected){rejected=true;}
+                if(!rejected||!model.document().revision().equals(before))
+                    throw new IllegalStateException("Copy without selected water was accepted");
+                model.select(List.of(smokeWater));
+                String copy=editorProject.duplicateSelectedWaterTo(65.5,62);
+                var placed=model.document().placements();
+                if(placed.size()!=2||!placed.get(0).equals(source)||
+                   !placed.get(1).id().equals(copy)||copy.equals(smokeWater)||
+                   Math.abs(placed.get(1).x()-65.5)>.0001||
+                   Math.abs(placed.get(1).z()-62)>.0001||
+                   placed.get(1).y()!=source.y()||
+                   placed.get(1).width()!=source.width()||
+                   placed.get(1).depth()!=source.depth()||
+                   placed.get(1).yaw()!=source.yaw()||
+                   placed.get(1).shape()!=source.shape()||
+                   !placed.get(1).settings().equals(source.settings())||
+                   model.document().revision().equals(before))
+                    throw new IllegalStateException("Water copy lost independent identity or settings");
+            }
+            if(frames==80){
+                if(ocean.authoredTriangles()!=8||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Camera-copied water not visible in GPU scene");
+                saveFrame("gpu-standalone-editor-water-copied.png");
+                editorProject.undoWaterEdit();
+                if(editorProject.waterDocument().placements().size()!=1||
+                   !editorProject.waterDocument().revision().equals(smokeWaterUndoRevision))
+                    throw new IllegalStateException("Camera water copy did not undo");
+            }
+            if(frames==83){
+                if(ocean.authoredTriangles()!=4||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Undone water copy remained in GPU mesh");
+                saveFrame("gpu-standalone-editor-water-copy-undone.png");
+                editorProject.redoWaterEdit();
+                var restored=editorProject.waterDocument().placements();
+                if(restored.size()!=2||!restored.get(0).id().equals(smokeWater)||
+                   restored.get(0).equals(restored.get(1)))
+                    throw new IllegalStateException("Redo failed to restore camera copy");
+                try{
+                    String revision=editorProject.waterDocument().revision();
+                    editorProject.saveWater();
+                    var reopened=new MaleficEditorProject(world).waterDocument();
+                    if(reopened.placements().size()!=2||
+                       !reopened.revision().equals(revision)||
+                       !reopened.placements().equals(restored))
+                        throw new IllegalStateException("Copied water failed saved document reopen");
+                    editorProject.reloadWater();
+                    if(!editorProject.waterDocument().revision().equals(revision))
+                        throw new IllegalStateException("Copied water not published after reload");
+                }catch(java.io.IOException bad){
+                    throw new IllegalStateException("Copied water save/reopen failed",bad);
+                }
+                System.out.println("PASS LIVE_WATER_EDITOR_GPU_COPY original="+smokeWater+
+                    " copy="+restored.get(1).id()+" triangles=8 savedBodies=2");
+            }
+            if(frames==86){
                 if(menu.sourcedDraws()<20)
                     throw new IllegalStateException("Editor GPU UI lacks original PSX skin");
                 System.out.println("PASS PSX_HORROR_UI_EDITOR_RENDER source="+
                     PsxHorrorUiSource.SHA256+" sourcedDraws="+menu.sourcedDraws());
                 if(!models.containsKey(editorProject.get(smokeObject).model()))
                     throw new IllegalStateException("Editor-authored mesh never reached OpenGL");
+                if(ocean.authoredTriangles()!=8||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException(
+                        "Reloaded source and copied water polygons never reached live GPU scene");
                 saveFrame("gpu-standalone-editor-live-viewport.png");
+                System.out.println("PASS LIVE_WATER_EDITOR_GPU_DOCUMENT seed="+seed+
+                    " water="+smokeWater+
+                    " triangles="+ocean.authoredTriangles()+
+                    " visibleBodies="+ocean.lastAuthoredDraws()+
+                    " saved="+editorProject.waterDocumentPath());
                 System.out.println("PASS EXTERNAL_EDITOR_KIT_GPU_IMPORT seed="+seed+
                     " adapter="+editorProject.id()+
                     " saved="+editorProject.documentPath()+
                     " nodes="+editorProject.hierarchy().size()+
                     " palette="+editorProject.assets().size()+
                     " activeModels="+visibleInstances);
+            }
+            if(frames==87){
+                // The earlier editor assertions have finished. Replace only
+                // this isolated smoke fixture, not any game/host document.
+                var model=editorProject.water();
+                model.select(model.document().placements().stream()
+                    .map(dev.mrcalzon.water.WaterPlacement::id).toList());
+                model.deleteSelected();
+                editorRoofWaterLevel=vista.sample(66,66).elevation()+1.5;
+                editorRoofWaterId=model.add(66,editorRoofWaterLevel,66,32,32);
+                try{
+                    editorProject.saveWater();
+                    var saved=new MaleficEditorProject(world).waterDocument();
+                    var bodies=saved.placements();
+                    if(bodies.size()!=1||!bodies.get(0).id().equals(editorRoofWaterId)||
+                       bodies.get(0).shape()!=
+                           dev.mrcalzon.water.WaterPlacement.Shape.SQUARE||
+                       bodies.get(0).width()!=32||bodies.get(0).depth()!=32||
+                       !saved.revision().equals(model.document().revision()))
+                        throw new IllegalStateException("Authored polygon did not persist");
+                    editorProject.reloadWater();
+                }catch(java.io.IOException ex){
+                    throw new IllegalStateException("Authored water reload failed",ex);
+                }
+                x=66;y=66;cameraHeight=editorRoofWaterLevel+68;
+                heading=.24;cameraPitch=-1.52;visualDistance=240;
+                editorRoofWaterOff=true;
+                editorRoofRefractionOff=true;
+            }
+            if(frames==96){
+                if(ocean.authoredTriangles()!=0)
+                    throw new IllegalStateException("Proof baseline drew water");
+                editorRoofBaselinePixels=oceanSamplePixels();
+                editorRoofDepth=editorOpaqueDepth();
+                saveFrame("gpu-editor-authored-roof-no-water.png");
+                editorRoofWaterOff=false;
+            }
+            if(frames==105){
+                if(ocean.authoredTriangles()!=4||ocean.lastAuthoredDraws()<1)
+                    throw new IllegalStateException("Saved water square not rendered");
+                int[] now=oceanSamplePixels();
+                if(editorRoofBaselinePixels==null||editorRoofDepth==null||
+                   editorRoofBaselinePixels.length!=now.length)
+                    throw new IllegalStateException("Missing paired GPU evidence");
+                int exposed=0,blocked=0,exposedChanged=0,blockedChanged=0;
+                int index=0;
+                for(int py=36;py<HEIGHT-36;py+=4)
+                    for(int px=8;px<renderWidth-8;px+=4){
+                        int before=editorRoofBaselinePixels[index],after=now[index++];
+                        float nx=2f*(px+.5f)/renderWidth-1f;
+                        float ny=2f*(py+.5f)/HEIGHT-1f;
+                        Vector3 ray=new Vector3(nx,ny,-1)
+                            .prj(camera.invProjectionView)
+                            .sub(camera.position).nor();
+                        if(ray.y>=-.001f)continue;
+                        double t=(editorRoofWaterLevel-camera.position.y)/ray.y;
+                        if(t<=0)continue;
+                        double wx=camera.position.x+ray.x*t;
+                        double wz=camera.position.z+ray.z*t;
+                        // Exclude authored polygon fringe and the HUD bands.
+                        if(Math.abs(wx-66)>14||Math.abs(wz-66)>14)continue;
+                        float opaque=editorRoofDepth.get(py*renderWidth+px);
+                        if(!Float.isFinite(opaque)||opaque<=0||opaque>1)continue;
+                        float waterDepth=(new Vector3((float)wx,
+                            (float)editorRoofWaterLevel,(float)wz)
+                            .prj(camera.combined).z+1f)*.5f;
+                        int rgb=Math.abs(((before>>>24)&255)-((after>>>24)&255))+
+                            Math.abs(((before>>>16)&255)-((after>>>16)&255))+
+                            Math.abs(((before>>>8)&255)-((after>>>8)&255));
+                        if(opaque-waterDepth>0.000009f){
+                            exposed++;if(rgb>36)exposedChanged++;
+                        }else if(waterDepth-opaque>0.000009f){
+                            blocked++;if(rgb>36)blockedChanged++;
+                        }
+                    }
+                System.out.println("AUTHORED_WATER_DEPTH_COUNTS"+
+                    " exposedChanged="+exposedChanged+"/"+exposed+
+                    " roofBlockedChanged="+blockedChanged+"/"+blocked);
+                if(exposed<35||blocked<35||exposedChanged<35||
+                   blockedChanged>Math.max(5,blocked/40))
+                    throw new IllegalStateException(
+                        "Author water failed positive/negative real GL depth control");
+                saveFrame("gpu-editor-authored-roof-with-water.png");
+                System.out.println("PASS AUTHORED_WATER_ROOF_OCCLUSION"+
+                    " seed="+seed+" water="+editorRoofWaterId+
+                    " exposedChanged="+exposedChanged+"/"+exposed+
+                    " roofBlockedChanged="+blockedChanged+"/"+blocked+
+                    " persistedRevision="+editorProject.waterDocument().revision());
+                editorRoofUnrefractedPixels=now;
+                editorRoofRefractionOff=false;
+            }
+            if(frames==106){
+                int[] refracted=oceanSamplePixels();
+                if(editorRoofUnrefractedPixels==null||
+                   editorRoofUnrefractedPixels.length!=refracted.length)
+                    throw new IllegalStateException("Missing matched un-refracted GPU water");
+                int index=0,wet=0,wetChanged=0,roof=0,roofChanged=0;
+                for(int py=36;py<HEIGHT-36;py+=4)
+                    for(int px=8;px<renderWidth-8;px+=4){
+                        int old=editorRoofUnrefractedPixels[index];
+                        int rgb=refracted[index++];
+                        float nx=2f*(px+.5f)/renderWidth-1f;
+                        float ny=2f*(py+.5f)/HEIGHT-1f;
+                        Vector3 ray=new Vector3(nx,ny,-1)
+                            .prj(camera.invProjectionView).sub(camera.position).nor();
+                        if(ray.y>=-.001f)continue;
+                        double t=(editorRoofWaterLevel-camera.position.y)/ray.y;
+                        if(t<=0)continue;
+                        double wx=camera.position.x+ray.x*t;
+                        double wz=camera.position.z+ray.z*t;
+                        if(Math.abs(wx-66)>14||Math.abs(wz-66)>14)continue;
+                        float opaque=editorRoofDepth.get(py*renderWidth+px);
+                        float waterDepth=(new Vector3((float)wx,
+                            (float)editorRoofWaterLevel,(float)wz)
+                            .prj(camera.combined).z+1f)*.5f;
+                        int delta=Math.abs(((old>>>24)&255)-((rgb>>>24)&255))+
+                            Math.abs(((old>>>16)&255)-((rgb>>>16)&255))+
+                            Math.abs(((old>>>8)&255)-((rgb>>>8)&255));
+                        if(opaque-waterDepth>.000009f){
+                            wet++;if(delta>8)wetChanged++;
+                        }else if(waterDepth-opaque>.000009f){
+                            roof++;if(delta>8)roofChanged++;
+                        }
+                    }
+                // Save actual GPU evidence even on failure; assertion remains
+                // mandatory and no test gate is relaxed.
+                saveFrame("gpu-editor-authored-roof-refracted.png");
+                System.out.println("AUTHORED_WATER_REFRACTION_COUNTS wet="+
+                    wetChanged+"/"+wet+" roof="+roofChanged+"/"+roof);
+                if(wet<35||roof<35||wetChanged<8||roofChanged>Math.max(3,roof/40))
+                    throw new IllegalStateException("Opaque-depth water refraction positive/roof-negative mismatch wet="+
+                        wetChanged+"/"+wet+" roof="+roofChanged+"/"+roof);
+                System.out.println("PASS AUTHORED_WATER_DEPTH_REFRACTION"+
+                    " wetChanged="+wetChanged+"/"+wet+
+                    " roofBlockedChanged="+roofChanged+"/"+roof+
+                    " sameCamera=true sameWaveTime=true");
                 framebuffer.end();Gdx.app.exit();return;
             }
         }
-        if(playSmoke){
+        if(playSmoke&&weatherMaterialProof){
+            frames++;
+            if(frames==12){
+                MaleficVeil.GpuFrame f=gameplay.gpuFrame();
+                if(f==null||f.rain()>.01||f.snow()>.01)
+                    throw new IllegalStateException("Weather proof did not start clear");
+                weatherClearPixels=oceanSamplePixels();
+                weatherFullClearPixels=readWeatherProbePixels();
+                saveFrame("gpu-weather-material-clear.png");
+                weatherVisibilityMask=weatherSceneVisibilityMask();
+                weatherCoveredClearPixels=weatherMaterialProbe(true,
+                    "gpu-weather-material-sheltered-clear.png");
+                weatherOpenClearPixels=weatherMaterialProbe(false,
+                    "gpu-weather-material-exposed-clear.png");
+                try{
+                    javax.swing.SwingUtilities.invokeAndWait(
+                        ()->gameplay.gpuSmokeWeatherPreset("HEAVY_RAIN"));
+                }catch(Exception ex){throw new IllegalStateException("Rain test transition",ex);}
+            }else if(frames==50){
+                MaleficVeil.GpuFrame f=gameplay.gpuFrame();
+                if(f==null||f.rain()<.1||!f.weatherPreset().equals("HEAVY_RAIN"))
+                    throw new IllegalStateException("Missing authoritative rain: "+f);
+                saveFrame("gpu-weather-material-rain.png");
+                verifyWeatherScenePixels(weatherFullClearPixels,readWeatherProbePixels(),
+                    weatherVisibilityMask,"HEAVY_RAIN");
+                int sheltered=assertWeatherMaterialPixels(weatherCoveredClearPixels,
+                    weatherMaterialProbe(true,"gpu-weather-material-sheltered-rain.png"),
+                    true,"HEAVY_RAIN");
+                int exposed=assertWeatherMaterialPixels(weatherOpenClearPixels,
+                    weatherMaterialProbe(false,"gpu-weather-material-exposed-rain.png"),
+                    false,"HEAVY_RAIN");
+                System.out.println("PASS GPU_WEATHER_MATERIAL_SHELTER hostPreset=HEAVY_RAIN"+
+                    " shelteredChangedPixels="+sheltered+" exposedChangedPixels="+exposed);
+                try{
+                    javax.swing.SwingUtilities.invokeAndWait(
+                        ()->gameplay.gpuSmokeWeatherPreset("SNOW"));
+                }catch(Exception ex){throw new IllegalStateException("Snow test transition",ex);}
+            }else if(frames==88){
+                MaleficVeil.GpuFrame f=gameplay.gpuFrame();
+                if(f==null||f.snow()<.1||!f.weatherPreset().equals("SNOW"))
+                    throw new IllegalStateException("Missing authoritative snow: "+f);
+                int[] now=oceanSamplePixels();
+                if(weatherClearPixels==null||now.length!=weatherClearPixels.length)
+                    throw new IllegalStateException("Missing paired GL readback");
+                int changed=0;
+                for(int i=0;i<now.length;i++)
+                    if(presentationRgbDistance(now[i],weatherClearPixels[i])>24)changed++;
+                if(changed<80)
+                    throw new IllegalStateException("GPU snow not visible: "+changed);
+                saveFrame("gpu-weather-material-snow.png");
+                verifyWeatherScenePixels(weatherFullClearPixels,readWeatherProbePixels(),
+                    weatherVisibilityMask,"SNOW");
+                int sheltered=assertWeatherMaterialPixels(weatherCoveredClearPixels,
+                    weatherMaterialProbe(true,"gpu-weather-material-sheltered-snow.png"),
+                    true,"SNOW");
+                int exposed=assertWeatherMaterialPixels(weatherOpenClearPixels,
+                    weatherMaterialProbe(false,"gpu-weather-material-exposed-snow.png"),
+                    false,"SNOW");
+                System.out.println("PASS GPU_WEATHER_MATERIAL_SHELTER hostPreset=SNOW"+
+                    " shelteredChangedPixels="+sheltered+" exposedChangedPixels="+exposed);
+                System.out.println("PASS GPU_WEATHER_MATERIAL hostPreset="+f.weatherPreset()+
+                    " snow="+f.snow()+" sourceRoofs="+roofExposure.roofCount()+
+                    " changedPixels="+changed+" samples="+now.length);
+                framebuffer.end();Gdx.app.exit();return;
+            }
+        }else if(playSmoke){
             frames++;
             if(frames==4){
                 MaleficVeil.GpuFrame f=gameplay.gpuFrame();

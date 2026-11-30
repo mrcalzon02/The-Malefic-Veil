@@ -36,7 +36,9 @@ public final class GameplayMeshes {
         "facility-fuel-refinery","facility-terror-collector",
         "facility-nutrient-digestor","facility-unraveled-defense-works",
         "facility-penitent-ward-sanctum","facility-begotten-organ-lattice",
-        "facility-unraveled-resilience-grid"};
+        "facility-unraveled-resilience-grid",
+        "facility-penitent-dread-works","facility-begotten-incursion-anchor",
+        "facility-infirmary","facility-monument-graveyard"};
     public static final String[] WEAPON={"weapon-handgun","weapon-shotgun"};
     private final Map<String,GlbMesh> meshes=new LinkedHashMap<>();
     private static final class Model {
@@ -563,9 +565,10 @@ public final class GameplayMeshes {
 
         // E5 has actual static, collidable, faction-distinct PSX 3D machinery,
         // not a common factory reskin or thrown deployment.
-        for(int index=41;index<=55;index++){
+        for(int index=41;index<=59;index++){
             Model machine=new Model();
-            int frame=index==53?0x635363:index==54?0x76565E:0x535D64;
+            int frame=index==53?0x635363:index==54?0x76565E:
+                index==56?0x56434C:index==57?0x684A55:0x535D64;
             machine.box(0,.18,0,2.62,.27,2.10,frame);
             switch(index){
                 case 41 -> { // Conveyor belt on raised driven rollers
@@ -690,6 +693,56 @@ public final class GameplayMeshes {
                     machine.box(0,1.86,0,2.16,.16,.18,0xA7C2C9);
                     machine.box(0,1.46,0,.17,.86,1.65,0xB5A76E);
                     machine.diamond(0,1.75,0,.43,.53,0x82C9DB);
+                }
+                case 56 -> { // Penitent dread works: chained ritual forge and three votive towers
+                    machine.box(0,.76,0,2.20,.76,1.65,0x58444D);
+                    machine.box(0,1.40,0,1.35,.32,1.03,0x8C6570);
+                    machine.diamond(0,1.94,0,.60,.61,0xBD6572);
+                    for(int side:new int[]{-1,1}){
+                        machine.box(side*.91,1.32,-.54,.26,1.73,.28,0x74616D);
+                        machine.diamond(side*.91,2.28,-.54,.23,.43,0xD5B17B);
+                        machine.box(side*.53,1.76,.44,.13,.16,.86,0xB7A6A1);
+                    }
+                    machine.box(0,1.42,.76,.31,1.33,.28,0x82707C);
+                    machine.diamond(0,2.17,.76,.29,.50,0xE0BA8A);
+                    machine.box(0,.93,-.87,1.85,.15,.18,0xC3A8A5);
+                }
+                case 57 -> { // Begotten incursion anchor: ribbed living portal and central seed heart
+                    machine.box(0,.63,0,2.38,.66,1.90,0x6A4654);
+                    machine.diamond(0,1.54,0,.68,1.20,0xC6818D);
+                    for(int side:new int[]{-1,1}){
+                        machine.box(side*.91,1.18,0,.28,1.50,.34,0x805767);
+                        machine.diamond(side*.91,2.12,0,.27,.55,0xD7A48F);
+                        for(int end:new int[]{-1,1}){
+                            machine.diamond(side*.72,1.52,end*.58,.26,.86,0xB9858C);
+                        }
+                    }
+                    machine.diamond(0,2.34,0,.37,.81,0xD7A98D);
+                    machine.box(0,1.35,-.73,1.63,.15,.17,0x9A6D79);
+                    machine.diamond(0,1.78,-.81,.29,.54,0xE0B39B);
+                }
+                case 58 -> { // Infirmary: visible medical beds and treatment lamp
+                    machine.box(0,.62,0,2.34,.75,1.86,0x697B7C);
+                    for(int side:new int[]{-1,1}){
+                        machine.box(side*.72,1.11,.08,.63,.16,1.37,0xA6B7B1);
+                        machine.box(side*.72,1.23,-.39,.55,.12,.35,0xD3D0C3);
+                    }
+                    machine.box(0,1.72,-.73,.21,1.25,.22,0x8B9494);
+                    machine.box(0,2.38,-.73,1.25,.13,.31,0xC3D7D1);
+                    machine.diamond(0,2.28,-.69,.24,.25,0xB2E5D8);
+                }
+                case 59 -> { // Graveyard: stone memorial, not a factory reskin
+                    machine.box(0,.35,0,2.50,.56,2.08,0x555A62);
+                    machine.box(0,.70,0,1.90,.17,1.56,0x7B7F84);
+                    for(int side:new int[]{-1,1}){
+                        machine.box(side*.86,1.62,0,.35,1.78,.37,0x85858A);
+                        machine.diamond(side*.86,2.62,0,.29,.48,0xB3ADA3);
+                        machine.box(side*.82,.88,-.64,.48,.55,.30,0xA5A2A0);
+                    }
+                    machine.box(0,2.40,0,2.10,.27,.46,0x96999C);
+                    machine.diamond(0,2.93,0,.49,.79,0xD1C5A8);
+                    machine.box(0,1.19,-.73,1.21,.95,.22,0x44464D);
+                    machine.diamond(0,1.74,-.88,.26,.42,0xB1A88D);
                 }
                 default -> throw new IllegalStateException("Missing E5/Incursion industrial geometry");
             }

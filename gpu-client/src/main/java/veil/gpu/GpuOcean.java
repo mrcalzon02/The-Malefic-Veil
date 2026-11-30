@@ -8,6 +8,8 @@ import veil.VeilOcean;
 import veil.WorldDayNight;
 import dev.mrcalzon.water.WaterEffects;
 import dev.mrcalzon.water.WaterModule;
+import dev.mrcalzon.water.WaterDocument;
+import dev.mrcalzon.water.WaterPlacement;
 import dev.mrcalzon.water.WaterTextures;
 import java.util.*;
 
@@ -36,6 +38,7 @@ public final class GpuOcean implements AutoCloseable {
         uniform float u_shoreSlope;
         out vec3 v_world;
         out float v_depth;
+        out float v_shoreDistance;
         out float v_distance;
         float waveNoiseHash(ivec2 p){
             uint h=uint(p.x)*374761393u+uint(p.y)*668265263u+1274126177u;
@@ -58,8 +61,9 @@ public final class GpuOcean implements AutoCloseable {
             float shore=u_shoreAmplitude*
                 sin(6.28318530718*(a_texCoord0.x/u_shoreSlope/u_shoreWavelength-u_time/u_shorePeriod))*
                 exp(-a_texCoord0.x/.75);
-            v_world=vec3(pos.x,(rolling+chop)*u_amplitude+shore,pos.y);
+            v_world=vec3(pos.x,a_position.y+(rolling+chop)*u_amplitude+shore,pos.y);
             v_depth=a_texCoord0.x;
+            v_shoreDistance=a_texCoord0.y;
             v_distance=distance(u_eye,v_world);
             gl_Position=u_projView*vec4(v_world,1.0);
         }
@@ -68,6 +72,7 @@ public final class GpuOcean implements AutoCloseable {
         #version 330 core
         in vec3 v_world;
         in float v_depth;
+        in float v_shoreDistance;
         in float v_distance;
         uniform sampler2D u_layerA;
         uniform sampler2D u_layerB;
@@ -92,6 +97,14 @@ public final class GpuOcean implements AutoCloseable {
         uniform float u_fresnel;
         uniform float u_foamDepth;
         uniform float u_foamOpacity;
+        // Opaque scene snapshot, taken AFTER city + terrain and BEFORE ocean.
+        // Both samplers use the genuine offscreen OpenGL color/depth attachment.
+        uniform sampler2D u_opaqueColor;
+        uniform sampler2D u_opaqueDepth;
+        uniform vec2 u_targetSize;
+        uniform float u_near;
+        uniform float u_far;
+        uniform int u_useRefraction;
         uniform float u_shorePeriod;
         uniform float u_shoreWavelength;
         uniform float u_shoreSlope;
@@ -106,6 +119,9 @@ public final class GpuOcean implements AutoCloseable {
             vec2 f=fract(p); f=f*f*(3.0-2.0*f);
             return mix(mix(waveNoiseHash(cell),waveNoiseHash(cell+ivec2(1,0)),f.x),
                        mix(waveNoiseHash(cell+ivec2(0,1)),waveNoiseHash(cell+ivec2(1,1)),f.x),f.y);
+        }
+        float eyeDepth(float depth){
+            return u_near*u_far/max(.0001,u_far-depth*(u_far-u_near));
         }
         void main(){
             vec2 uvA=v_world.xz*u_layerInfoA.xy+u_time*u_layerInfoA.zw;
@@ -131,12 +147,50 @@ public final class GpuOcean implements AutoCloseable {
             opacity+= (1.0-opacity)*foam*.8;
             vec3 lit=tint*mix(vec3(.56),u_sun,.44)*u_storm;
             float fog=smoothstep(u_distance*.45,u_distance,v_distance);
-            fragColor=vec4(mix(lit,u_haze,fog*.8),clamp(opacity,0.0,1.0));
+            // Feather only true wet/dry source parcel boundaries. Water-water
+            // joins remain fully covered; keep depth occlusion and SDK foam.
+            float coastCoverage=smoothstep(0.0,1.5,v_shoreDistance);
+            vec3 shaded=mix(lit,u_haze,fog*.8);
+            float coverage=clamp(opacity*coastCoverage,0.0,1.0);
+            if(u_useRefraction!=0){
+                vec2 uv=gl_FragCoord.xy/u_targetSize;
+                float opaqueDepth=texture(u_opaqueDepth,uv).r;
+                float waterEye=eyeDepth(gl_FragCoord.z);
+                float thickness=max(0.0,eyeDepth(opaqueDepth)-waterEye);
+                // Pixel displacement follows two live wave layers. A finite
+                // opaque surface behind the water provides a physical water
+                // column; blank sky does not invent a seabed/contact surface.
+                float wetContact=opaqueDepth<.99999?clamp(thickness/1.8,0.0,1.0):0.0;
+                vec2 displacement=vec2(layerA-layerB,layerB-layerA)*
+                    vec2(4.5,3.4)*wetContact/u_targetSize;
+                vec2 edge=.5/u_targetSize;
+                vec2 refractedUv=clamp(uv+displacement,edge,vec2(1.0)-edge);
+                // Do not pull roofs/foreground occluders across the water edge.
+                // The true GL depth test still rejects water BEHIND a roof.
+                if(texture(u_opaqueDepth,refractedUv).r<=gl_FragCoord.z+.000015)
+                    refractedUv=uv;
+                // Contact illumination is strongest over real shallow
+                // opaque ground, not over sky or structures in front of the
+                // water. Preserve broken SDK wave texture as its modulation.
+                // A 1-2 metre authored flood must visibly scatter daylight;
+                // the old .75 m fade silently removed almost all contact.
+                float contact=opaqueDepth<.99999?
+                    (1.0-smoothstep(.15,2.7,thickness))*
+                    (.32+.68*breakup)*.67:0.0;
+                shaded=mix(shaded,vec3(.725,.784,.769),contact);
+                vec3 behind=texture(u_opaqueColor,refractedUv).rgb;
+                // The already-sampled opaque color replaces fixed-function
+                // alpha compositing exactly once, avoiding double background.
+                fragColor=vec4(mix(behind,shaded,coverage),1.0);
+            }else{
+                // Matched legacy water reference in the real GPU smoke test.
+                fragColor=vec4(shaded,coverage);
+            }
         }
         """;
     private static final int STEP=2, STRIDE=5;
-    private record Chunk(Mesh mesh,int indexCount,double midX,double midZ,double width){}
-    private record VertexKey(float x,float z,float depth){}
+    private record Chunk(Mesh mesh,int indexCount,double midX,double midY,double midZ,double width,boolean authored){}
+    private record VertexKey(float x,float z,float depth,float shoreDistance){}
     /** CPU submission time is NOT GPU wall time; record geometry and upload
      * counts separately from the whole-frame diagnostics in the viewport. */
     public record Stats(int visibleChunks,int drawnTriangles,int drawCalls,
@@ -144,8 +198,14 @@ public final class GpuOcean implements AutoCloseable {
                         long allocatedStaticBytes){}
     private final ShaderProgram shader;
     private final VeilOcean water;
+    private final ContinentVista vista;
     private final Texture layerA,layerB;
     private final List<Chunk> chunks=new ArrayList<>();
+    private final List<Chunk> authoredChunks=new ArrayList<>();
+    private String authoredRevision;
+    private int authoredTriangles;
+    private int lastAuthoredDraws;
+    private long authoredBytes;
     // Reused visibility list avoids transient per-frame allocations; skip
     // shader binding, uniform uploads and texture setup when water is hidden.
     private final List<Chunk> visibleWater=new ArrayList<>();
@@ -153,6 +213,46 @@ public final class GpuOcean implements AutoCloseable {
     private long staticBytes;
     private long unindexedReferenceBytes;
     private Stats last=new Stats(0,0,0,0,0,0);
+    private int opaqueColorTexture,opaqueDepthTexture;
+    private int opaqueWidth,opaqueHeight;
+
+    /** Copy the existing opaque city + terrain FBO before the water draw.
+     * Never read the color currently being written by the ocean shader.
+     * GL depth remains 24-bit on the GPU, without byte/readback truncation. */
+    private void snapshotOpaque(int width,int height){
+        if(width<=0||height<=0)
+            throw new IllegalArgumentException("Invalid opaque viewport");
+        if(width!=opaqueWidth||height!=opaqueHeight){
+            if(opaqueColorTexture!=0)Gdx.gl.glDeleteTexture(opaqueColorTexture);
+            if(opaqueDepthTexture!=0)Gdx.gl.glDeleteTexture(opaqueDepthTexture);
+            opaqueColorTexture=Gdx.gl.glGenTexture();
+            opaqueDepthTexture=Gdx.gl.glGenTexture();
+            opaqueWidth=width;opaqueHeight=height;
+            Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D,opaqueColorTexture);
+            Gdx.gl.glTexImage2D(GL20.GL_TEXTURE_2D,0,GL20.GL_RGBA,width,height,
+                0,GL20.GL_RGBA,GL20.GL_UNSIGNED_BYTE,null);
+            Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D,opaqueDepthTexture);
+            Gdx.gl.glTexImage2D(GL20.GL_TEXTURE_2D,0,GL30.GL_DEPTH_COMPONENT24,
+                width,height,0,GL20.GL_DEPTH_COMPONENT,GL20.GL_UNSIGNED_INT,null);
+            for(int handle:new int[]{opaqueColorTexture,opaqueDepthTexture}){
+                Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D,handle);
+                Gdx.gl.glTexParameteri(GL20.GL_TEXTURE_2D,GL20.GL_TEXTURE_MIN_FILTER,GL20.GL_NEAREST);
+                Gdx.gl.glTexParameteri(GL20.GL_TEXTURE_2D,GL20.GL_TEXTURE_MAG_FILTER,GL20.GL_NEAREST);
+                Gdx.gl.glTexParameteri(GL20.GL_TEXTURE_2D,GL20.GL_TEXTURE_WRAP_S,GL20.GL_CLAMP_TO_EDGE);
+                Gdx.gl.glTexParameteri(GL20.GL_TEXTURE_2D,GL20.GL_TEXTURE_WRAP_T,GL20.GL_CLAMP_TO_EDGE);
+            }
+        }
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0+2);
+        Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D,opaqueColorTexture);
+        Gdx.gl.glCopyTexSubImage2D(GL20.GL_TEXTURE_2D,0,0,0,0,0,width,height);
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0+3);
+        Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D,opaqueDepthTexture);
+        Gdx.gl.glCopyTexSubImage2D(GL20.GL_TEXTURE_2D,0,0,0,0,0,width,height);
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
+        int error=Gdx.gl.glGetError();
+        if(error!=GL20.GL_NO_ERROR)
+            throw new IllegalStateException("Opaque scene/depth copy GL error "+error);
+    }
 
     private static Texture upload(WaterModule.Texture source){
         Pixmap image=new Pixmap(source.width(),source.height(),Pixmap.Format.RGBA8888);
@@ -175,7 +275,8 @@ public final class GpuOcean implements AutoCloseable {
         double sz=Math.max(parcel.north()+.001,
             Math.min(parcel.north()+parcel.size()-.001,z));
         float depth=(float)Math.max(0.0,VeilOcean.SEA_LEVEL-water.bottom(sx,sz));
-        VertexKey key=new VertexKey((float)x,(float)z,depth);
+        float coast=(float)Math.min(3.0,water.shorelineDistance(parcel,sx,sz));
+        VertexKey key=new VertexKey((float)x,(float)z,depth,coast);
         Short existing=positions.get(key);
         if(existing!=null)return existing;
         int at=out.size/STRIDE;
@@ -183,12 +284,12 @@ public final class GpuOcean implements AutoCloseable {
         short index=(short)at;
         positions.put(key,index);
         out.add((float)x);out.add(0f);out.add((float)z);
-        out.add(depth);out.add(0f);
+        out.add(depth);out.add(coast);
         return index;
     }
     public GpuOcean(VeilOcean water,ContinentVista vista){
         this.water=Objects.requireNonNull(water);
-        Objects.requireNonNull(vista);
+        this.vista=Objects.requireNonNull(vista);
         shader=new ShaderProgram(VERTEX,FRAGMENT);
         if(!shader.isCompiled())throw new IllegalStateException("Ocean shader: "+shader.getLog());
         layerA=upload(WaterTextures.builtin("water://ripple-a"));
@@ -242,8 +343,8 @@ public final class GpuOcean implements AutoCloseable {
                 (long)elements.length*Short.BYTES;
             unindexedReferenceBytes+=(long)elements.length*STRIDE*Float.BYTES;
             chunks.add(new Chunk(mesh,elements.length,
-                patch.left()+patch.width()*.5,patch.top()+patch.depth()*.5,
-                Math.max(patch.width(),patch.depth())));
+                patch.left()+patch.width()*.5,0,patch.top()+patch.depth()*.5,
+                Math.max(patch.width(),patch.depth()),false));
         }
         if(!chunks.isEmpty()&&staticBytes>=unindexedReferenceBytes)
             throw new IllegalStateException("Indexed ocean mesh exceeds unindexed memory");
@@ -253,6 +354,63 @@ public final class GpuOcean implements AutoCloseable {
             " rawTriangleBytes="+unindexedReferenceBytes+
             " source=seeded-coastline waves=vertex-shader color=dual-texture-gpu");
     }
+    /**
+     * Sync the real authoring document to visible SDK footprint geometry.
+     * Only document revisions rebuild GPU meshes; sea parcels are unchanged.
+     */
+    public void syncAuthored(WaterDocument document){
+        Objects.requireNonNull(document);
+        String revision=document.revision();
+        if(revision.equals(authoredRevision))return;
+        List<Chunk> prepared=new ArrayList<>();
+        long bytes=0;
+        int triangles=0;
+        try{
+            for(WaterPlacement placement:document.placements()){
+                List<WaterModule.Point> outline=placement.polygon().points();
+                int count=outline.size()+1;
+                if(count>65535)throw new IllegalArgumentException("Oversized water polygon");
+                float[] vertices=new float[count*STRIDE];
+                short[] indices=new short[outline.size()*3];
+                double cx=placement.x(),cz=placement.z(),meanY=placement.y();
+                for(int i=0;i<count;i++){
+                    double wx=i==0?cx:outline.get(i-1).x();
+                    double wz=i==0?cz:outline.get(i-1).z();
+                    float depth=(float)Math.max(.15,meanY-vista.sample(wx,wz).elevation());
+                    int at=i*STRIDE;
+                    vertices[at]=(float)wx;vertices[at+1]=(float)meanY;
+                    // Authored editor polygons have their OWN footprint boundary,
+                    // not a source-biome wet/dry parcel edge: do not hide
+                    // user-authored water by the coastline-only alpha feather.
+                    vertices[at+2]=(float)wz;vertices[at+3]=depth;vertices[at+4]=3f;
+                }
+                for(int i=0;i<outline.size();i++){
+                    indices[i*3]=0;
+                    indices[i*3+1]=(short)(i+1);
+                    indices[i*3+2]=(short)(i+1==outline.size()?1:i+2);
+                }
+                Mesh mesh=new Mesh(Mesh.VertexDataType.VertexBufferObjectWithVAO,true,
+                    count,indices.length,VertexAttribute.Position(),VertexAttribute.TexCoords(0));
+                try{mesh.setVertices(vertices);mesh.setIndices(indices);}
+                catch(RuntimeException failure){mesh.dispose();throw failure;}
+                prepared.add(new Chunk(mesh,indices.length,cx,meanY,cz,
+                    Math.hypot(placement.width(),placement.depth())*.5+3,true));
+                bytes+=(long)vertices.length*Float.BYTES+(long)indices.length*Short.BYTES;
+                triangles+=outline.size();
+            }
+        }catch(RuntimeException failure){
+            for(Chunk chunk:prepared)chunk.mesh.dispose();
+            throw failure;
+        }
+        for(Chunk old:authoredChunks)old.mesh.dispose();
+        authoredChunks.clear();authoredChunks.addAll(prepared);
+        authoredBytes=bytes;authoredTriangles=triangles;authoredRevision=revision;
+        System.out.println("WATER_EDITOR_GPU_REVISION id="+document.level()+
+            " revision="+revision+" bodies="+prepared.size()+
+            " triangles="+triangles+" staticBytes="+bytes);
+    }
+    public int authoredTriangles(){return authoredTriangles;}
+    public int lastAuthoredDraws(){return lastAuthoredDraws;}
     private static void tint(ShaderProgram shader,String name,int color){
         shader.setUniformf(name,((color>>>16)&255)/255f,
             ((color>>>8)&255)/255f,(color&255)/255f);
@@ -262,10 +420,13 @@ public final class GpuOcean implements AutoCloseable {
             (float)l.scrollX(),(float)l.scrollZ());
     }
     public int render(PerspectiveCamera camera,WorldDayNight.Conditions day,
-                      double seconds,String preset,float distance){
+                      double seconds,String preset,float distance,
+                      int targetWidth,int targetHeight,boolean useRefraction){
         long start=System.nanoTime();
-        visibleWater.clear();
-        for(Chunk chunk:chunks){
+        visibleWater.clear();lastAuthoredDraws=0;
+        List<Chunk> both=new ArrayList<>(chunks);
+        both.addAll(authoredChunks);
+        for(Chunk chunk:both){
             double dx=camera.position.x-chunk.midX,dz=camera.position.z-chunk.midZ;
             double limit=distance+chunk.width;
             if(dx*dx+dz*dz>limit*limit)continue;
@@ -273,17 +434,24 @@ public final class GpuOcean implements AutoCloseable {
             // never trim real visible shoreline triangles. Camera frustum
             // culling prevents water behind the player from issuing draws.
             float radius=(float)(chunk.width*.70710678119+1.0);
-            boundsCenter.set((float)chunk.midX,0,(float)chunk.midZ);
+            boundsCenter.set((float)chunk.midX,(float)chunk.midY,(float)chunk.midZ);
             if(camera.frustum.sphereInFrustum(boundsCenter,radius))
                 visibleWater.add(chunk);
         }
         if(visibleWater.isEmpty()){
-            last=new Stats(0,0,0,0,System.nanoTime()-start,staticBytes);
+            last=new Stats(0,0,0,0,System.nanoTime()-start,staticBytes+authoredBytes);
             return 0; // Inland cities have no ocean GPU work at all.
         }
         WaterEffects effects=water.effects(preset);
         WaterModule.Style style=water.module().bodies().get(0).style();
+        if(useRefraction)snapshotOpaque(targetWidth,targetHeight);
         shader.bind();
+        shader.setUniformi("u_useRefraction",useRefraction?1:0);
+        shader.setUniformf("u_targetSize",(float)targetWidth,(float)targetHeight);
+        shader.setUniformf("u_near",camera.near);
+        shader.setUniformf("u_far",camera.far);
+        shader.setUniformi("u_opaqueColor",2);
+        shader.setUniformi("u_opaqueDepth",3);
         shader.setUniformMatrix("u_projView",camera.combined);
         shader.setUniformf("u_eye",camera.position);
         shader.setUniformf("u_haze",day.hazeRed(),day.hazeGreen(),day.hazeBlue());
@@ -327,13 +495,14 @@ public final class GpuOcean implements AutoCloseable {
             for(Chunk chunk:visibleWater){
                 chunk.mesh.render(shader,GL20.GL_TRIANGLES,0,chunk.indexCount);
                 drawn++;triangles+=chunk.indexCount/3;
+                if(chunk.authored())lastAuthoredDraws++;
             }
         }finally{
             Gdx.gl.glDepthMask(true);
             Gdx.gl.glDisable(GL20.GL_BLEND);
             Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
         }
-        last=new Stats(drawn,triangles,drawn,0,System.nanoTime()-start,staticBytes);
+        last=new Stats(drawn,triangles,drawn,0,System.nanoTime()-start,staticBytes+authoredBytes);
         return drawn;
     }
     public Stats stats(){return last;}
@@ -342,7 +511,10 @@ public final class GpuOcean implements AutoCloseable {
     public int visibleTriangles(){return last.drawnTriangles();}
     @Override public void close(){
         for(Chunk chunk:chunks)chunk.mesh.dispose();
-        chunks.clear();
+        for(Chunk chunk:authoredChunks)chunk.mesh.dispose();
+        chunks.clear();authoredChunks.clear();
         layerA.dispose();layerB.dispose();shader.dispose();
+        if(opaqueColorTexture!=0)Gdx.gl.glDeleteTexture(opaqueColorTexture);
+        if(opaqueDepthTexture!=0)Gdx.gl.glDeleteTexture(opaqueDepthTexture);
     }
 }

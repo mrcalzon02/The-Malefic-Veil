@@ -1,6 +1,9 @@
 package veil.gpu;
 
 import org.beckenburg.editor.EditorProject;
+import dev.mrcalzon.water.WaterDocument;
+import dev.mrcalzon.water.WaterEditorModel;
+import dev.mrcalzon.water.WaterPlacement;
 import veil.GGBotCarPack;
 import veil.KenneyAssetPack;
 import veil.UrbanScene;
@@ -11,6 +14,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Malefic Veil adapter for the ACTUAL independently published LevelEditorKit.
@@ -31,7 +35,12 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     private static final int MAX_PLACEMENTS=2048;
     private final long seed;
     private final Path file;
+    private final Path waterFile;
     private final Set<String> allowed;
+    private WaterEditorModel waterEditor;
+    private Runnable detachWaterListener=()->{};
+    private String persistedWaterRevision;
+    private final AtomicReference<WaterDocument> publishedWater=new AtomicReference<>();
     private volatile List<Placement> published=List.of();
     private int nextId=1;
 
@@ -43,6 +52,7 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         Objects.requireNonNull(world);
         this.seed=world.seed;
         file=documentFor(seed).toAbsolutePath().normalize();
+        waterFile=file.resolveSibling("city-A.water");
         Set<String> models=new TreeSet<>();
         for(String name:KenneyAssetPack.load().modelNames())
             if(name.endsWith(".glb"))models.add(name.substring(0,name.length()-4));
@@ -50,6 +60,7 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         allowed=Set.copyOf(models);
         if(allowed.isEmpty())throw new IOException("No licensed editor source models");
         load();
+        reloadWater();
     }
     private void valid(Placement item){
         if(item==null||!item.id().matches("edit-[1-9][0-9]{0,8}")||
@@ -77,6 +88,92 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     public String id(){return "malefic-veil/city-A/"+seed;}
     public String title(){return "The Malefic Veil — City Authoring";}
     public Path documentPath(){return file;}
+    public Path waterDocumentPath(){return waterFile;}
+    /** Immutable document publication separates Swing edits from the GL thread. */
+    public WaterDocument waterDocument(){return publishedWater.get();}
+    public WaterEditorModel water(){return waterEditor;}
+    /**
+     * Native editor action: move one existing selected authored water body to
+     * the live camera target without changing its ID, level, shape or height.
+     * The independent SDK owns validation, revision, history and publication.
+     */
+    public synchronized void moveSelectedWaterTo(double worldX,double worldZ){
+        if(!Double.isFinite(worldX)||!Double.isFinite(worldZ)||
+           Math.abs(worldX)>8192||Math.abs(worldZ)>8192)
+            throw new IllegalArgumentException("Invalid water target location");
+        List<WaterPlacement> selected=waterEditor.selected();
+        if(selected.size()!=1)
+            throw new IllegalStateException("Select exactly one water surface");
+        WaterPlacement anchor=selected.get(0);
+        waterEditor.transformSelected(p->p.moved(
+            worldX-anchor.x(),0,worldZ-anchor.z()));
+    }
+    /** Duplicate one authored surface at the live camera target, retaining
+     * material and shape, with an independent ID and SDK-owned undo history. */
+    public synchronized String duplicateSelectedWaterTo(double worldX,double worldZ){
+        if(!Double.isFinite(worldX)||!Double.isFinite(worldZ)||
+           Math.abs(worldX)>8192||Math.abs(worldZ)>8192)
+            throw new IllegalArgumentException("Invalid water copy target");
+        List<WaterPlacement> selected=waterEditor.selected();
+        if(selected.size()!=1)
+            throw new IllegalStateException("Select exactly one water surface to copy");
+        WaterPlacement source=selected.get(0);
+        waterEditor.duplicateSelected(worldX-source.x(),worldZ-source.z());
+        List<WaterPlacement> copies=waterEditor.selected();
+        if(copies.size()!=1||copies.get(0).id().equals(source.id()))
+            throw new IllegalStateException("Water SDK did not select a new copy");
+        return copies.get(0).id();
+    }
+    /** Use the imported water SDK history; listeners publish each restored document to GL. */
+    public synchronized void undoWaterEdit(){
+        if(!waterEditor.undo())throw new IllegalStateException("No water edit to undo");
+    }
+    public synchronized void redoWaterEdit(){
+        if(!waterEditor.redo())throw new IllegalStateException("No water edit to redo");
+    }
+    public synchronized void reloadWater() throws IOException {
+        WaterDocument loaded;
+        boolean exists=Files.exists(waterFile);
+        if(exists){
+            try(InputStream input=Files.newInputStream(waterFile)){
+                loaded=WaterDocument.read(input);
+            }
+        }else loaded=new WaterDocument("seed-"+seed,List.of());
+        if(!loaded.level().equals("seed-"+seed))
+            throw new IOException("Water document belongs to another world seed");
+        WaterEditorModel restored=new WaterEditorModel(loaded);
+        // A detached inspector must not republish stale edits after reload.
+        detachWaterListener.run();
+        detachWaterListener=restored.listen(()->publishedWater.set(restored.document()));
+        waterEditor=restored;
+        publishedWater.set(loaded);
+        persistedWaterRevision=exists?loaded.revision():null;
+    }
+    public synchronized void saveWater() throws IOException {
+        saveWater(waterDocument().revision());
+    }
+    /** Reject stale UI requests and another editor's on-disk revision instead
+     * of silently clobbering a previously saved water polygon. The SDK file
+     * remains authoritative; this guard belongs to the Veil editor adapter. */
+    public synchronized void saveWater(String expectedRevision) throws IOException {
+        WaterDocument current=waterDocument();
+        if(expectedRevision==null||!expectedRevision.equals(current.revision()))
+            throw new IOException("Stale water editor revision; retry from current view");
+        String onDisk=null;
+        if(Files.exists(waterFile)){
+            try(InputStream input=Files.newInputStream(waterFile)){
+                WaterDocument saved=WaterDocument.read(input);
+                if(!saved.level().equals("seed-"+seed))
+                    throw new IOException("Water document belongs to another world seed");
+                onDisk=saved.revision();
+            }
+        }
+        if(!Objects.equals(onDisk,persistedWaterRevision))
+            throw new IOException("Water document changed on disk; reload before saving");
+        current.save(waterFile);
+        persistedWaterRevision=current.revision();
+        if(current.equals(waterEditor.document()))waterEditor.markSaved();
+    }
     public List<Node> hierarchy(){
         List<Node> nodes=new ArrayList<>();
         nodes.add(new Node("generated-city-A","GENERATED","City A generated base (protected)",66,0,66));

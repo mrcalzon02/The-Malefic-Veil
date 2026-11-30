@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "source_project": "The Beckenburg Project",
+  "source_commit": "c1c0f0b707697100a33d644357c2834d514792fd",
+  "license": "CC0-1.0",
+  "assets": [
+    {
+      "id": "level_lived_shelf_worn",
+      "family": "civic",
+      "mount": "floor",
+      "placement_use": "open shelving",
+      "license": "CC0-1.0",
+      "source_library": "household",
+      "source_path": "assets/libraries/household/models/level_lived_shelf_worn.glb",
+      "source_sha256": "e51cce57a52da8633bb240b99d64c5f84f71913361fe510d04f6137c58da6d03",
+      "source_manifest": "assets/libraries/household/manifest.json",
+      "source_manifest_sha256": "03f970df8205b784318e70cbbdd8852bab315161ab208d81468165f966dbb1d1",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.6674999594688416,
+          -0.22499999403953552,
+          0.0
+        ],
+        [
+          0.6675000190734863,
+          0.22499999403953552,
+          1.8624999523162842
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_lived_shelf_worn.glb"
+    },
+    {
+      "id": "level_lived_sideboard_worn",
+      "family": "civic",
+      "mount": "floor",
+      "placement_use": "counter storage",
+      "license": "CC0-1.0",
+      "source_library": "household",
+      "source_path": "assets/libraries/household/models/level_lived_sideboard_worn.glb",
+      "source_sha256": "e8b8c49566cf79f525007920b043668f31bc0ea7a1e25753200401adc2560a4f",
+      "source_manifest": "assets/libraries/household/manifest.json",
+      "source_manifest_sha256": "03f970df8205b784318e70cbbdd8852bab315161ab208d81468165f966dbb1d1",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.7649999856948853,
+          -0.2919999957084656,
+          0.0
+        ],
+        [
+          0.7649999856948853,
+          0.26499998569488525,
+          1.1399999856948853
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_lived_sideboard_worn.glb"
+    },
+    {
+      "id": "level_lived_card_table_worn",
+      "family": "civic",
+      "mount": "floor",
+      "placement_use": "small meeting table",
+      "license": "CC0-1.0",
+      "source_library": "household",
+      "source_path": "assets/libraries/household/models/level_lived_card_table_worn.glb",
+      "source_sha256": "e6efc6d94cf9dd1c7bef3f20244efdff42c1be19d96d5f8d679a9abd76dd1590",
+      "source_manifest": "assets/libraries/household/manifest.json",
+      "source_manifest_sha256": "03f970df8205b784318e70cbbdd8852bab315161ab208d81468165f966dbb1d1",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.5099999904632568,
+          -0.5099999904632568,
+          -0.017804384231567383
+        ],
+        [
+          0.5099999904632568,
+          0.5099999904632568,
+          0.8899999856948853
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_lived_card_table_worn.glb"
+    },
+    {
+      "id": "level_light_bare_bulb_worn",
+      "family": "civic",
+      "mount": "ceiling",
+      "placement_use": "hanging fixture",
+      "license": "CC0-1.0",
+      "source_library": "household",
+      "source_path": "assets/libraries/household/models/level_light_bare_bulb_worn.glb",
+      "source_sha256": "667f0cea625077c360859656e4a574f4e8a330f738e76153c0419ef18ded3d23",
+      "source_manifest": "assets/libraries/household/manifest.json",
+      "source_manifest_sha256": "03f970df8205b784318e70cbbdd8852bab315161ab208d81468165f966dbb1d1",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.09000000357627869,
+          -0.09000000357627869,
+          -0.6200000047683716
+        ],
+        [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_light_bare_bulb_worn.glb"
+    },
+    {
+      "id": "level_workbench_worn",
+      "family": "workshop",
+      "mount": "floor",
+      "placement_use": "work surface",
+      "license": "CC0-1.0",
+      "source_library": "industrial",
+      "source_path": "assets/libraries/industrial/models/level_workbench_worn.glb",
+      "source_sha256": "559f445c412bdc73d16412f67aaee4ef8acccd4fbc14980102935935a82bed94",
+      "source_manifest": "assets/libraries/industrial/manifest.json",
+      "source_manifest_sha256": "378a5d8d619663314a0491607d8000d1394db0aa52ad73647fa870dfa239db87",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.8999999761581421,
+          -0.36500000953674316,
+          0.0
+        ],
+        [
+          0.8999999761581421,
+          0.3400000035762787,
+          1.2200000286102295
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_workbench_worn.glb"
+    },
+    {
+      "id": "level_radiator_worn",
+      "family": "workshop",
+      "mount": "floor",
+      "placement_use": "perimeter heating fixture",
+      "license": "CC0-1.0",
+      "source_library": "industrial",
+      "source_path": "assets/libraries/industrial/models/level_radiator_worn.glb",
+      "source_sha256": "8afc8241a755210b11e0eb009c057b64dbc10fcd2803534eba98f3e9be818a63",
+      "source_manifest": "assets/libraries/industrial/manifest.json",
+      "source_manifest_sha256": "378a5d8d619663314a0491607d8000d1394db0aa52ad73647fa870dfa239db87",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.5199999809265137,
+          -0.09999999403953552,
+          0.0
+        ],
+        [
+          0.6594395041465759,
+          0.1550000011920929,
+          0.8513049483299255
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_radiator_worn.glb"
+    },
+    {
+      "id": "level_electrical_bank_worn",
+      "family": "workshop",
+      "mount": "floor",
+      "placement_use": "electrical cabinet",
+      "license": "CC0-1.0",
+      "source_library": "industrial",
+      "source_path": "assets/libraries/industrial/models/level_electrical_bank_worn.glb",
+      "source_sha256": "385bd50c39a063e415a68aeb995cfccd88ee4a8f19234aeb7b9798a0316432ab",
+      "source_manifest": "assets/libraries/industrial/manifest.json",
+      "source_manifest_sha256": "378a5d8d619663314a0491607d8000d1394db0aa52ad73647fa870dfa239db87",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -1.1100000143051147,
+          -0.23000000417232513,
+          0.0
+        ],
+        [
+          1.1100000143051147,
+          0.14000000059604645,
+          2.118304967880249
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_electrical_bank_worn.glb"
+    },
+    {
+      "id": "level_boiler_modern_worn",
+      "family": "workshop",
+      "mount": "floor",
+      "placement_use": "heating plant",
+      "license": "CC0-1.0",
+      "source_library": "industrial",
+      "source_path": "assets/libraries/industrial/models/level_boiler_modern_worn.glb",
+      "source_sha256": "20ee5d6959c9940f9ede3206189534ef905581f262655cba85dddfed16197d7a",
+      "source_manifest": "assets/libraries/industrial/manifest.json",
+      "source_manifest_sha256": "378a5d8d619663314a0491607d8000d1394db0aa52ad73647fa870dfa239db87",
+      "source_license_sha256": "f26cf7abe9f9e636a4b8cedc7d8896c175ce5c0d511bf76d0225d5ea9487e98e",
+      "local_bounds_z_up": [
+        [
+          -0.550000011920929,
+          -0.5249999761581421,
+          0.0
+        ],
+        [
+          0.550000011920929,
+          0.5249999761581421,
+          2.3446996212005615
+        ]
+      ],
+      "scale": 1,
+      "path": "build/candidates/city-associated-furnishings/level_boiler_modern_worn.glb"
+    }
+  ]
+}

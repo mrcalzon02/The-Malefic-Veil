@@ -1,0 +1,51 @@
+# City kit inventory and interactions
+
+City A has three layout layers. The 6 m parcel grid orders streets and lots.
+The 3 m assembly grid orders city sections, rooms and exterior pieces. The
+5 m and 10 m construction plots govern authored assembly envelope checks.
+
+## Search and reuse
+
+`python tools/index_city_assets.py --find "lamp"` searches the reusable catalog.
+Use `--find "fuel-pump" --details` for source hash, local dimensions, mount,
+proposed parts cost, resource pool and drop rows. The same search supports
+roof, floor, awning, bench, bin, signage, planting and clutter terms.
+
+`data/city-asset-index.json` includes the licensed Kenney pack, manifest-verified
+Beckenburg models and the original city kit parts. Each published Beckenburg
+file was checked against the hash in its exact release manifest. The local
+Beckenburg source index contains the full project inventory and separates
+published CC0 models from other project assets requiring individual review.
+Use the tool's `--all-beckenburg` search flag after providing a full source
+snapshot during generation. Asset source axes and build axes appear in each row.
+
+Civic brick and workshop steel share snap interfaces. Both provide a floor,
+roof, flat wall, door wall, window wall, partition and corner return. The
+short return meets adjoining wall thickness. Editor demonstrations verify
+route clearance, support, plot containment and roof and floor joints. Eight
+Beckenburg furnishings are staged at source scale with provenance in
+`data/city-associated-furnishings.json`.
+
+Street dressing combines Kenney lamps, benches, shrubs, trees and larger
+waste bins with original pumps, canopy, diner sign, awning, park bin, ads and
+litter. `data/city-street-source-parts.json` holds recommended source models,
+scales and mounts. The street demonstration pairs a two-bay diner with a
+covered fuel stop and keeps the door and pump approaches open.
+
+## Function and construction
+
+The searchable catalog records proposed actions, weighted resource pools,
+drop quantities, build materials and attachment families. Item references are
+checked against `economy/items.csv`. Asset search is currently an authoring
+tool. The live host owns searchable world salvage and credits the player's
+inventory through its existing authoritative interaction path. Asset pool
+proposals remain separate from the host's currently active profiles.
+
+City map placements remain world-owned. The staged modules can be composed in
+editor assemblies with typed anchors and measured openings.
+`tools/check_city_build_plan.py` checks part hashes, plot bounds and
+proposed material totals for an exported assembly recipe. Pass an inventory
+file to test its proposed material budget before build integration. Player recipes,
+placement transactions and collision for these new modules still need a host
+build path and GLB integration. Active fueling, seating and restaurant
+interactions each need their own gameplay binding.

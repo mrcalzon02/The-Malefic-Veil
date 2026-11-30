@@ -1,0 +1,331 @@
+{
+  "city-street-advertising-pile": {
+    "id": "city-street-advertising-pile",
+    "path": "build/candidates/city-street-kit/city-street-advertising-pile/city-street-advertising-pile.glb",
+    "role": "advertising-pile",
+    "use": "street",
+    "mount": "floor",
+    "anchors": [
+      {
+        "id": "base",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.34,
+        -0.23,
+        0
+      ],
+      [
+        0.43,
+        0.28,
+        0.14
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "2fc59e138deb42e9e13b7b783219255e8f37267cce354d68215fbbdd8503f6c0"
+  },
+  "city-street-diner-sign": {
+    "id": "city-street-diner-sign",
+    "path": "build/candidates/city-street-kit/city-street-diner-sign/city-street-diner-sign.glb",
+    "role": "diner-sign",
+    "use": "restaurant",
+    "mount": "facade",
+    "anchors": [
+      {
+        "id": "wall",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "wall-surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.28,
+        0,
+        0
+      ],
+      [
+        1.28,
+        0.16,
+        0.49
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "a15912fafb849b1b4fa9d645ae6197f83485e02be062c1f1b2dae4d4658cdb08"
+  },
+  "city-street-fuel-canopy": {
+    "id": "city-street-fuel-canopy",
+    "path": "build/candidates/city-street-kit/city-street-fuel-canopy/city-street-fuel-canopy.glb",
+    "role": "fuel-canopy",
+    "use": "fuel-stop",
+    "mount": "floor",
+    "anchors": [
+      {
+        "id": "base",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.51,
+        -1.51,
+        0
+      ],
+      [
+        1.51,
+        1.52,
+        3.01
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "1fb9125122bc10bd61cdde07a8837bd93e4e9ca65a5e82b48002d8b6417e9568"
+  },
+  "city-street-fuel-pump": {
+    "id": "city-street-fuel-pump",
+    "path": "build/candidates/city-street-kit/city-street-fuel-pump/city-street-fuel-pump.glb",
+    "role": "fuel-pump",
+    "use": "fuel-stop",
+    "mount": "floor",
+    "anchors": [
+      {
+        "id": "base",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.34,
+        -0.25,
+        0
+      ],
+      [
+        0.5,
+        0.25,
+        1.59
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "3227de05da6869d7981d6832dc621e71189ad5957eed681ec69535d84677bda6"
+  },
+  "city-street-park-bin": {
+    "id": "city-street-park-bin",
+    "path": "build/candidates/city-street-kit/city-street-park-bin/city-street-park-bin.glb",
+    "role": "park-bin",
+    "use": "street",
+    "mount": "floor",
+    "anchors": [
+      {
+        "id": "base",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.23,
+        -0.23,
+        0
+      ],
+      [
+        0.23,
+        0.23,
+        0.72
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "e84a63b08f7f6dc2f7a5768a4608971017a06ce655a3cca2e327026e8800d7e4"
+  },
+  "city-street-street-litter": {
+    "id": "city-street-street-litter",
+    "path": "build/candidates/city-street-kit/city-street-street-litter/city-street-street-litter.glb",
+    "role": "street-litter",
+    "use": "street",
+    "mount": "floor",
+    "anchors": [
+      {
+        "id": "base",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.55,
+        -0.45,
+        0
+      ],
+      [
+        0.55,
+        0.45,
+        0.11
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "da495d4d9a5ef03c715c7457f85525f4b9420831d0d2c999a1e4403806fe4dba"
+  },
+  "city-street-striped-awning": {
+    "id": "city-street-striped-awning",
+    "path": "build/candidates/city-street-kit/city-street-striped-awning/city-street-striped-awning.glb",
+    "role": "striped-awning",
+    "use": "restaurant",
+    "mount": "facade",
+    "anchors": [
+      {
+        "id": "wall",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "wall-surface"
+      }
+    ],
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.43,
+        -0.01,
+        0
+      ],
+      [
+        1.43,
+        0.87,
+        0.53
+      ]
+    ],
+    "organic": false,
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "art_source": "Original geometry and procedural textures",
+    "sha256": "63b4763a7b06fdab8a01b9e56c93f5ef4eae660701d6b08ac3aafca50dd65211"
+  }
+}

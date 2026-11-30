@@ -1,0 +1,1583 @@
+{
+  "schema_version": 1,
+  "module_grid_m": 3,
+  "construction_modes": [
+    "volumetric-section",
+    "covered-section",
+    "flat-shell",
+    "interior-infill"
+  ],
+  "parts": [
+    {
+      "id": "city-section-a-entry",
+      "source_model": "wall-a",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "south"
+      ],
+      "opening": "door",
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-a-entry/city-section-a-entry.glb",
+      "aperture": {
+        "face": "north",
+        "rect_xz": [
+          -0.525,
+          0.525,
+          0.12,
+          2.22
+        ]
+      },
+      "source_sha256": "6fceda24c30d2c22694f232f03fe2115fb1a462046fbbf719a90eea10dc9af00",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-a"
+      ]
+    },
+    {
+      "id": "city-section-a-window",
+      "source_model": "wall-a",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "south"
+      ],
+      "opening": "window",
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-a-window/city-section-a-window.glb",
+      "aperture": {
+        "face": "north",
+        "rect_xz": [
+          -0.6,
+          0.6,
+          0.94,
+          2.14
+        ]
+      },
+      "source_sha256": "6fceda24c30d2c22694f232f03fe2115fb1a462046fbbf719a90eea10dc9af00",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": true,
+      "intentional_separate_meshes": [
+        "wall-a",
+        "REMOVABLE_GLASS"
+      ]
+    },
+    {
+      "id": "city-section-a-through",
+      "source_model": "wall-a",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "north",
+        "south"
+      ],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-a-through/city-section-a-through.glb",
+      "source_sha256": "6fceda24c30d2c22694f232f03fe2115fb1a462046fbbf719a90eea10dc9af00",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-a"
+      ]
+    },
+    {
+      "id": "city-section-a-corner",
+      "source_model": "wall-a",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "south",
+        "east"
+      ],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-a-corner/city-section-a-corner.glb",
+      "source_sha256": "6fceda24c30d2c22694f232f03fe2115fb1a462046fbbf719a90eea10dc9af00",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-a"
+      ]
+    },
+    {
+      "id": "city-section-b-corner",
+      "source_model": "wall-b",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "south",
+        "east"
+      ],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-corner/city-section-b-corner.glb",
+      "source_sha256": "8fca42a344b37c34add41c6dda88ee35899b26444237f88b7f0fe9da14f09e28",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-b"
+      ]
+    },
+    {
+      "id": "city-section-b-hall",
+      "source_model": "wall-b",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "volumetric-section",
+      "open_faces": [
+        "north",
+        "south",
+        "east",
+        "west"
+      ],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-hall/city-section-b-hall.glb",
+      "source_sha256": "8fca42a344b37c34add41c6dda88ee35899b26444237f88b7f0fe9da14f09e28",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-b"
+      ]
+    },
+    {
+      "id": "city-section-a-covered",
+      "source_model": "wall-a-open",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "covered-section",
+      "open_faces": [],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-a-covered/city-section-a-covered.glb",
+      "source_sha256": "82b153c90f63dbec15fcde89dce20ce752b129c668225edfd0982e6e34a0797f",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": null,
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-a-open"
+      ]
+    },
+    {
+      "id": "city-section-b-covered",
+      "source_model": "wall-b-open",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "covered-section",
+      "open_faces": [],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            1.5
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-section-join"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-covered/city-section-b-covered.glb",
+      "source_sha256": "8e0d33339f95b01401cf4a883d6644feef6592d6cd243f3059b292f7b55e9fdc",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": null,
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-b-open"
+      ]
+    },
+    {
+      "id": "city-section-b-flat",
+      "source_model": "wall-b-flat",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "flat-shell",
+      "open_faces": [],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -0.5,
+          0
+        ],
+        [
+          1.5,
+          0.01,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "left",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        },
+        {
+          "id": "right",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-flat/city-section-b-flat.glb",
+      "source_sha256": "cc8be2348142f7e0d05a746f3c20d258f91b79ee86a03dfe5faab0e6a05542ef",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": null,
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-b-flat"
+      ]
+    },
+    {
+      "id": "city-section-b-flat-window",
+      "source_model": "wall-b-flat-window",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "flat-shell",
+      "open_faces": [],
+      "opening": "source-window",
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -0.5,
+          0
+        ],
+        [
+          1.5,
+          0.01,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "left",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        },
+        {
+          "id": "right",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-flat-window/city-section-b-flat-window.glb",
+      "source_aperture_bounds": [
+        [
+          -0.7397176027297974,
+          -0.30000001192092896,
+          0.7602823972702026
+        ],
+        [
+          0.7397176027297974,
+          -0.30000001192092896,
+          2.239717483520508
+        ]
+      ],
+      "source_sha256": "256a94aa9bb5169a6dd4e355065cee227712b78971678f8c29fc210d2db877f5",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": null,
+      "has_separate_transparent_glazing": true,
+      "intentional_separate_meshes": [
+        "wall-b-flat-window",
+        "REMOVABLE_GLASS"
+      ]
+    },
+    {
+      "id": "city-section-b-flat-garage",
+      "source_model": "wall-b-flat-garage",
+      "source_to_metre": 3.0,
+      "source_scale_mode": "UNIFORM_XYZ",
+      "assembly_mode": "flat-shell",
+      "open_faces": [],
+      "opening": "source-garage",
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -0.5,
+          0
+        ],
+        [
+          1.5,
+          0.01,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "left",
+          "position": [
+            -1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        },
+        {
+          "id": "right",
+          "position": [
+            1.5,
+            0,
+            1.5
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-flat-edge"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-b-flat-garage/city-section-b-flat-garage.glb",
+      "source_aperture_bounds": [
+        [
+          -1.0499999523162842,
+          -0.30000001192092896,
+          0.0
+        ],
+        [
+          1.0499999523162842,
+          -0.30000001192092896,
+          2.009999990463257
+        ]
+      ],
+      "source_sha256": "94def59d3f6661b0606b90424e8894a6dab2e3b095256c5e979c16ae9131b152",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": null,
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "wall-b-flat-garage"
+      ]
+    },
+    {
+      "id": "city-section-interior-floor",
+      "source_model": null,
+      "assembly_mode": "interior-infill",
+      "open_faces": [],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          0
+        ],
+        [
+          1.5,
+          1.5,
+          0.12
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "cell-origin",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "tangent": [
+            1,
+            0,
+            0
+          ],
+          "family": "city-cell-origin"
+        },
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-floor-edge"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-floor-edge"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-floor-edge"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-floor-edge"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-interior-floor/city-section-interior-floor.glb",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "Slab"
+      ]
+    },
+    {
+      "id": "city-section-interior-roof",
+      "source_model": null,
+      "assembly_mode": "interior-infill",
+      "open_faces": [],
+      "opening": null,
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.5,
+          -1.5,
+          2.88
+        ],
+        [
+          1.5,
+          1.5,
+          3
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "cell-origin",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "tangent": [
+            1,
+            0,
+            0
+          ],
+          "family": "city-cell-origin"
+        },
+        {
+          "id": "north",
+          "position": [
+            0,
+            1.5,
+            2.88
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-roof-edge"
+        },
+        {
+          "id": "south",
+          "position": [
+            0,
+            -1.5,
+            2.88
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-roof-edge"
+        },
+        {
+          "id": "east",
+          "position": [
+            1.5,
+            0,
+            2.88
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-roof-edge"
+        },
+        {
+          "id": "west",
+          "position": [
+            -1.5,
+            0,
+            2.88
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-roof-edge"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-interior-roof/city-section-interior-roof.glb",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "Slab"
+      ]
+    },
+    {
+      "id": "city-section-interior-partition-door",
+      "source_model": null,
+      "assembly_mode": "interior-infill",
+      "open_faces": [],
+      "opening": "interior-door",
+      "category": "snap-component",
+      "placement_kind": "snap-component",
+      "plot_id": "plot-5",
+      "faction": "shared",
+      "organic": false,
+      "continuous_surfaces": [],
+      "isolated_atlas_cells": false,
+      "local_bounds_z_up": [
+        [
+          -1.38,
+          -0.06,
+          0.12
+        ],
+        [
+          1.38,
+          0.06,
+          2.88
+        ]
+      ],
+      "anchors": [
+        {
+          "id": "cell-origin",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "tangent": [
+            1,
+            0,
+            0
+          ],
+          "family": "city-cell-origin"
+        },
+        {
+          "id": "door-threshold",
+          "position": [
+            0,
+            0,
+            0.12
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "tangent": [
+            0,
+            0,
+            1
+          ],
+          "family": "city-interior-door"
+        }
+      ],
+      "path": "build/candidates/city-sections/city-section-interior-partition-door/city-section-interior-partition-door.glb",
+      "wall_thickness_m": 0.12,
+      "clear_interior_m": [
+        2.76,
+        2.76,
+        2.76
+      ],
+      "has_separate_transparent_glazing": false,
+      "intentional_separate_meshes": [
+        "Interior partition with doorway"
+      ]
+    }
+  ]
+}

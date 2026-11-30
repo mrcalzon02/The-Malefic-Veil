@@ -1,0 +1,1824 @@
+{
+  "city-associated-civic-brick-floor": {
+    "id": "city-associated-civic-brick-floor",
+    "theme": "civic-brick",
+    "role": "floor",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -1.5,
+        0
+      ],
+      [
+        1.5,
+        1.5,
+        0.12
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "north",
+        "position": [
+          0,
+          1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "north-wall",
+        "position": [
+          0,
+          1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "south",
+        "position": [
+          0,
+          -1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "south-wall",
+        "position": [
+          0,
+          -1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "east",
+        "position": [
+          1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "east-wall",
+        "position": [
+          1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "west",
+        "position": [
+          -1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "west-wall",
+        "position": [
+          -1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-seat"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-floor/city-associated-civic-brick-floor.glb"
+  },
+  "city-associated-civic-brick-wall": {
+    "id": "city-associated-civic-brick-wall",
+    "theme": "civic-brick",
+    "role": "wall",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-wall/city-associated-civic-brick-wall.glb"
+  },
+  "city-associated-civic-brick-wall-door": {
+    "id": "city-associated-civic-brick-wall-door",
+    "theme": "civic-brick",
+    "role": "wall-door",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 1.05,
+      "bottom": 0.12,
+      "top": 2.22
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "door-threshold",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-threshold"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-wall-door/city-associated-civic-brick-wall-door.glb"
+  },
+  "city-associated-civic-brick-wall-window": {
+    "id": "city-associated-civic-brick-wall-window",
+    "theme": "civic-brick",
+    "role": "wall-window",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 1.5,
+      "bottom": 0.95,
+      "top": 2.15
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-wall-window/city-associated-civic-brick-wall-window.glb"
+  },
+  "city-associated-civic-brick-roof": {
+    "id": "city-associated-civic-brick-roof",
+    "theme": "civic-brick",
+    "role": "roof",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -1.5,
+        2.88
+      ],
+      [
+        1.5,
+        1.5,
+        3
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "north",
+        "position": [
+          0,
+          1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "north-wall",
+        "position": [
+          0,
+          1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "south",
+        "position": [
+          0,
+          -1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "south-wall",
+        "position": [
+          0,
+          -1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "east",
+        "position": [
+          1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "east-wall",
+        "position": [
+          1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "west",
+        "position": [
+          -1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "west-wall",
+        "position": [
+          -1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-roof/city-associated-civic-brick-roof.glb"
+  },
+  "city-associated-civic-brick-partition": {
+    "id": "city-associated-civic-brick-partition",
+    "theme": "civic-brick",
+    "role": "partition",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.32,
+        -0.07,
+        0.12
+      ],
+      [
+        1.32,
+        0.07,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 0.92,
+      "bottom": 0.12,
+      "top": 2.18
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "door-threshold",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-interior-door"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-partition/city-associated-civic-brick-partition.glb"
+  },
+  "city-associated-civic-brick-wall-return": {
+    "id": "city-associated-civic-brick-wall-return",
+    "theme": "civic-brick",
+    "role": "wall-return",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.32,
+        -0.18,
+        0.12
+      ],
+      [
+        1.32,
+        0,
+        2.88
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.32,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.32,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-civic-brick-wall-return/city-associated-civic-brick-wall-return.glb"
+  },
+  "city-associated-workshop-steel-floor": {
+    "id": "city-associated-workshop-steel-floor",
+    "theme": "workshop-steel",
+    "role": "floor",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -1.5,
+        0
+      ],
+      [
+        1.5,
+        1.5,
+        0.12
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "north",
+        "position": [
+          0,
+          1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "north-wall",
+        "position": [
+          0,
+          1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "south",
+        "position": [
+          0,
+          -1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "south-wall",
+        "position": [
+          0,
+          -1.5,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "east",
+        "position": [
+          1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "east-wall",
+        "position": [
+          1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "west",
+        "position": [
+          -1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-floor-edge"
+      },
+      {
+        "id": "west-wall",
+        "position": [
+          -1.5,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-seat"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-floor/city-associated-workshop-steel-floor.glb"
+  },
+  "city-associated-workshop-steel-wall": {
+    "id": "city-associated-workshop-steel-wall",
+    "theme": "workshop-steel",
+    "role": "wall",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-wall/city-associated-workshop-steel-wall.glb"
+  },
+  "city-associated-workshop-steel-wall-door": {
+    "id": "city-associated-workshop-steel-wall-door",
+    "theme": "workshop-steel",
+    "role": "wall-door",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 1.05,
+      "bottom": 0.12,
+      "top": 2.22
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "door-threshold",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-threshold"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-wall-door/city-associated-workshop-steel-wall-door.glb"
+  },
+  "city-associated-workshop-steel-wall-window": {
+    "id": "city-associated-workshop-steel-wall-window",
+    "theme": "workshop-steel",
+    "role": "wall-window",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -0.18,
+        0.12
+      ],
+      [
+        1.5,
+        0,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 1.5,
+      "bottom": 0.95,
+      "top": 2.15
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.5,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-wall-window/city-associated-workshop-steel-wall-window.glb"
+  },
+  "city-associated-workshop-steel-roof": {
+    "id": "city-associated-workshop-steel-roof",
+    "theme": "workshop-steel",
+    "role": "roof",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.5,
+        -1.5,
+        2.88
+      ],
+      [
+        1.5,
+        1.5,
+        3
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "north",
+        "position": [
+          0,
+          1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "north-wall",
+        "position": [
+          0,
+          1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "south",
+        "position": [
+          0,
+          -1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "south-wall",
+        "position": [
+          0,
+          -1.5,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "east",
+        "position": [
+          1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "east-wall",
+        "position": [
+          1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-cap"
+      },
+      {
+        "id": "west",
+        "position": [
+          -1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-roof-edge"
+      },
+      {
+        "id": "west-wall",
+        "position": [
+          -1.5,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          0,
+          1,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-roof/city-associated-workshop-steel-roof.glb"
+  },
+  "city-associated-workshop-steel-partition": {
+    "id": "city-associated-workshop-steel-partition",
+    "theme": "workshop-steel",
+    "role": "partition",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.32,
+        -0.07,
+        0.12
+      ],
+      [
+        1.32,
+        0.07,
+        2.88
+      ]
+    ],
+    "opening": {
+      "width": 0.92,
+      "bottom": 0.12,
+      "top": 2.18
+    },
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "cell-origin",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-cell-origin"
+      },
+      {
+        "id": "door-threshold",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-interior-door"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-partition/city-associated-workshop-steel-partition.glb"
+  },
+  "city-associated-workshop-steel-wall-return": {
+    "id": "city-associated-workshop-steel-wall-return",
+    "theme": "workshop-steel",
+    "role": "wall-return",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "plot_id": "plot-5",
+    "faction": "shared",
+    "organic": false,
+    "continuous_surfaces": [],
+    "local_bounds_z_up": [
+      [
+        -1.32,
+        -0.18,
+        0.12
+      ],
+      [
+        1.32,
+        0,
+        2.88
+      ]
+    ],
+    "opening": null,
+    "cell_size_m": 3,
+    "anchors": [
+      {
+        "id": "left",
+        "position": [
+          -1.32,
+          0,
+          1.5
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "right",
+        "position": [
+          1.32,
+          0,
+          1.5
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tangent": [
+          0,
+          0,
+          1
+        ],
+        "family": "city-flat-edge"
+      },
+      {
+        "id": "floor-seat",
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-seat"
+      },
+      {
+        "id": "roof-cap",
+        "position": [
+          0,
+          0,
+          2.88
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "city-wall-cap"
+      }
+    ],
+    "path": "build/candidates/city-associated-kit/city-associated-workshop-steel-wall-return/city-associated-workshop-steel-wall-return.glb"
+  }
+}

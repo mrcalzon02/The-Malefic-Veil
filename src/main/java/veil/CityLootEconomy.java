@@ -9,7 +9,9 @@ import java.util.*;
  */
 public final class CityLootEconomy {
     public static final long GROUND_LIFETIME_MS=20L*60_000L;
-    public enum Source { DUMPSTER, TRUCK }
+    public enum Source {
+        DUMPSTER, TRUCK, MARKET_STOCK, PHARMACY_STOCK, WORKSHOP_SALVAGE, DEPOT_STOCK
+    }
     public record Container(int id,Source source,double x,double y,
                             SurvivalCrafting.Item item,int quantity) {}
     public record GroundItem(long id,double x,double y,SurvivalCrafting.Item item,
@@ -24,24 +26,14 @@ public final class CityLootEconomy {
         this.world=Objects.requireNonNull(world);
         int index=0;
         for(World.UrbanProp prop:world.urbanProps){
-            Source source=prop.model().equals("detail-dumpster-closed")?
-                Source.DUMPSTER:prop.model().startsWith("truck-")?Source.TRUCK:null;
-            if(source==null)continue;
-            if(world.city.categoryAt((int)prop.x(),(int)prop.y())==
-                CityLayout.Category.SAFE)continue;
-            long roll=World.mix(world.seed^((long)index*0x9e3779b97f4a7c15L)^
-                Double.doubleToLongBits(prop.x())^
-                Long.rotateLeft(Double.doubleToLongBits(prop.y()),17));
-            SurvivalCrafting.Item[] pool=source==Source.TRUCK?
-                new SurvivalCrafting.Item[]{SurvivalCrafting.Item.FIBER,
-                    SurvivalCrafting.Item.FIELD_STONE,SurvivalCrafting.Item.RAW_ORE,
-                    SurvivalCrafting.Item.TIMBER,SurvivalCrafting.Item.EDIBLES}:
-                new SurvivalCrafting.Item[]{SurvivalCrafting.Item.FIBER,
-                    SurvivalCrafting.Item.EDIBLES,SurvivalCrafting.Item.DIRTY_WATER,
-                    SurvivalCrafting.Item.MEDICINAL_HERBS,SurvivalCrafting.Item.TIMBER};
-            int amount=1+(int)Math.floorMod(roll>>>19,3);
-            containers.put(index,new Container(index,source,prop.x(),prop.y(),
-                pool[(int)Math.floorMod(roll,pool.length)],amount));
+            Source source = CitySiteSalvage.source(world.city, prop);
+            if (source == null) continue;
+            long roll = World.mix(world.seed ^ ((long) index * 0x9e3779b97f4a7c15L) ^
+                Double.doubleToLongBits(prop.x()) ^
+                Long.rotateLeft(Double.doubleToLongBits(prop.y()), 17));
+            CitySiteSalvage.Reward reward = CitySiteSalvage.reward(source, roll);
+            containers.put(index, new Container(index, source, prop.x(), prop.y(),
+                reward.item(), reward.quantity()));
             index++;
         }
     }

@@ -1,0 +1,1049 @@
+{
+  "schema_version": 1,
+  "purpose": "Licensed source selection for authored city street and lot dressing",
+  "axes": "GLB X width, Y up, Z depth. Kenney bounds are native source units. Beckenburg bounds are metres.",
+  "state": "Verified source candidates. Proposed display scales are placement guidance.",
+  "sources": {
+    "kenney": {
+      "version": "Retro Urban Kit 2.0",
+      "creator": "Kenney",
+      "license": "CC0-1.0",
+      "archive": "assets/game/kenney/retro-urban-kit-2.0.zip",
+      "archive_sha256": "19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca",
+      "archive_license": "License.txt",
+      "total_model_members": 124,
+      "provenance": "assets/game/kenney/PROVENANCE.md"
+    },
+    "beckenburg": {
+      "repository": "mrcalzon02/The-Beckenburg-Project",
+      "version": "c1c0f0b70",
+      "license": "CC0-1.0",
+      "public_index": "assets/libraries/index.json",
+      "public_index_record_count": 120,
+      "scope": "The individually published manifests license their listed works. Source maps, archive discoveries and other native models need individual provenance."
+    }
+  },
+  "parts": [
+    {
+      "id": "detail-light-single",
+      "family": "kenney",
+      "role": "lamppost",
+      "model": "Models/GLB format/detail-light-single.glb",
+      "sha256": "aac24987fa7651f8e892f4e661b3bb67c6866edb726e0ab092e9c747f0a69151",
+      "bounds_glb_xyz": [
+        [
+          -0.0431,
+          0.0,
+          -0.2211
+        ],
+        [
+          0.0431,
+          0.96,
+          0.0431
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.0862,
+        0.96,
+        0.2642
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        0.2586,
+        2.88,
+        0.7926
+      ],
+      "placement": "One-head ground-mounted street light. Arm extends toward source -Z."
+    },
+    {
+      "id": "detail-light-double",
+      "family": "kenney",
+      "role": "lamppost",
+      "model": "Models/GLB format/detail-light-double.glb",
+      "sha256": "7ffb129be2565400449b32e349b3aeb33a4a2617d230320c4a03088f61507f63",
+      "bounds_glb_xyz": [
+        [
+          -0.0431,
+          0.0,
+          -0.2211
+        ],
+        [
+          0.0431,
+          0.96,
+          0.2211
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.0862,
+        0.96,
+        0.4422
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        0.2586,
+        2.88,
+        1.3266
+      ],
+      "placement": "Two-head ground-mounted street light."
+    },
+    {
+      "id": "detail-light-traffic",
+      "family": "kenney",
+      "role": "traffic-light",
+      "model": "Models/GLB format/detail-light-traffic.glb",
+      "sha256": "c4a5653388ce3ae34057b39b95f28c46ce8ae8cdc55dc5e60143d6a295d901c7",
+      "bounds_glb_xyz": [
+        [
+          -0.1131,
+          0.0,
+          -0.541015
+        ],
+        [
+          0.0431,
+          1.04,
+          0.0431
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.1562,
+        1.04,
+        0.584115
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        0.4686,
+        3.12,
+        1.752344
+      ],
+      "placement": "Keep for designated road junctions."
+    },
+    {
+      "id": "detail-awning-small",
+      "family": "kenney",
+      "role": "storefront-awning",
+      "model": "Models/GLB format/detail-awning-small.glb",
+      "sha256": "b012c04b39d39a66c7cb45392621d7374f1ff34c6054b4a05bee019abc55b155",
+      "bounds_glb_xyz": [
+        [
+          -0.298897,
+          0.0,
+          -0.15
+        ],
+        [
+          0.298897,
+          0.280791,
+          0.15
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.597794,
+        0.280791,
+        0.3
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        1.793382,
+        0.842372,
+        0.9
+      ],
+      "placement": "Narrow frontage. High wall contact is source +Z at 0.15; offset origin outward 0.45 m at 3x."
+    },
+    {
+      "id": "detail-awning-wide",
+      "family": "kenney",
+      "role": "storefront-awning",
+      "model": "Models/GLB format/detail-awning-wide.glb",
+      "sha256": "77ea699e4d3c668d909e549e236766feaa8c4d3438ef66234a5d81b46fef5821",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          -0.15
+        ],
+        [
+          0.5,
+          0.280791,
+          0.15
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        0.280791,
+        0.3
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        3.0,
+        0.842372,
+        0.9
+      ],
+      "placement": "Spans one 3 m bay. High wall contact is source +Z at 0.15; offset origin outward 0.45 m at 3x."
+    },
+    {
+      "id": "wall-a-open",
+      "family": "kenney",
+      "role": "open-covered-section",
+      "model": "Models/GLB format/wall-a-open.glb",
+      "sha256": "82b153c90f63dbec15fcde89dce20ce752b129c668225edfd0982e6e34a0797f",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          1.0,
+          0.5
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "placement": "Full open room-sized covered volume."
+    },
+    {
+      "id": "wall-b-open",
+      "family": "kenney",
+      "role": "open-covered-section",
+      "model": "Models/GLB format/wall-b-open.glb",
+      "sha256": "8e0d33339f95b01401cf4a883d6644feef6592d6cd243f3059b292f7b55e9fdc",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          1.0,
+          0.5
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "placement": "Full open room-sized covered industrial volume."
+    },
+    {
+      "id": "roof-metal-poles",
+      "family": "kenney",
+      "role": "canopy-support",
+      "model": "Models/GLB format/roof-metal-poles.glb",
+      "sha256": "0935e22cc002df2c9c468ff6b7d70a766c9ddac109ae3f139c6e47ae5d3a3a3e",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.7,
+          0.5
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        0.7,
+        1.0
+      ],
+      "proposed_uniform_scale": 3,
+      "proposed_dimensions_m": [
+        3.0,
+        2.1,
+        3.0
+      ],
+      "placement": "Support cluster occupies one 3 m bay."
+    },
+    {
+      "id": "roof-metal-type-a",
+      "family": "kenney",
+      "role": "canopy-cover",
+      "model": "Models/GLB format/roof-metal-type-a.glb",
+      "sha256": "91c5f28be3d30dfd209a6be24786a20d5c279256baaa8274d933e34a058de40a",
+      "bounds_glb_xyz": [
+        [
+          -0.568582,
+          0.0,
+          -0.5
+        ],
+        [
+          0.568582,
+          0.5,
+          0.5
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.137164,
+        0.5,
+        1.0
+      ],
+      "proposed_uniform_scale": null,
+      "proposed_dimensions_m": null,
+      "placement": "Eaves span 3.411 m along X at 3x. Measure full assembly bounds."
+    },
+    {
+      "id": "roof-metal-type-b",
+      "family": "kenney",
+      "role": "canopy-cover",
+      "model": "Models/GLB format/roof-metal-type-b.glb",
+      "sha256": "b9c08bcc050c69e8804fc6aff6d1eb4605566659cbbdd4cfe64d51f8ed03df3b",
+      "bounds_glb_xyz": [
+        [
+          -0.568582,
+          0.0,
+          -0.5
+        ],
+        [
+          0.568582,
+          0.5,
+          0.5
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.137164,
+        0.5,
+        1.0
+      ],
+      "proposed_uniform_scale": null,
+      "proposed_dimensions_m": null,
+      "placement": "Eaves span 3.411 m along X at 3x. Measure full assembly bounds."
+    },
+    {
+      "id": "detail-bench",
+      "family": "kenney",
+      "role": "public-bench",
+      "model": "Models/GLB format/detail-bench.glb",
+      "sha256": "ccf6f0a95b04db1720c9a7040404ca0d676a0f850815aee90de5edc33b96c47c",
+      "bounds_glb_xyz": [
+        [
+          -0.30195,
+          0.0,
+          -0.161062
+        ],
+        [
+          0.30195,
+          0.409092,
+          0.161063
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.6039,
+        0.409092,
+        0.322125
+      ],
+      "proposed_uniform_scale": 2,
+      "proposed_dimensions_m": [
+        1.2078,
+        0.818184,
+        0.64425
+      ],
+      "placement": "Use in small plazas or to the side of a sidewalk route."
+    },
+    {
+      "id": "detail-dumpster-open",
+      "family": "kenney",
+      "role": "commercial-waste",
+      "model": "Models/GLB format/detail-dumpster-open.glb",
+      "sha256": "d444697cf5a056842313be4d36d1232e052b1ceffdd99f0bbab37bb591ccede2",
+      "bounds_glb_xyz": [
+        [
+          -0.323205,
+          0.0,
+          -0.261394
+        ],
+        [
+          0.276795,
+          0.549565,
+          0.223205
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.6,
+        0.549565,
+        0.484599
+      ],
+      "proposed_uniform_scale": 2,
+      "proposed_dimensions_m": [
+        1.2,
+        1.09913,
+        0.969198
+      ],
+      "placement": "Readably open bin for service courts and alley walls."
+    },
+    {
+      "id": "detail-dumpster-closed",
+      "family": "kenney",
+      "role": "commercial-waste",
+      "model": "Models/GLB format/detail-dumpster-closed.glb",
+      "sha256": "c2b54e446c95fa413929793f3d89cb0176077fa29e4a449dc03cada558bd07d9",
+      "bounds_glb_xyz": [
+        [
+          -0.3,
+          0.0,
+          -0.253666
+        ],
+        [
+          0.3,
+          0.544721,
+          0.2
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.6,
+        0.544721,
+        0.453666
+      ],
+      "proposed_uniform_scale": 2,
+      "proposed_dimensions_m": [
+        1.2,
+        1.089443,
+        0.907331
+      ],
+      "placement": "Ground-set lidded dumpster."
+    },
+    {
+      "id": "tree-shrub",
+      "family": "kenney",
+      "role": "low-planting",
+      "model": "Models/GLB format/tree-shrub.glb",
+      "sha256": "b75bd1b2cddbae7d6b517a6ecd34c2beaddf9a19d4a0b4fc48a9bc61cf58b4fa",
+      "bounds_glb_xyz": [
+        [
+          -0.39,
+          0.0,
+          -0.39
+        ],
+        [
+          0.39,
+          0.3,
+          0.39
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.78,
+        0.3,
+        0.78
+      ],
+      "proposed_uniform_scale": 1.25,
+      "proposed_dimensions_m": [
+        0.975,
+        0.375,
+        0.975
+      ],
+      "placement": "Low shrub for planting strips or raised planters."
+    },
+    {
+      "id": "tree-small",
+      "family": "kenney",
+      "role": "low-planting",
+      "model": "Models/GLB format/tree-small.glb",
+      "sha256": "702217578e8ec1d5e08cab668dcc00c3174630e579f79760e805db12dae42c98",
+      "bounds_glb_xyz": [
+        [
+          -0.39,
+          0.0,
+          -0.39
+        ],
+        [
+          0.39,
+          0.3,
+          0.39
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.78,
+        0.3,
+        0.78
+      ],
+      "proposed_uniform_scale": 1.25,
+      "proposed_dimensions_m": [
+        0.975,
+        0.375,
+        0.975
+      ],
+      "placement": "Low planting; native bounding height equals the shrub."
+    },
+    {
+      "id": "tree-pine-small",
+      "family": "kenney",
+      "role": "low-planting",
+      "model": "Models/GLB format/tree-pine-small.glb",
+      "sha256": "a4cc51046248885ff375f31553a3ce219bb754e3e177c966fe55359f9db634b7",
+      "bounds_glb_xyz": [
+        [
+          -0.35,
+          0.0,
+          -0.35
+        ],
+        [
+          0.35,
+          0.4,
+          0.35
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.7,
+        0.4,
+        0.7
+      ],
+      "proposed_uniform_scale": 1.25,
+      "proposed_dimensions_m": [
+        0.875,
+        0.5,
+        0.875
+      ],
+      "placement": "Plant by setbacks and away from door approaches."
+    },
+    {
+      "id": "tree-park-large",
+      "family": "kenney",
+      "role": "park-tree",
+      "model": "Models/GLB format/tree-park-large.glb",
+      "sha256": "ef15a84309719f770da2efc0de42052882274e132ccc2ed72c254d7fe51678cd",
+      "bounds_glb_xyz": [
+        [
+          -0.52,
+          0.0,
+          -0.52
+        ],
+        [
+          0.52,
+          1.46,
+          0.52
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.04,
+        1.46,
+        1.04
+      ],
+      "proposed_uniform_scale": 2,
+      "proposed_dimensions_m": [
+        2.08,
+        2.92,
+        2.08
+      ],
+      "placement": "Reserve for civic landscape; preserve access routes."
+    },
+    {
+      "id": "detail-bricks-type-a",
+      "family": "kenney",
+      "role": "construction-detritus",
+      "model": "Models/GLB format/detail-bricks-type-a.glb",
+      "sha256": "17ac348d9ef0049dc2fe3508fe7e6156ce7fb47f42e662d825731639fb221b56",
+      "bounds_glb_xyz": [
+        [
+          -0.28527,
+          0.0,
+          -0.267129
+        ],
+        [
+          0.28527,
+          0.2,
+          0.267129
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.57054,
+        0.2,
+        0.534258
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.57054,
+        0.2,
+        0.534258
+      ],
+      "placement": "Small broken material pile."
+    },
+    {
+      "id": "detail-bricks-type-b",
+      "family": "kenney",
+      "role": "construction-detritus",
+      "model": "Models/GLB format/detail-bricks-type-b.glb",
+      "sha256": "0cfc2aa773dce53eecc7517324b44fed2d5ae2a6931c8ca606e5ce68221651af",
+      "bounds_glb_xyz": [
+        [
+          -0.322309,
+          0.0,
+          -0.212829
+        ],
+        [
+          0.322309,
+          0.2,
+          0.212829
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.644618,
+        0.2,
+        0.425659
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.644618,
+        0.2,
+        0.425659
+      ],
+      "placement": "Alternate small broken material pile."
+    },
+    {
+      "id": "detail-cables-type-a",
+      "family": "kenney",
+      "role": "wall-service-debris",
+      "model": "Models/GLB format/detail-cables-type-a.glb",
+      "sha256": "4cbac18e8b595cdcae10fe20f6c06c260eb0b8e5433b2028c56e46f9157b6d88",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.142857,
+          0.0
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        0.142857,
+        0.0
+      ],
+      "proposed_uniform_scale": null,
+      "proposed_dimensions_m": null,
+      "placement": "Zero native depth; use on wall face only."
+    },
+    {
+      "id": "detail-cables-type-b",
+      "family": "kenney",
+      "role": "wall-service-debris",
+      "model": "Models/GLB format/detail-cables-type-b.glb",
+      "sha256": "c895c99e352dd5ca00743663b9408a09bde9bd1f8dd2c7b2cc94d7d361f66559",
+      "bounds_glb_xyz": [
+        [
+          -0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.142857,
+          0.0
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.0,
+        0.142857,
+        0.0
+      ],
+      "proposed_uniform_scale": null,
+      "proposed_dimensions_m": null,
+      "placement": "Zero native depth; use on wall face only."
+    },
+    {
+      "id": "pallet-small",
+      "family": "kenney",
+      "role": "service-yard-clutter",
+      "model": "Models/GLB format/pallet-small.glb",
+      "sha256": "a725edb767447fe29bd0b3eaee8dc14a62c5dfffa5dd97217178b02f1ed21318",
+      "bounds_glb_xyz": [
+        [
+          -0.25,
+          0.0,
+          -0.2875
+        ],
+        [
+          0.25,
+          0.15,
+          0.2875
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.5,
+        0.15,
+        0.575
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.5,
+        0.15,
+        0.575
+      ],
+      "placement": "Set on the ground in a service or delivery area."
+    },
+    {
+      "id": "planks",
+      "family": "kenney",
+      "role": "construction-detritus",
+      "model": "Models/GLB format/planks.glb",
+      "sha256": "fc9b61202853b6b2a4cc1dc2899136f1418e18153027e08cda5dbb8fa6a3d231",
+      "bounds_glb_xyz": [
+        [
+          -0.564856,
+          0.0,
+          -0.285139
+        ],
+        [
+          0.564856,
+          0.1,
+          0.285139
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.129712,
+        0.1,
+        0.570279
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        1.129712,
+        0.1,
+        0.570279
+      ],
+      "placement": "Stacked wood pieces for repair yards and alley edges."
+    },
+    {
+      "id": "level_light_bare_bulb_worn",
+      "family": "beckenburg",
+      "role": "restaurant-interior",
+      "model": "assets/libraries/household/models/level_light_bare_bulb_worn.glb",
+      "sha256": "667f0cea625077c360859656e4a574f4e8a330f738e76153c0419ef18ded3d23",
+      "bounds_glb_xyz": [
+        [
+          -0.09,
+          -0.62,
+          -0.09
+        ],
+        [
+          0.09,
+          0.0,
+          0.09
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.18,
+        0.62,
+        0.18
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.18,
+        0.62,
+        0.18
+      ],
+      "placement": "Ceiling pivot at source Y=0; fixture hangs down 0.62 m.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_light_bare_bulb_worn.blend"
+    },
+    {
+      "id": "level_story_letters_worn",
+      "family": "beckenburg",
+      "role": "paper-clutter",
+      "model": "assets/libraries/household/models/level_story_letters_worn.glb",
+      "sha256": "02a0ce254acc6ec2fcf85df9554ac7d60f445c785618d09ae042755e56563db4",
+      "bounds_glb_xyz": [
+        [
+          -0.130874,
+          0.0005,
+          -0.106319
+        ],
+        [
+          0.143038,
+          0.035712,
+          0.105819
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.273912,
+        0.035212,
+        0.212138
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.273912,
+        0.035212,
+        0.212138
+      ],
+      "placement": "Household letters for sheltered clutter piles. Original adverts require authored faces.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_story_letters_worn.blend"
+    },
+    {
+      "id": "level_loose_bottle_worn",
+      "family": "beckenburg",
+      "role": "street-litter",
+      "model": "assets/libraries/household/models/level_loose_bottle_worn.glb",
+      "sha256": "32eeea775d1972c0e58ed60352152a2023c476730519e931c29e3987151a8571",
+      "bounds_glb_xyz": [
+        [
+          -0.048,
+          0.0,
+          -0.048
+        ],
+        [
+          0.048,
+          0.28,
+          0.0495
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.096,
+        0.28,
+        0.0975
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.096,
+        0.28,
+        0.0975
+      ],
+      "placement": "Scale 1 preserves the measured bottle.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_loose_bottle_worn.blend"
+    },
+    {
+      "id": "level_loose_tin_worn",
+      "family": "beckenburg",
+      "role": "street-litter",
+      "model": "assets/libraries/household/models/level_loose_tin_worn.glb",
+      "sha256": "fef263a52b924f87a3aaccc1a4cbf7064de1f77abe278c8478080f83c682a40e",
+      "bounds_glb_xyz": [
+        [
+          -0.062,
+          0.0,
+          -0.062
+        ],
+        [
+          0.062,
+          0.17,
+          0.062
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.124,
+        0.17,
+        0.124
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.124,
+        0.17,
+        0.124
+      ],
+      "placement": "Scale 1 preserves the measured tin.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_loose_tin_worn.blend"
+    },
+    {
+      "id": "level_lived_sideboard_worn",
+      "family": "beckenburg",
+      "role": "restaurant-interior",
+      "model": "assets/libraries/household/models/level_lived_sideboard_worn.glb",
+      "sha256": "e8b8c49566cf79f525007920b043668f31bc0ea7a1e25753200401adc2560a4f",
+      "bounds_glb_xyz": [
+        [
+          -0.765,
+          0.0,
+          -0.265
+        ],
+        [
+          0.765,
+          1.14,
+          0.292
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.53,
+        1.14,
+        0.557
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        1.53,
+        1.14,
+        0.557
+      ],
+      "placement": "Place alongside a wall as a service sideboard.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_lived_sideboard_worn.blend"
+    },
+    {
+      "id": "level_lived_card_table_worn",
+      "family": "beckenburg",
+      "role": "restaurant-interior",
+      "model": "assets/libraries/household/models/level_lived_card_table_worn.glb",
+      "sha256": "e6efc6d94cf9dd1c7bef3f20244efdff42c1be19d96d5f8d679a9abd76dd1590",
+      "bounds_glb_xyz": [
+        [
+          -0.51,
+          -0.017804,
+          -0.51
+        ],
+        [
+          0.51,
+          0.89,
+          0.51
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        1.02,
+        0.907804,
+        1.02
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        1.02,
+        0.907804,
+        1.02
+      ],
+      "placement": "Dining table stand-in. Offset mount up 0.0178 m to avoid floor bleed.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_lived_card_table_worn.blend"
+    },
+    {
+      "id": "level_lived_kitchenware_worn",
+      "family": "beckenburg",
+      "role": "restaurant-interior",
+      "model": "assets/libraries/household/models/level_lived_kitchenware_worn.glb",
+      "sha256": "8f31cfcee5d4dad028013c8d3bef0d480dd2a0055ece30b3e8dc4771fde650a7",
+      "bounds_glb_xyz": [
+        [
+          -0.325,
+          0.0,
+          -0.24
+        ],
+        [
+          0.33127,
+          0.271068,
+          0.225
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        0.65627,
+        0.271068,
+        0.465
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        0.65627,
+        0.271068,
+        0.465
+      ],
+      "placement": "Mount on an actual countertop or shelf.",
+      "manifest": "assets/libraries/household/manifest.json",
+      "license_file": "assets/libraries/household/LICENSE.txt",
+      "editable": "assets/libraries/household/source/level_lived_kitchenware_worn.blend"
+    },
+    {
+      "id": "level_enclosure_urban_worn",
+      "family": "beckenburg",
+      "role": "urban-enclosure",
+      "model": "assets/libraries/enclosures/models/level_enclosure_urban_worn.glb",
+      "sha256": "10d41e8274b00ebdf354d22b203c6c0ba33ad0bbec3d5c05627864d236440ed3",
+      "bounds_glb_xyz": [
+        [
+          -1.0,
+          0.0,
+          -0.15
+        ],
+        [
+          1.0,
+          1.87,
+          0.15
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        2.0,
+        1.87,
+        0.3
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        2.0,
+        1.87,
+        0.3
+      ],
+      "placement": "Fence section for discrete service-yard edges.",
+      "manifest": "assets/libraries/enclosures/manifest.json",
+      "license_file": "assets/libraries/enclosures/LICENSE.txt",
+      "editable": "assets/libraries/enclosures/source/level_enclosure_urban_worn.blend"
+    },
+    {
+      "id": "level_tree_broadleaf_worn",
+      "family": "beckenburg",
+      "role": "park-tree",
+      "model": "assets/libraries/enclosures/models/level_tree_broadleaf_worn.glb",
+      "sha256": "900ef8f3a228a20c7ee35b948e50d62af49b199fb4be6e7e71486f82f277ae00",
+      "bounds_glb_xyz": [
+        [
+          -2.396916,
+          -0.002999,
+          -2.075473
+        ],
+        [
+          2.396916,
+          7.28,
+          2.075473
+        ]
+      ],
+      "dimensions_width_height_depth": [
+        4.793833,
+        7.282999,
+        4.150946
+      ],
+      "proposed_uniform_scale": 1,
+      "proposed_dimensions_m": [
+        4.793833,
+        7.282999,
+        4.150946
+      ],
+      "placement": "Large existing tree; consider canopy width.",
+      "manifest": "assets/libraries/enclosures/manifest.json",
+      "license_file": "assets/libraries/enclosures/LICENSE.txt",
+      "editable": "assets/libraries/enclosures/source/level_tree_broadleaf_worn.blend"
+    }
+  ],
+  "roles_requiring_authored_asset": [
+    {
+      "role": "fuel-station-pump",
+      "needs": "Readable pump, hose, nozzle and island. Kenney canopy and pole modules can support the station assembly."
+    },
+    {
+      "role": "restaurant-identity",
+      "needs": "Original sign and storefront. Existing tables, lamps, kitchenware and awnings furnish the location."
+    },
+    {
+      "role": "advertising-stack",
+      "needs": "Original readable graphic faces and paper stack. Existing household letters represent general paper litter."
+    },
+    {
+      "role": "public-trash-can-and-mixed-refuse",
+      "needs": "Authored pedestrian bins, garbage bags and a compact mixed pile. Existing models supply big dumpsters, bottles, tins and salvage debris."
+    }
+  ]
+}

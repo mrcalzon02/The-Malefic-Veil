@@ -40,9 +40,9 @@ DEST = ROOT / 'docs/asset-gallery'
 
 GROUPS = ('construction-plots', 'faction-structures', 'snap-kit',
 
-          'penitent-snap-kit', 'begotten-snap-kit', 'faction-foundations', 'production-kit', 'material-refresh', 'weapon-refinement', 'begotten-surface-pilots', 'city-scale-studies')
+          'penitent-snap-kit', 'begotten-snap-kit', 'faction-foundations', 'production-kit', 'material-refresh', 'weapon-refinement', 'begotten-surface-pilots', 'city-scale-studies', 'city-sections')
 
-LABELS = {'city-scale-studies': 'Kenney city buildings versus vehicles — scale studies', 'begotten-surface-pilots': 'Begotten model-specific surface studies', 'construction-plots': 'Construction plot guides',
+LABELS = {'city-sections': 'City modular sections and generated plot studies', 'city-scale-studies': 'Kenney city buildings versus vehicles — scale studies', 'begotten-surface-pilots': 'Begotten model-specific surface studies', 'construction-plots': 'Construction plot guides',
 
           'faction-structures': 'Faction structures and earlier studies',
 
@@ -230,6 +230,12 @@ def collect():
 
             record.update(info)
 
+        if group == 'city-scale-studies' or (
+            group == 'city-sections' and 'retained-attempts' in rel.parts
+        ):
+            record['status'] = 'REJECTED'
+        elif group == 'city-sections' and rel.parts[1] in ('runtime', 'runtime-layout'):
+            record['status'] = 'GENERATED_LAYOUT_STUDY'
         records.append(record)
 
     return records
@@ -400,7 +406,9 @@ def write_pages(manifest):
 
         if group == 'city-scale-studies':
 
-            page[4:4] = ['Measured source-asset scale studies, not runtime screenshots or approved interior replacements. Both examples use a 6 x 6 m footprint and 3 m storeys. Left: one storey; right: two storeys. The original pitched roof adds another 3 m, making the total heights 6 m and 9 m. Vehicles use the actual runtime uniform scale of 1.9: approximately 3.12 m long, 1.58 m wide and 1.91 m high. Blue human measurement guides are 1.8 m tall. Gold ruler ticks are one metre apart.', '']
+            page[4:4] = ['Rejected scale study. The wide facade used a low fence piece. The original images are retained as review history. The corrected building and vehicle studies are in [city sections](city-sections.md).', '']
+        if group == 'city-sections':
+            page[4:4] = ['This collection shows Blender previews of city section candidates, the ground plan for the host-generated layout, and 3D views rendered from game placement data. The placement views use seed 20261020. The city retains 6 m parcel cells and uses 3 m building bays inside them. Vehicle placements use their game scales.', '']
 
         for r in items:
 

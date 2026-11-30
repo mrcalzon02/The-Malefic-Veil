@@ -46,16 +46,20 @@ public final class GlbMesh {
         return image;
     }
     public static GlbMesh authored(List<Triangle> faces){
-        if(faces.isEmpty())throw new IllegalArgumentException("Empty mesh");
+        List<Surface> plain=new ArrayList<>();
+        for(Triangle face:faces)plain.add(new Surface(face,null,0,0,0,0,0,0,0xffffff));
+        return authoredSurfaces(plain);
+    }
+    static GlbMesh authoredSurfaces(List<Surface> surfaces){
+        if(surfaces.isEmpty())throw new IllegalArgumentException("Empty mesh");
+        List<Triangle> faces=surfaces.stream().map(Surface::triangle).toList();
         float[] b={Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,
             Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY};
         for(Triangle t:faces){
             float[] v={t.ax(),t.ay(),t.az(),t.bx(),t.by(),t.bz(),t.cx(),t.cy(),t.cz()};
             for(int i=0;i<9;i++){int ax=i%3;b[ax]=Math.min(b[ax],v[i]);b[ax+3]=Math.max(b[ax+3],v[i]);}
         }
-        List<Surface> plain=new ArrayList<>();
-        for(Triangle face:faces)plain.add(new Surface(face,null,0,0,0,0,0,0,0xffffff));
-        return new GlbMesh(faces,b,plain);
+        return new GlbMesh(faces,b,surfaces);
     }
     public List<Triangle> triangles(){return triangles;}
     public List<Surface> surfaces(){return surfaces;}

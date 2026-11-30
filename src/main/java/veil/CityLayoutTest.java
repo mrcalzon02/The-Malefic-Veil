@@ -2,6 +2,7 @@ package veil;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Deterministic plot library, road graph, tiling and collision connectivity acceptance. */
@@ -38,6 +39,84 @@ public final class CityLayoutTest {
         }
         check(encountered.size()==map.roadTiles().size(),"disconnected road graph");
     }
+    private static void testStreetFrontage(long seed) {
+        CityLayout map = CityLayout.generate(seed, CityLayout.Version.FRONTAGE);
+        CityLayout legacy = CityLayout.generate(seed);
+        boolean[][] occupied = new boolean[CityLayout.GRID][CityLayout.GRID];
+        Set<CityLayout.Category> standard = new HashSet<>();
+        for (CityLayout.Road road : map.roadTiles()) {
+            check(!occupied[road.x()][road.y()], "Duplicate road for seed " + seed);
+            occupied[road.x()][road.y()] = true;
+            int expected = (map.road(road.x(), road.y() - 1) ? 1 : 0)
+                | (map.road(road.x() + 1, road.y()) ? 2 : 0)
+                | (map.road(road.x(), road.y() + 1) ? 4 : 0)
+                | (map.road(road.x() - 1, road.y()) ? 8 : 0);
+            check(road.connections() == expected, "Stale intersection after adding an access lane");
+        }
+        for (CityLayout.Road original : legacy.roadTiles())
+            check(map.road(original.x(), original.y()), "Frontage planner removed an existing street");
+        for (CityLayout.Plot plot : map.plots()) {
+            if (plot.template().footprint().equals(new CityLayout.Footprint(2, 2)))
+                standard.add(plot.template().category());
+            for (int x = plot.x(); x < plot.right(); x++) {
+                for (int y = plot.y(); y < plot.bottom(); y++) {
+                    check(!occupied[x][y], "Overlapping frontage plots or roads for seed " + seed);
+                    occupied[x][y] = true;
+                }
+            }
+            List<CityLayout.Frontage> fronts = map.frontages(plot);
+            check(!fronts.isEmpty(), "Streetless plot for seed " + seed + ": " + plot);
+            List<CityLayout.Entrance> doors = map.entrances(plot);
+            if (plot.template().category() == CityLayout.Category.OPEN) {
+                check(doors.isEmpty(), "A public open lot has a building door");
+                continue;
+            }
+            check(doors.size() == 1, "Expected one declared doorway from the street");
+            CityLayout.Entrance door = doors.get(0);
+            check(door.roadFacing() && door.width() == 1, "Invalid doorway contract");
+            check(fronts.contains(new CityLayout.Frontage(door.side(), door.x(), door.y())),
+                "Door is outside its declared frontage slots");
+            int x = (int)door.x(), y = (int)door.y();
+            int insideX = x - (door.side() == CityLayout.Side.EAST ? 1 : 0);
+            int insideY = y - (door.side() == CityLayout.Side.SOUTH ? 1 : 0);
+            int outsideX = x - (door.side() == CityLayout.Side.WEST ? 1 : 0);
+            int outsideY = y - (door.side() == CityLayout.Side.NORTH ? 1 : 0);
+            check(map.tile(insideX, insideY) == 0 && map.tile(outsideX, outsideY) == 0,
+                "Blocked building doorway for seed " + seed + ": " + plot);
+            check(map.road(outsideX / CityLayout.CELL, outsideY / CityLayout.CELL),
+                "Door doesn't face a connected public road");
+            int x0 = plot.x() * CityLayout.CELL, x1 = plot.right() * CityLayout.CELL - 1;
+            int y0 = plot.y() * CityLayout.CELL, y1 = plot.bottom() * CityLayout.CELL - 1;
+            for (int tx = x0; tx <= x1; tx++) {
+                for (int ty = y0; ty <= y1; ty++) {
+                    if (tx != x0 && tx != x1 && ty != y0 && ty != y1) continue;
+                    boolean doorway = tx == insideX && ty == insideY;
+                    check((map.tile(tx, ty) == 0) == doorway,
+                        "Unexpected exterior wall gap/closure for seed " + seed + " at " + tx + "," + ty);
+                }
+            }
+        }
+        for (boolean[] row : occupied)
+            for (boolean claimed : row) check(claimed, "Unassigned land for seed " + seed);
+        check(standard.size() == 4, "Missing a standard plot category for seed " + seed);
+        check(allFloorsConnected(map), "Disconnected frontage city floor: " + seed);
+        roadsConnected(map);
+    }
+
+    private static void testApproachesStayClear(long seed) {
+        World world = new World(seed, CityLayout.Version.FRONTAGE);
+        for (CityLayout.Plot plot : world.city.plots()) {
+            for (CityLayout.Entrance door : world.city.entrances(plot)) {
+                int dx = door.side() == CityLayout.Side.WEST ? 1 : door.side() == CityLayout.Side.EAST ? -1 : 0;
+                int dy = door.side() == CityLayout.Side.NORTH ? 1 : door.side() == CityLayout.Side.SOUTH ? -1 : 0;
+                for (double depth = -.75; depth <= 1.75; depth += .25) {
+                    check(world.canWalk(door.x() + depth * dx, door.y() + depth * dy),
+                        "A physical prop or wall blocks the front door for seed " + seed + ": " + door);
+                }
+            }
+        }
+    }
+
     public static void main(String[] unused){
         check(CityLayout.templateCount()>=100,"plot library must offer at least 100 authored definitions");
         for(CityLayout.Category type:CityLayout.Category.values())
@@ -93,6 +172,19 @@ public final class CityLayoutTest {
             System.out.println("PASS plot seed "+seed+": "+map.roadTiles().size()+" road tiles, "+map.plots().size()+" plots, "+standard+" standard lots");
         }
         check(maps.size()>=5,"road layouts insufficiently varied");
+        for (long seed : seeds) {
+            testStreetFrontage(seed);
+            testApproachesStayClear(seed);
+        }
+        for (long seed = -32; seed < 32; seed++) testStreetFrontage(seed);
+        CityLayout firstFrontage = CityLayout.generate(20261020L, CityLayout.Version.FRONTAGE);
+        CityLayout secondFrontage = CityLayout.generate(20261020L, CityLayout.Version.FRONTAGE);
+        check(firstFrontage.plots().equals(secondFrontage.plots()), "Frontage plots not deterministic");
+        check(firstFrontage.roadTiles().equals(secondFrontage.roadTiles()), "Frontage roads not deterministic");
+        for (CityLayout.Plot plot : firstFrontage.plots())
+            check(firstFrontage.entrances(plot).equals(secondFrontage.entrances(plot)),
+                "Frontage door choices not deterministic");
+        System.out.println("PASS STREET FRONTAGE: 72 runs; closed shells and clear street-to-room approaches");
         System.out.println("PASS CITY LAYOUT: "+CityLayout.templateCount()+" variants; seeded tiling, graph, and connectivity");
     }
 }

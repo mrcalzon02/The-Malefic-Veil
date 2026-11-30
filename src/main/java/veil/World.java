@@ -79,9 +79,10 @@ public final class World {
         public boolean routeReverse;
         Device(double x,double y,int kind){this.x=x;this.y=y;this.kind=kind;}
     }
-    public World(long seed) {
+    public World(long seed) { this(seed, CityLayout.Version.LEGACY); }
+    public World(long seed, CityLayout.Version cityVersion) {
         this.seed=seed;
-        city=CityLayout.generate(seed);
+        city=CityLayout.generate(seed, cityVersion);
         city.copyInto(walls);
         for(double[] s:spawns) {
             int sx=(int)s[0],sy=(int)s[1];

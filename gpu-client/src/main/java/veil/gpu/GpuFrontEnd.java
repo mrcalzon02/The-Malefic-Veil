@@ -359,7 +359,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     }
     private void afterWorld(){
         if(mode.equals("editor")){
-            beginEditor(chosenWorld.seed());return;
+            beginEditor(chosenWorld);return;
         }
         gotoScreen(Screen.FACTION);
     }
@@ -405,8 +405,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         note("Connection cancelled.");
         gotoScreen(Screen.CLASS);
     }
-    private void beginEditor(long seed){
-        switchView(GpuKenneyPreview.editableWorld(seed,false));
+    private void beginEditor(WorldCreationConfig world){
+        switchView(GpuKenneyPreview.editableWorld(world.seed(),world.cityLayout(),false));
     }
     private void switchView(GpuKenneyPreview view){
         if(audio!=null)audio.inGame();

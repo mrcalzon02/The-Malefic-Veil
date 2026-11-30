@@ -37,7 +37,9 @@ public final class UrbanScene {
         for(World.UrbanProp p:extraScenery)used.add(p.model());
         GGBotCarPack cars=GGBotCarPack.available()?GGBotCarPack.required():null;
         for(String id:used){
-            if(pack.modelNames().contains(id+".glb"))
+            if(CityStructures.isPanel(id)||CityStructures.isDeck(id))
+                models.put(id,CityStructures.mesh(id));
+            else if(pack.modelNames().contains(id+".glb"))
                 models.put(id,GlbMesh.asset(id));
             else if(cars!=null&&cars.names().contains(id))
                 models.put(id,cars.model(id));
@@ -57,6 +59,9 @@ public final class UrbanScene {
     }
     public Map<String,GlbMesh> models(){return Collections.unmodifiableMap(models);}
     public List<ModelInstance> instances(){return positions;}
+    public static boolean isRoof(ModelInstance instance){
+        return CityStructures.hasRoof(instance.model(), instance.heightOffset());
+    }
     /** Reused source geometry plus compact per-mesh instance transforms for GPU backends. */
     public UrbanInstanceBatches batches(){return instanceBatches;}
     /** Spatially bounded candidates; distant city meshes are never visited each render tick. */

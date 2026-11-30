@@ -53,6 +53,7 @@ public final class NetLink implements AutoCloseable {
     private final Socket socket;
     private final PrintWriter writer;
     public final long seed;
+    public final CityLayout.Version cityVersion;
     public final int id;
     public final ConcurrentHashMap<Integer,Remote> others=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,Car> cars=new ConcurrentHashMap<>();
@@ -128,18 +129,24 @@ public final class NetLink implements AutoCloseable {
     public volatile ArenaSystems.FactoryInspection factoryInspection;
     public volatile ArenaSystems.ConveyorInspection conveyorInspection;
     public volatile ArenaSystems.ProductionOverview productionOverview;
-    private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed){}
+    private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed,
+                            CityLayout.Version cityVersion){}
     private static Greeting greet(Socket socket,String host,int port,boolean legacy)throws IOException{
         try{
             socket.setSoTimeout(4000);
             BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter writer=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true);
             String hello=hbnet.Lines.read(reader,16384);String[] parts=hello==null?new String[0]:hello.split("\\|");
-            if(parts.length!=4||!parts[0].equals("WELCOME")||!parts[3].equals("3"))throw hbnet.Hbnet.failure();
+            CityLayout.Version layout;
+            if(parts.length==4&&parts[0].equals("WELCOME")&&parts[3].equals("3"))
+                layout=CityLayout.Version.LEGACY;
+            else if(parts.length==5&&parts[0].equals("WELCOME")&&parts[3].equals("4"))
+                layout=CityLayout.Version.fromId(Integer.parseInt(parts[4]));
+            else throw hbnet.Hbnet.failure();
             int id=Integer.parseInt(parts[1]);long seed=Long.parseLong(parts[2]);
             if(id<1)throw hbnet.Hbnet.failure();
             if(legacy)writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
-            if(writer.checkError())throw hbnet.Hbnet.failure();socket.setSoTimeout(0);return new Greeting(reader,writer,id,seed);
+            if(writer.checkError())throw hbnet.Hbnet.failure();socket.setSoTimeout(0);return new Greeting(reader,writer,id,seed,layout);
         }catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
     }
     private void overflow(){connected=false;try{if(socket!=null)socket.close();}catch(IOException ignored){}}
@@ -150,7 +157,7 @@ public final class NetLink implements AutoCloseable {
         socket=transport==null?new Socket():transport.connect(host,port);
         if(transport==null)try{socket.connect(new InetSocketAddress(hbnet.Hbnet.lanAddress(host),port),4000);}catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
         Greeting greeting=greet(socket,host,port,transport==null);
-        BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();
+        BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();cityVersion=greeting.cityVersion();
         waterReceiver=new HostWaterWire.Receiver(seed);
         Thread t=new Thread(()->{
             String line;

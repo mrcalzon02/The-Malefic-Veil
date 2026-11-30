@@ -215,8 +215,11 @@ public final class ArenaSystems {
     }
     public ArenaSystems(long seed){this(seed,false);}
     public ArenaSystems(long seed,boolean hardcore){
+        this(seed, hardcore, CityLayout.Version.LEGACY);
+    }
+    public ArenaSystems(long seed, boolean hardcore, CityLayout.Version cityVersion) {
         this.hardcore=hardcore;
-        world=new World(seed);vehicles=new Vehicles(world);
+        world=new World(seed, cityVersion);vehicles=new Vehicles(world);
         cargo=new CargoHaulage(world,vehicles);
         arsenal=new ArsenalSystems(this);
         thrown=new ThrownDeployables(this);

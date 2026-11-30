@@ -20,12 +20,30 @@ public final class WorldCreationEndToEndTest {
                 "World settings did not survive disk reload");
             check(WorldCreationConfig.list().contains(settings),
                 "Saved world missing from world selector");
+            // Exercise an actual legacy properties file before creating any world state.
+            Path metadata=directory.resolve("world.properties");
+            byte[] originalMetadata=Files.readAllBytes(metadata);
+            Properties legacyProperties=new Properties();
+            legacyProperties.load(new ByteArrayInputStream(originalMetadata));
+            legacyProperties.remove("cityLayout");
+            try(OutputStream out=Files.newOutputStream(metadata)){legacyProperties.store(out,null);}
+            check(WorldCreationConfig.load(directory).cityLayout()==CityLayout.Version.LEGACY,
+                "Legacy metadata changed a previously saved city layout");
+            Files.write(metadata,originalMetadata);
             var bots=HostAiSettings.defaults();
             try(LanServer server=new LanServer(0,settings.seed(),directory,
                     settings.hardcore(),bots)){
                 check(server.match.world.seed==settings.seed(),"Host used wrong seed");
+                check(server.match.world.city.version()==CityLayout.Version.FRONTAGE,
+                    "New named world did not use the frontage layout");
                 try(NetLink player=new NetLink("127.0.0.1",server.port())){
                     check(player.seed==settings.seed(),"Connected client seed mismatch");
+                    check(player.cityVersion==settings.cityLayout(),"Connected client lost the layout version");
+                    CityLayout clientMap=CityLayout.generate(player.seed,player.cityVersion);
+                    check(clientMap.plots().equals(server.match.world.city.plots()),
+                        "Host and client generated different city parcels");
+                    check(clientMap.roadTiles().equals(server.match.world.city.roadTiles()),
+                        "Host and client generated different access lanes");
                     player.sceneReady();
                     player.selectFaction(CharacterRoster.Faction.THE_UNRAVELED);
                 }
@@ -37,6 +55,7 @@ public final class WorldCreationEndToEndTest {
                     settings.hardcore(),bots);
                 NetLink player=new NetLink("127.0.0.1",restarted.port())){
                 check(player.seed==settings.seed(),"Restarted world changed seed");
+                check(player.cityVersion==settings.cityLayout(),"Restarted world changed parcel layout");
             }
             boolean rejected=false;
             try(LanServer invalid=new LanServer(0,settings.seed()+1,directory,

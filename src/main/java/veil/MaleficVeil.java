@@ -731,7 +731,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         this.window=window;this.net=net;this.archetype=archetype;
         localHost=net==null?new ArenaSystems(seed):null;
         // Never simulate a different solo map than the authoritative host map.
-        world=localHost==null?new World(seed):localHost.world;
+        world=localHost==null?new World(seed,net.cityVersion):localHost.world;
         vista=new ContinentVista(world);
         localVehicles=localHost==null?new Vehicles(world):localHost.vehicles;
         localCargo=localHost==null?new CargoHaulage(world,localVehicles):localHost.cargo;
@@ -741,7 +741,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             // guest keys may not own/operate wilderness camp freight.
             localHost.assignAccount(1,"acct_"+PlayerIdentity.sha256("solo:"+seed));
         }
-        arsenalVisualHost=localHost==null?new ArenaSystems(seed):localHost;
+        arsenalVisualHost=localHost==null?new ArenaSystems(seed,false,net.cityVersion):localHost;
         localHarvesting=net==null?new WorldHarvesting(world):null;
         try{weather=new VeilWeather(seed,java.nio.file.Path.of("."));}
         catch(java.io.IOException ex){throw new IllegalStateException("Pinned shared weather library missing",ex);}
@@ -983,8 +983,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 WorldCreationConfig editWorld=worldSelection(false);
                 if(editWorld==null)return;
                 try{
-                    Class.forName("veil.gpu.GpuDesktop").getMethod("launchEditor",long.class)
-                        .invoke(null,editWorld.seed());
+                    Class.forName("veil.gpu.GpuDesktop").getMethod("launchEditor",long.class,CityLayout.Version.class)
+                        .invoke(null,editWorld.seed(),editWorld.cityLayout());
                     DesktopDiagnostics.note("PORTABLE_LEVEL_EDITOR_LAUNCHED seed="+editWorld.seed());
                 }catch(Exception problem){
                     DesktopDiagnostics.note("LEVEL_EDITOR_LAUNCH_FAILED "+problem);

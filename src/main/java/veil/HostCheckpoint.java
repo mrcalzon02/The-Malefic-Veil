@@ -92,7 +92,8 @@ public final class HostCheckpoint {
                 // Parse the entire pair against a cold candidate BEFORE
                 // touching the real host. A malformed second file cannot
                 // partially restore a bad generation before fallback.
-                ArenaSystems candidate=new ArenaSystems(match.world.seed,match.hardcore);
+                ArenaSystems candidate=new ArenaSystems(match.world.seed,match.hardcore,
+                    match.world.city.version());
                 if(!DurableRealm.load(candidate,gen)||
                    !AccountDirectory.load(candidate,gen))
                     throw new IOException("Committed generation missing one ledger");

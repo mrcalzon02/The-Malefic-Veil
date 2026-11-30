@@ -45,8 +45,11 @@ public final class GpuDesktop {
     }
     /** Shares the exact terrain/instanced GPU renderer as playable worlds. */
     public static void launchEditor(long seed){
+        launchEditor(seed,veil.CityLayout.Version.LEGACY);
+    }
+    public static void launchEditor(long seed,veil.CityLayout.Version version){
         Thread thread=new Thread(()->new Lwjgl3Application(
-            GpuKenneyPreview.editableWorld(seed,false),config()),
+            GpuKenneyPreview.editableWorld(seed,version,false),config()),
             "malefic-editor-gpu");
         thread.setDaemon(false);thread.start();
     }

@@ -146,6 +146,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
 
     private final long seed;
+    private CityLayout.Version layoutVersion=CityLayout.Version.LEGACY;
     private final boolean smoke;
     private final boolean gallery;
     private final char focusCity;
@@ -272,7 +273,12 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
     /** Same licensed GPU scene, with project-independent editor library attached. */
     public static GpuKenneyPreview editableWorld(long seed,boolean smoke){
-        return new GpuKenneyPreview(seed,false,false,'A',null,false,true,smoke);
+        return editableWorld(seed,CityLayout.Version.LEGACY,smoke);
+    }
+    public static GpuKenneyPreview editableWorld(long seed,CityLayout.Version version,boolean smoke){
+        GpuKenneyPreview view=new GpuKenneyPreview(seed,false,false,'A',null,false,true,smoke);
+        view.layoutVersion=Objects.requireNonNull(version);
+        return view;
     }
     public static GpuKenneyPreview menuBackdrop(long seed){
         GpuKenneyPreview scene=new GpuKenneyPreview(seed,false,false,'A');
@@ -431,7 +437,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
     @Override public void create() {
         if(Gdx.gl30==null)throw new IllegalStateException("GPU client requires OpenGL 3.3 instancing");
-        world=gameplay==null?new World(seed):gameplay.gpuWorld();
+        world=gameplay==null?new World(seed,layoutVersion):gameplay.gpuWorld();
         // Same seed and continent city anchors as the authoritative world
         // blueprint. Outside-city surfaces are visible, not yet walkable.
         ContinentVista continental=new ContinentVista(world,focusCity);

@@ -13,8 +13,9 @@ public final class UrbanDressing {
         return World.mix(seed ^ ((long)x*0x9e3779b97f4a7c15L) ^
             ((long)y*0x632be59bd9b4e019L) ^ ((long)salt*0x91e10da5L));
     }
-    private static boolean clear(CityLayout layout,double x,double y,double r,
+    private static boolean clear(CityLayout layout,CityLayout.Plot plot,double x,double y,double r,
                                  double[][] spawns,List<World.UrbanProp> placed){
+        if(layout.intersectsEntryApproach(plot,x,y,r))return false;
         // Check the full trunk/hulk footprint, not just its center.
         for(double dx:new double[]{-r,0,r})for(double dy:new double[]{-r,0,r})
             if(layout.tile((int)Math.floor(x+dx),(int)Math.floor(y+dy))!=0)return false;
@@ -49,7 +50,7 @@ public final class UrbanDressing {
                     double y=y0+1.5+Math.floorMod(roll>>>24,Math.max(1,height-3));
                     boolean shrub=(roll&3)==0;
                     double radius=shrub?.25:.52;
-                    if(!clear(city,x,y,radius,spawns,out))continue;
+                    if(!clear(city,plot,x,y,radius,spawns,out))continue;
                     String type=shrub?"tree-shrub":switch((int)(roll>>>5)&3){
                         case 0 -> "tree-small";case 1 -> "tree-pine-small";
                         case 2 -> "tree-park-large";default -> "tree-large";
@@ -70,7 +71,7 @@ public final class UrbanDressing {
                     if(category==CityLayout.Category.OPEN&&(pick&3)==0)continue;
                     double x=x0+1.5+Math.floorMod(pick,Math.max(1,width-3));
                     double y=y0+1.5+Math.floorMod(pick>>>24,Math.max(1,height-3));
-                    if(!clear(city,x,y,.70,spawns,out))continue;
+                    if(!clear(city,plot,x,y,.70,spawns,out))continue;
                     out.add(new World.UrbanProp("detail-dumpster-closed",x,y,
                         ((pick>>>9)&3)*Math.PI/2,2.4,.70,0));
                 }
@@ -101,7 +102,7 @@ public final class UrbanDressing {
                     boolean ggbot=carsAvailable&&!depot;
                     double radius=ggbot?1.1:.82;
                     if(x>=x1-1.6||y>=y1-1.6||
-                       !clear(city,x,y,radius,spawns,out))continue;
+                       !clear(city,plot,x,y,radius,spawns,out))continue;
                     String model;
                     if(ggbot){
                         List<String> palette=wreckLot?wrecks:

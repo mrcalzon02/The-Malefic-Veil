@@ -11,8 +11,6 @@ import java.util.*;
  */
 final class GpuRoofExposure {
     private static final int CELL=6;
-    private static final Set<String> ROOFS=Set.of(
-        "roof-metal-type-a","roof-metal-type-b","wall-b-roof");
     record Point(double x,double y,double z) {}
     private record Triangle(double ax,double ay,double az,double bx,double by,
                             double bz,double cx,double cy,double cz,double det) {}
@@ -22,7 +20,7 @@ final class GpuRoofExposure {
     private static long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     GpuRoofExposure(UrbanScene scene) {
         for(var item:scene.instances()){
-            if(!ROOFS.contains(item.model()))continue;
+            if(!UrbanScene.isRoof(item))continue;
             var model=scene.models().get(item.model());
             if(model==null)throw new IllegalStateException("Missing real roof mesh");
             double cs=Math.cos(item.heading()),sn=Math.sin(item.heading());
@@ -72,7 +70,6 @@ final class GpuRoofExposure {
         return false;
     }
     float exposure(UrbanScene.ModelInstance instance,GlbMesh model){
-        if(ROOFS.contains(instance.model()))return 1f;
         double top=instance.heightOffset()+
             instance.scale()*(model==null?1:model.bounds()[4]);
         return covered(instance.x(),top,instance.y())?0f:1f;

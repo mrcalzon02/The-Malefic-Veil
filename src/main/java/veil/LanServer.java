@@ -68,12 +68,14 @@ public final class LanServer implements AutoCloseable {
         secureTransport=transport;
         dataDirectory=saveDir;
         int playerLimit=32;
+        CityLayout.Version cityVersion=CityLayout.Version.LEGACY;
         if(saveDir!=null&&Files.exists(saveDir.resolve("world.properties"))){
             WorldCreationConfig creation=WorldCreationConfig.load(saveDir);
             if(creation.seed()!=seed||creation.hardcore()!=hardcore||
                 creation.aiPopulation()!=aiSettings.count())
                 throw new IOException("World rules differ from persisted creation settings");
             playerLimit=creation.maxPlayers();
+            cityVersion=creation.cityLayout();
         }
         connectionSlots=new Semaphore(playerLimit);
         // Bot accounts/groups/claims are durable identities. Changing roster
@@ -81,7 +83,7 @@ public final class LanServer implements AutoCloseable {
         HostAiSettings.Rules boundAI=HostAiSettings.bind(saveDir,aiSettings);
         boolean active=HostRules.bind(saveDir,hardcore);
         moderation=saveDir==null?null:new HostModeration(saveDir);
-        match=new ArenaSystems(seed,active);
+        match=new ArenaSystems(seed,active,cityVersion);
         authoredWater=new HostWorldWater(saveDir,seed);
         ContinentLayout continent=match.world.continent();
         continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
@@ -361,7 +363,9 @@ public final class LanServer implements AutoCloseable {
                 peer.authenticated=true;
             }
             match.beginLoading(peer.id);
-            peer.send("WELCOME|"+peer.id+"|"+match.world.seed+"|3");
+            CityLayout.Version layout=match.world.city.version();
+            String protocol=layout==CityLayout.Version.LEGACY?"3":"4|"+layout.id();
+            peer.send("WELCOME|"+peer.id+"|"+match.world.seed+"|"+protocol);
             if(signer!=null)peer.send("AUTH_OK|acct_"+signer);
             peer.send("SERVER_MODE|"+(match.hardcore?"HARDCORE":"NORMAL"));
             peer.send(weatherPacket());

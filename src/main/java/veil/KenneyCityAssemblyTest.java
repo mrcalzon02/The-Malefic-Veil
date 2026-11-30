@@ -1,83 +1,224 @@
 package veil;
 
-import java.awt.*;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.util.*;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 
-/** Verify Kenney GLBs form actual roads, plot floors, facades and roofs. */
+/** Check runtime source placement, walkable doors, modular walls and supported upper bays. */
 public final class KenneyCityAssemblyTest {
-    private static void check(boolean ok,String reason){if(!ok)throw new AssertionError(reason);}
-    // Geometry density, silhouette and screenshot output are review diagnostics,
-    // not functional release blockers. Keep source, collision and renderer checks strict.
-    private static void artDiagnostic(boolean ok,String reason){
-        if(!ok)System.out.println("ART DIAGNOSTIC (nonblocking): "+reason);
+    private static final int[] DX = {0, 1, 0, -1};
+    private static final int[] DY = {-1, 0, 1, 0};
+    private static final long SEED = 20261020L;
+
+    private record Face(int solidX, int solidY, int side) {}
+    private record Bay(double x, double y) {}
+
+    private static void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError(reason);
     }
-    private static long key(int x,int y){return ((long)x<<32)|(y&0xffffffffL);}
-    private static int worldSizeBound(World city){return city.urbanProps.size()/10;}
-    public static void main(String[] args)throws Exception{
-        World city=new World(20261020L);
-        UrbanScene scene=new UrbanScene(city);
-        var source=KenneyAssetPack.load();
-        var vehicles=GGBotCarPack.available()?GGBotCarPack.required().names():java.util.Set.<String>of();
-        Map<Long,Integer> macroGround=new HashMap<>();
-        int roads=0,walls=0,upper=0,roofs=0,doors=0,colliders=0;
-        for(World.UrbanProp p:city.urbanProps){
-            check(source.modelNames().contains(p.model()+".glb")||vehicles.contains(p.model()),
-                "Unverified source geometry: "+p.model());
-            if(p.radius()>0)colliders++;
-            if(p.model().startsWith("road-asphalt-")&&p.scale()==1.0)roads++;
-            if(p.model().equals("wall-type-b")&&p.scale()==CityLayout.CELL){
-                if(p.heightOffset()==3.0)upper++;
-                else if(p.heightOffset()==0.0)walls++;
+
+    private static long key(int x, int y) { return ((long)x << 32) | (y & 0xffffffffL); }
+
+    public static void main(String[] args) throws Exception {
+        var legacy = new World(SEED);
+        verify(legacy, new UrbanScene(legacy), false);
+        var city = new World(SEED, CityLayout.Version.FRONTAGE);
+        var scene = new UrbanScene(city);
+        verify(city, scene, true);
+        Path review = Path.of("build/test-visuals");
+        Files.createDirectories(review);
+        if (Arrays.asList(args).contains("--dump-runtime"))
+            writeRuntime(review.resolve("city-runtime-placements.json"), city, scene);
+        screenshot(review.resolve("kenney-assembled-city.png"), scene);
+    }
+
+    private static void verify(World world, UrbanScene scene, boolean frontage) throws IOException {
+        var source = KenneyAssetPack.load().modelNames();
+        var vehicles = GGBotCarPack.available() ? GGBotCarPack.required().names() : Set.<String>of();
+        Set<Face> exteriorAndInterior = new HashSet<>();
+        Set<Bay> decks = new HashSet<>();
+        Set<Bay> upper = new HashSet<>();
+        var macroGround = new HashMap<Long, Integer>();
+        var glazingFreeEntrances = new HashSet<Bay>();
+        int roads = 0, rooms = 0, covers = 0, lintels = 0, colliders = 0;
+        for (var prop : world.urbanProps) {
+            String model = prop.model();
+            boolean panel = CityStructures.isPanel(model);
+            check(panel || CityStructures.isDeck(model) || source.contains(model + ".glb") || vehicles.contains(model),
+                "Unverified source geometry: " + model);
+            check(!model.equals("wall-type-b"), "A fence was used as a building facade");
+            if (prop.radius() > 0) colliders++;
+            if (model.startsWith("road-asphalt-") && prop.scale() == 1) roads++;
+            if (prop.scale() == 1 && prop.heightOffset() == 0
+                && (model.equals("grass") || model.startsWith("road-"))) {
+                macroGround.merge(key((int)(prop.x() / CityLayout.CELL),
+                    (int)(prop.y() / CityLayout.CELL)), 1, Integer::sum);
             }
-            if(p.model().startsWith("wall-")&&p.model().endsWith("-open")&&
-               p.scale()==3.0)doors++;
-            if((p.model().startsWith("roof-")||p.model().contains("-roof"))&&
-               p.scale()==CityLayout.CELL&&p.heightOffset()>=6.0)roofs++;
-            if(p.scale()==1.0 && p.heightOffset()==0 &&
-                (p.model().equals("grass")||p.model().startsWith("road-"))){
-                int gx=(int)(p.x()/CityLayout.CELL),gy=(int)(p.y()/CityLayout.CELL);
-                macroGround.merge(key(gx,gy),1,Integer::sum);
+            if (panel) {
+                check(prop.scale() == 3 && prop.heightOffset() == 0,
+                    "Wall does not match the 3 m assembly bay");
+                String[] parts = model.split("-");
+                boolean doorway = parts[3].equals("door");
+                int mask = parts.length == 5 ? Integer.parseInt(parts[4]) :
+                    doorway ? 5 : Integer.parseInt(parts[3]);
+                if (doorway) {
+                    lintels++;
+                    glazingFreeEntrances.add(new Bay(prop.x(), prop.y()));
+                }
+                for (int column = 0; column < 3; column++) {
+                    if ((mask & (1 << column)) == 0) continue;
+                    int side = (int)Math.round(prop.heading() / (Math.PI / 2));
+                    int local = side < 2 ? column - 1 : 1 - column;
+                    int x = (int)Math.floor(prop.x() - DX[side] * .5 + (side % 2 == 0 ? local : 0));
+                    int y = (int)Math.floor(prop.y() - DY[side] * .5 + (side % 2 == 1 ? local : 0));
+                    check(world.city.tile(x, y) != 0 && world.city.tile(x + DX[side], y + DY[side]) == 0,
+                        "Wall span overlaps walkable space or backs onto a solid neighbour");
+                    check(exteriorAndInterior.add(new Face(x, y, side)), "Duplicated wall face");
+                }
+            }
+            if (CityStructures.isDeck(model)) {
+                check(prop.heightOffset() == 2.79 && prop.scale() == 3, "The roof deck misses the next storey");
+                check(decks.add(new Bay(prop.x(), prop.y())), "Overlaid roof decks");
+            }
+            if (Set.of("wall-a", "wall-b", "wall-a-open", "wall-b-open").contains(model)) {
+                check(prop.heightOffset() == 3 && prop.scale() == 3,
+                    "Source cube must stay whole and sit on the roof grid");
+                check(upper.add(new Bay(prop.x(), prop.y())), "Duplicate whole building sections");
+                if (model.endsWith("-open")) covers++;
+                else rooms++;
             }
         }
-        for(CityLayout.Plot plot:city.city.plots())
-            for(int x=plot.x();x<plot.right();x++)
-                for(int y=plot.y();y<plot.bottom();y++)
-                    check(macroGround.getOrDefault(key(x,y),0)==CityLayout.CELL*CityLayout.CELL,
-                        "Plot must contain exactly one source ground tile per world cell at "+x+","+y);
-        artDiagnostic(roads>200,"Road tile density below visual target: "+roads+" (target >200)");
-        artDiagnostic(walls>20&&upper>20,"Adult-height façade/upper-storey density below visual target: "+walls+" lower, "+upper+" upper (target >20 each)");
-        artDiagnostic(roofs>20,"Macro roof density below visual target: "+roofs+" (target >20)");
-        artDiagnostic(doors>5,"Open doorway module density below visual target: "+doors+" (target >5)");
-        artDiagnostic(upper==walls,"Lower/upper façade count mismatch: "+walls+" / "+upper);
-        for(World.UrbanProp prop:city.urbanProps)
-            if(prop.model().equals("detail-dumpster-closed"))
-                artDiagnostic(prop.scale()>=2.4,"Dumpster visual scale below 2.4 at "+prop.x()+","+prop.y());
-        check(colliders>=4,"Kenney scene lost source-backed collision obstacles");
-        check(colliders<=worldSizeBound(city),"Unbounded collision-object density");
-        artDiagnostic(scene.models().size()>25,"Source construction module variety below visual target: "+scene.models().size()+" (target >25)");
-        var nearby=scene.nearby(1.5,1.5,19);
-        check(nearby.size()<city.urbanProps.size()/2,"Renderer still scans the whole city");
-        check(city.canWalk(city.spawns[0][0],city.spawns[0][1]),"Player spawn blocked");
+        check(decks.containsAll(upper), "A raised module is unsupported");
+        for (var plot : world.city.plots()) {
+            for (int x = plot.x(); x < plot.right(); x++)
+                for (int y = plot.y(); y < plot.bottom(); y++)
+                    check(macroGround.getOrDefault(key(x, y), 0) == CityLayout.CELL * CityLayout.CELL,
+                        "Incorrect source ground coverage at " + x + "," + y);
+            for (int x = plot.x() * CityLayout.CELL; x < plot.right() * CityLayout.CELL; x++)
+                for (int y = plot.y() * CityLayout.CELL; y < plot.bottom() * CityLayout.CELL; y++) {
+                    if (world.city.tile(x, y) == 0) continue;
+                    for (int side = 0; side < 4; side++)
+                        if (world.city.tile(x + DX[side], y + DY[side]) == 0)
+                            check(exteriorAndInterior.contains(new Face(x, y, side)),
+                                "A solid-to-walkable boundary lacks wall geometry at " + x + "," + y);
+                }
+            if (!frontage) continue;
+            for (var door : world.city.entrances(plot)) {
+                var side = door.side().ordinal();
+                if (door.width() == 1
+                    && Math.floor(door.x() - DX[side] * .5) > 0
+                    && Math.floor(door.y() - DY[side] * .5) > 0
+                    && Math.floor(door.x() - DX[side] * .5) < World.SIZE - 1
+                    && Math.floor(door.y() - DY[side] * .5) < World.SIZE - 1)
+                    check(glazingFreeEntrances.contains(new Bay(door.x(), door.y())),
+                        "A frontage doorway lacks its matching lintel at " + door);
+            }
+        }
+        for (String family : Set.of("a", "b")) {
+            var mesh = CityStructures.mesh("city-wall-" + family + "-door");
+            check(mesh.surfaces().stream().allMatch(face -> face.texture() != null), "Panel lost source UV material");
+            check(!coversPoint(mesh, 0, .3) && coversPoint(mesh, 0, .9)
+                && coversPoint(mesh, -.3, .3) && coversPoint(mesh, .3, .3),
+                "Reimported source panel lost the 1 m by 2.1 m clear doorway");
+            var roof = CityStructures.mesh("city-roof-" + family);
+            check(roof.triangleCount() == 12 && roof.surfaces().stream().noneMatch(face ->
+                face.texture() == null || face.texture().equals("bars.png")), "Roof deck is a grate");
+        }
+        check(roads > 200 && exteriorAndInterior.size() > 100 && !decks.isEmpty() && rooms > 0 && covers > 0,
+            "Generated city lacks roads, walls, roof decks or supported building modules");
+        check(!frontage || lintels > 0, "Frontage generation omitted usable doors");
+        check(colliders >= 4 && colliders <= world.urbanProps.size() / 10, "Unexpected obstacle density");
+        check(scene.nearby(1.5, 1.5, 19).size() < world.urbanProps.size() / 2, "Renderer scans the whole city");
+        check(world.canWalk(world.spawns[0][0], world.spawns[0][1]), "Player spawn blocked");
+        System.out.printf("PASS KenneyCityAssemblyTest %s: %d wall faces, %d roof bays, %d whole upper sections, "
+            + "%d open terraces, %d frontage lintels%n", world.city.version(), exteriorAndInterior.size(),
+            decks.size(), rooms, covers, lintels);
+    }
 
-        BufferedImage image=new BufferedImage(320,200,BufferedImage.TYPE_INT_RGB);
-        Graphics2D g=image.createGraphics();
-        g.setColor(new Color(20,23,30));g.fillRect(0,0,320,200);
-        double[] fakeWalls=new double[320];Arrays.fill(fakeWalls,40);
-        int rendered=new PropRenderer().draw(g,scene,1.5,1.5,0.25,fakeWalls,320,200);
-        g.dispose();
-        check(rendered>5,"Real source geometry absent at starter street");
-        File out=new File("build/test-visuals/kenney-assembled-city.png");
-        out.getParentFile().mkdirs();
-        boolean screenshot=false;
-        try{screenshot=ImageIO.write(image,"png",out)&&out.length()>2500;}
-        catch(java.io.IOException ex){System.out.println("ART DIAGNOSTIC (nonblocking): screenshot write error: "+ex);}
-        artDiagnostic(screenshot,"Source scene screenshot missing or below 2500-byte review target");
-        System.out.println("PASS KenneyCityAssemblyTest: "+city.urbanProps.size()+
-            " GLB tile placements, "+scene.models().size()+" unique meshes, "+
-            walls+" lower walls, "+upper+" upper walls, "+roofs+
-            " roofs, "+doors+" entrances; screenshot="+out.length()+" bytes");
+    private static boolean coversPoint(GlbMesh mesh, double x, double y) {
+        for (var triangle : mesh.triangles()) {
+            double a = cross(triangle.ax(), triangle.ay(), triangle.bx(), triangle.by(), x, y);
+            double b = cross(triangle.bx(), triangle.by(), triangle.cx(), triangle.cy(), x, y);
+            double c = cross(triangle.cx(), triangle.cy(), triangle.ax(), triangle.ay(), x, y);
+            if (a >= -1e-7 && b >= -1e-7 && c >= -1e-7 || a <= 1e-7 && b <= 1e-7 && c <= 1e-7)
+                return true;
+        }
+        return false;
+    }
+
+    private static double cross(float ax, float ay, float bx, float by, double x, double y) {
+        return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    }
+
+    private static void screenshot(Path path, UrbanScene scene) throws IOException {
+        var image = new BufferedImage(480, 300, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(new Color(20, 23, 30));
+        graphics.fillRect(0, 0, 480, 300);
+        double[] depths = new double[480];
+        Arrays.fill(depths, 40);
+        int rendered = new PropRenderer().draw(graphics, scene, 1.5, 1.5, .25, depths, 480, 300);
+        graphics.dispose();
+        check(rendered > 5 && ImageIO.write(image, "png", path.toFile()), "City renderer had no scene");
+    }
+
+    private static void writeRuntime(Path path, World world, UrbanScene scene) throws IOException {
+        try (var out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            out.write("{\"placements\":[");
+            boolean first = true;
+            for (var prop : world.urbanProps) {
+                first = comma(out, first);
+                out.write("{\"model\":\"" + prop.model() + "\",\"x\":" + prop.x()
+                    + ",\"y\":" + prop.y() + ",\"heading\":" + prop.heading() + ",\"scale\":"
+                    + prop.scale() + ",\"heightOffset\":" + prop.heightOffset() + "}");
+            }
+            out.write("],\"plots\":[");
+            first = true;
+            for (var plot : world.city.plots()) {
+                first = comma(out, first);
+                out.write("{\"x\":" + plot.x() * CityLayout.CELL + ",\"y\":" + plot.y() * CityLayout.CELL
+                    + ",\"width\":" + (plot.right() - plot.x()) * CityLayout.CELL + ",\"height\":"
+                    + (plot.bottom() - plot.y()) * CityLayout.CELL + ",\"category\":\""
+                    + plot.template().category().name() + "\"}");
+            }
+            out.write("],\"derivedMeshes\":{");
+            first = true;
+            for (Map.Entry<String, GlbMesh> entry : scene.models().entrySet()) {
+                if (!CityStructures.isPanel(entry.getKey()) && !CityStructures.isDeck(entry.getKey())) continue;
+                first = comma(out, first);
+                out.write("\"" + entry.getKey() + "\":[");
+                boolean firstFace = true;
+                for (var face : entry.getValue().surfaces()) {
+                    firstFace = comma(out, firstFace);
+                    var t = face.triangle();
+                    out.write("{\"texture\":\"" + face.texture() + "\",\"vertices\":["
+                        + vertex(t.ax(), t.ay(), t.az(), face.au(), face.av()) + ","
+                        + vertex(t.bx(), t.by(), t.bz(), face.bu(), face.bv()) + ","
+                        + vertex(t.cx(), t.cy(), t.cz(), face.cu(), face.cv()) + "]}");
+                }
+                out.write("]");
+            }
+            out.write("}}\n");
+        }
+    }
+
+    private static boolean comma(BufferedWriter out, boolean first) throws IOException {
+        if (!first) out.write(",");
+        return false;
+    }
+
+    private static String vertex(float x, float y, float z, float u, float v) {
+        return "[" + x + "," + y + "," + z + "," + u + "," + v + "]";
     }
 }

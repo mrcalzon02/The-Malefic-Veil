@@ -15,10 +15,6 @@ public final class UrbanTileAssembler {
                             double rotation,double scale,double radius){
         out.add(new World.UrbanProp(id,x,y,rotation,scale,radius));
     }
-    private static void add(List<World.UrbanProp> out,String id,double x,double y,
-                            double rotation,double scale,double radius,double heightOffset){
-        out.add(new World.UrbanProp(id,x,y,rotation,scale,radius,heightOffset));
-    }
     private static long roll(long seed,int x,int y,int salt){
         return World.mix(seed ^ ((long)x*0x9e3779b97f4a7c15L) ^
             ((long)y*0x632be59bd9b4e019L) ^ ((long)salt*0x1234f017L));
@@ -91,40 +87,9 @@ public final class UrbanTileAssembler {
                             };
                         };
                         add(assembled,ground,tx+.5,ty+.5,0,1,0);
-                        // A 6x6 macrocell represents building footprint, NOT
-                        // 36 dollhouse-sized roof sections. One licensed mesh
-                        // covers a six-metre span at the second-storey roofline.
-                        boolean roofIntact=category==CityLayout.Category.SAFE||
-                            category==CityLayout.Category.RESOURCE&&(n&7)!=0||
-                            category==CityLayout.Category.HAZARD&&(n&3)==0;
-                        if(sx==0&&sy==0&&!vacant&&
-                           category!=CityLayout.Category.OPEN&&roofIntact&&
-                           city.tile(tx+CELL/2,ty+CELL/2)==0){
-                            String roof=from(n>>>7,"roof-metal-type-a","roof-metal-type-b",
-                                "wall-b-roof");
-                            add(assembled,roof,tx+CELL/2.0,ty+CELL/2.0,
-                                ((n>>>9)&1)==0?0:Math.PI/2,CELL,0,6.0);
-                        }
                     }
                 }
-            // Kit doorway modules frame the openings already carved by CityLayout.
-            // No doors are invented in blocked squares: the exact same walkable gap
-            // is used by the renderer and the authoritative tile collider.
-            if(category!=CityLayout.Category.OPEN){
-                int x0=plot.x()*CELL,y0=plot.y()*CELL;
-                int x1=plot.right()*CELL,y1=plot.bottom()*CELL;
-                int midX=(x0+x1)/2,midY=(y0+y1)/2;
-                int[][] entries={{midX,y0},{midX,y1-1},{x0,midY},{x1-1,midY}};
-                for(int side=0;side<4;side++){
-                    int ex=entries[side][0],ey=entries[side][1];
-                    if(city.tile(ex,ey)!=0)continue;
-                    // The open frame is an aperture, not a collision override.
-                    String frame=((roll(seed,ex,ey,71)&1)==0)?"wall-a-open":"wall-b-open";
-                    // Source wall-open modules are metre-sized; an entrance
-                    // must be large enough for an adult, not a doll.
-                    add(assembled,frame,ex+.5,ey+.5,side*Math.PI/2,3.0,0);
-                }
-            }
+            CityStructures.place(city, plot, assembled);
             // Lot dressing respects the existing authored plot categorization, rather
             // than randomly scattering contradictory geometry across city roads.
             double ix=(plot.x()+plot.right())*CELL/2.0,
@@ -158,6 +123,7 @@ public final class UrbanTileAssembler {
                 double ox=minX+Math.floorMod(local,dx)+.5;
                 double oy=minY+Math.floorMod(local>>>17,dy)+.5;
                 if(city.tile((int)ox,(int)oy)!=0||!clearSpawns(ox,oy,spawns,3.0))continue;
+                if(city.intersectsEntryApproach(plot,ox,oy,1.4))continue;
                 String model=piece==0?detail:switch(category){
                     case HAZARD -> from(local,"detail-bricks-type-a","planks",
                         "detail-cables-type-b","detail-barrier-strong-damaged");
@@ -176,41 +142,6 @@ public final class UrbanTileAssembler {
                     model.contains("barrier")?2.2:
                     model.contains("scaffolding")?2.0:1.6;
                 add(assembled,model,ox,oy,(local&3)*Math.PI/2,scale,0);
-            }
-        }
-        // One collision tile remains one metre. The licensed thin wall-type-b
-        // façade is 1 m wide, 0.5 m tall and 0.07 m deep at native scale.
-        // A single 6x section is therefore six metres wide, one THREE-METRE
-        // storey high and only 0.42 m deep. The former per-metre wall cubes
-        // made the player Godzilla-sized and violated walkable visual space.
-        // Host collider/LOS stays immutable; openings in that authoritative
-        // grid are NOT filled by stretching a façade over a doorway.
-        for(int x=1;x<World.SIZE-CELL;x++)for(int y=1;y<World.SIZE-CELL;y++){
-            if(city.tile(x,y)==0)continue;
-            boolean north=city.tile(x,y-1)==0;
-            boolean south=city.tile(x,y+1)==0;
-            boolean west=city.tile(x-1,y)==0;
-            boolean east=city.tile(x+1,y)==0;
-            if(!north&&!south&&!west&&!east)continue;
-            if((north||south)&&x%CELL==0){
-                boolean uninterrupted=true;
-                for(int offset=1;offset<CELL;offset++)
-                    if(city.tile(x+offset,y)==0){uninterrupted=false;break;}
-                if(uninterrupted){
-                    add(assembled,"wall-type-b",x+CELL/2.0,y+.5,0,CELL,0);
-                    add(assembled,"wall-type-b",x+CELL/2.0,y+.5,0,CELL,0,3.0);
-                }
-            }
-            if((west||east)&&y%CELL==0){
-                boolean uninterrupted=true;
-                for(int offset=1;offset<CELL;offset++)
-                    if(city.tile(x,y+offset)==0){uninterrupted=false;break;}
-                if(uninterrupted){
-                    add(assembled,"wall-type-b",x+.5,y+CELL/2.0,
-                        Math.PI/2,CELL,0);
-                    add(assembled,"wall-type-b",x+.5,y+CELL/2.0,
-                        Math.PI/2,CELL,0,3.0);
-                }
             }
         }
         // Distinct source-backed obstacles remain physical and co-located;

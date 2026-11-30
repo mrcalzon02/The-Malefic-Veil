@@ -7,9 +7,14 @@ import java.util.*;
 /** Immutable world creation rules. Saved before host boot and checked on every load. */
 public record WorldCreationConfig(String worldName,long seed,boolean hardcore,
                                   String hostType,String enemyDensity,String loot,
-                                  int maxPlayers,int aiPopulation) {
+                                  int maxPlayers,int aiPopulation,CityLayout.Version cityLayout) {
+    public WorldCreationConfig(String worldName,long seed,boolean hardcore,String hostType,
+                               String enemyDensity,String loot,int maxPlayers,int aiPopulation) {
+        this(worldName,seed,hardcore,hostType,enemyDensity,loot,maxPlayers,aiPopulation,
+            CityLayout.Version.FRONTAGE);
+    }
     public WorldCreationConfig {
-        if(worldName==null||!worldName.matches("[A-Za-z0-9][A-Za-z0-9 _-]{0,47}")||
+        if(cityLayout==null||worldName==null||!worldName.matches("[A-Za-z0-9][A-Za-z0-9 _-]{0,47}")||
             !Set.of("solo","multi").contains(hostType)||
             !Set.of("low","normal","high").contains(enemyDensity)||
             !Set.of("scarce","normal","abundant").contains(loot)||
@@ -34,13 +39,15 @@ public record WorldCreationConfig(String worldName,long seed,boolean hardcore,
         p.setProperty("loot",loot);
         p.setProperty("maxPlayers",Integer.toString(maxPlayers));
         p.setProperty("aiPopulation",Integer.toString(aiPopulation));
+        p.setProperty("cityLayout",Integer.toString(cityLayout.id()));
         return p;
     }
     public static WorldCreationConfig load(Path directory)throws IOException {
         Properties p=new Properties();
         try(InputStream in=Files.newInputStream(directory.resolve("world.properties"))){p.load(in);}
         try{
-            if(p.size()!=8)throw new IllegalArgumentException("Unexpected world fields");
+            if(p.size()!=(p.containsKey("cityLayout")?9:8))
+                throw new IllegalArgumentException("Unexpected world fields");
             String h=p.getProperty("hardcore","");
             if(!h.equals("true")&&!h.equals("false"))
                 throw new IllegalArgumentException("Invalid hardcore setting");
@@ -48,7 +55,8 @@ public record WorldCreationConfig(String worldName,long seed,boolean hardcore,
                 Long.parseLong(p.getProperty("seed")),Boolean.parseBoolean(h),
                 p.getProperty("hostType"),p.getProperty("enemyDensity"),
                 p.getProperty("loot"),Integer.parseInt(p.getProperty("maxPlayers")),
-                Integer.parseInt(p.getProperty("aiPopulation")));
+                Integer.parseInt(p.getProperty("aiPopulation")),
+                CityLayout.Version.fromId(Integer.parseInt(p.getProperty("cityLayout","1"))));
             if(!directory.toAbsolutePath().normalize().equals(result.directory()))
                 throw new IllegalArgumentException("World directory/name mismatch");
             return result;

@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -13,7 +14,21 @@ import java.util.Random;
 /** Seeded road graph and parcel grammar. A cell is six collision tiles; 2x2 is the standard lot. */
 public final class CityLayout {
     public static final int CELL = 6;
+    public static final int SECTION = 3;
     public static final int GRID = World.SIZE / CELL;
+    public enum Version {
+        LEGACY(1), FRONTAGE(2);
+        private final int id;
+        Version(int id) { this.id = id; }
+        public int id() { return id; }
+        public static Version fromId(int id) {
+            for (Version version : values()) if (version.id == id) return version;
+            throw new IllegalArgumentException("Unknown city layout version " + id);
+        }
+    }
+    public enum Side { NORTH, EAST, SOUTH, WEST }
+    public record Frontage(Side side, double x, double y) {}
+    public record Entrance(Side side, double x, double y, int width, boolean roadFacing) {}
     public enum Category { HAZARD, RESOURCE, SAFE, OPEN }
     public record Footprint(int width, int height) {
         public Footprint { if (width < 1 || height < 1) throw new IllegalArgumentException("Invalid plot size"); }
@@ -36,8 +51,9 @@ public final class CityLayout {
     }
 
     private static final Footprint STANDARD = new Footprint(2, 2);
+    private static final Footprint SINGLE = new Footprint(1, 1);
     private static final Footprint[] SHAPES = { STANDARD, new Footprint(1,2), new Footprint(2,1),
-        new Footprint(1,1), new Footprint(2,3), new Footprint(3,2), new Footprint(3,3) };
+        SINGLE, new Footprint(2,3), new Footprint(3,2), new Footprint(3,3) };
     private static final String[][] NAMES = {
         {"infested-tenement", "electrical-substation", "chemical-store", "collapsed-flats",
          "burned-clinic", "cursed-chapel", "flooded-tunnel", "contaminated-lab"},
@@ -50,6 +66,7 @@ public final class CityLayout {
     };
     private static final Map<Footprint, EnumMap<Category, List<Template>>> LIBRARY = library();
     private final long seed;
+    private final Version version;
     private final boolean[][] roads = new boolean[GRID][GRID];
     private final boolean[][] protectedParcels = new boolean[GRID][GRID];
     private final byte[][] walls = new byte[World.SIZE][World.SIZE];
@@ -57,8 +74,84 @@ public final class CityLayout {
     private final List<Plot> plots = new ArrayList<>();
     private final List<Road> roadTiles = new ArrayList<>();
 
-    private CityLayout(long seed) { this.seed = seed; }
+    private final Map<Plot, List<Entrance>> entrances = new HashMap<>();
+
+    private CityLayout(long seed, Version version) {
+        this.seed = seed;
+        this.version = java.util.Objects.requireNonNull(version);
+    }
     public long seed() { return seed; }
+    public Version version() { return version; }
+    /** Two three-metre frontage slots for each adjacent six-metre road cell. */
+    public List<Frontage> frontages(Plot plot) {
+        List<Frontage> result = new ArrayList<>();
+        for (Side side : Side.values()) {
+            boolean horizontal = side == Side.NORTH || side == Side.SOUTH;
+            int first = horizontal ? plot.x() : plot.y();
+            int end = horizontal ? plot.right() : plot.bottom();
+            for (int along = first; along < end; along++) {
+                if (!roadAcross(plot, side, along)) continue;
+                for (double slot = SECTION / 2.0; slot < CELL; slot += SECTION) {
+                    result.add(frontage(plot, side, along * CELL + slot));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Declared exterior doorways. Open sites have no building doors. */
+    public List<Entrance> entrances(Plot plot) {
+        if (plot.template().category() == Category.OPEN) return List.of();
+        if (version == Version.FRONTAGE) return entrances.getOrDefault(plot, List.of());
+        List<Entrance> result = new ArrayList<>();
+        for (Side side : Side.values()) {
+            boolean horizontal = side == Side.NORTH || side == Side.SOUTH;
+            int mid = horizontal ? (plot.x() + plot.right()) * CELL / 2
+                : (plot.y() + plot.bottom()) * CELL / 2;
+            Frontage door = frontage(plot, side, mid + .5);
+            if (door.x() == 0 || door.y() == 0 || door.x() == World.SIZE ||
+                    door.y() == World.SIZE) continue;
+            result.add(new Entrance(side, door.x(), door.y(), 3, roadAcross(plot, side, mid / CELL)));
+        }
+        return List.copyOf(result);
+    }
+
+    /** Fixed props reserve clear floor through the door and into the first room bay. */
+    public boolean intersectsEntryApproach(Plot plot, double x, double y, double radius) {
+        if (version != Version.FRONTAGE) return false;
+        for (Entrance door : entrances(plot)) {
+            double dx = x - door.x(), dy = y - door.y();
+            double inward = switch (door.side()) {
+                case NORTH -> dy;
+                case EAST -> -dx;
+                case SOUTH -> -dy;
+                case WEST -> dx;
+            };
+            double across = door.side() == Side.NORTH || door.side() == Side.SOUTH ? dx : dy;
+            double closest = Math.max(-1.0, Math.min(2.0, inward));
+            if (Math.hypot(inward - closest, across) < radius + door.width() / 2.0) return true;
+        }
+        return false;
+    }
+
+    private boolean roadAcross(Plot plot, Side side, int along) {
+        return switch (side) {
+            case NORTH -> road(along, plot.y() - 1);
+            case EAST -> road(plot.right(), along);
+            case SOUTH -> road(along, plot.bottom());
+            case WEST -> road(plot.x() - 1, along);
+        };
+    }
+
+    private static Frontage frontage(Plot plot, Side side, double along) {
+        return switch (side) {
+            case NORTH -> new Frontage(side, along, plot.y() * CELL);
+            case EAST -> new Frontage(side, plot.right() * CELL, along);
+            case SOUTH -> new Frontage(side, along, plot.bottom() * CELL);
+            case WEST -> new Frontage(side, plot.x() * CELL, along);
+        };
+    }
+
     public List<Plot> plots() { return Collections.unmodifiableList(plots); }
     public List<Road> roadTiles() { return Collections.unmodifiableList(roadTiles); }
     public boolean road(int x, int y) { return inSite(x,y) && roads[x][y]; }
@@ -160,6 +253,10 @@ public final class CityLayout {
                 roads[x][y]=true;
             }
         }
+        indexRoads();
+    }
+    private void indexRoads() {
+        roadTiles.clear();
         for(int x=0;x<GRID;x++)for(int y=0;y<GRID;y++)if(roads[x][y]){
             int bits=(road(x,y-1)?1:0)|(road(x+1,y)?2:0)|(road(x,y+1)?4:0)|(road(x-1,y)?8:0);
             roadTiles.add(new Road(x,y,bits));
@@ -210,12 +307,136 @@ public final class CityLayout {
         }
         for(int x=0;x<GRID;x++)for(int y=0;y<GRID;y++)
             if(!used[x][y])throw new IllegalStateException("World contains unassigned land");
+        protectParcels();
+    }
+
+    private void protectParcels() {
         // The ENTIRE generated city is immutable world-owned territory.
         // Empty lots, parks, streets, destroyed buildings, rooftops and plazas
         // are not player construction space; wilderness exists beyond the city.
         for(int x=0;x<GRID;x++)for(int y=0;y<GRID;y++)
             protectedParcels[x][y]=true;
     }
+    private record Candidate(int x, int y, Footprint shape, int score) {}
+
+    private int streetEdges(int x, int y, Footprint shape) {
+        int count = 0;
+        for (int i = x; i < x + shape.width(); i++) {
+            if (road(i, y - 1)) count++;
+            if (road(i, y + shape.height())) count++;
+        }
+        for (int j = y; j < y + shape.height(); j++) {
+            if (road(x - 1, j)) count++;
+            if (road(x + shape.width(), j)) count++;
+        }
+        return count;
+    }
+
+    private static void mark(boolean[][] used, Candidate lot, boolean value) {
+        for (int x = lot.x; x < lot.x + lot.shape.width(); x++) {
+            for (int y = lot.y; y < lot.y + lot.shape.height(); y++) used[x][y] = value;
+        }
+    }
+
+    private static final int[] NEIGHBOR_X = {0, 1, 0, -1};
+    private static final int[] NEIGHBOR_Y = {-1, 0, 1, 0};
+
+    /** A proposed parcel may not strand the remainder behind built lots. */
+    private boolean unassignedLandReachesRoad(boolean[][] used, int remaining) {
+        int[] queue = new int[GRID * GRID];
+        boolean[][] seen = new boolean[GRID][GRID];
+        int tail = 0;
+        for (int x = 0; x < GRID; x++) {
+            for (int y = 0; y < GRID; y++) {
+                if (!used[x][y] && streetEdges(x, y, SINGLE) > 0) {
+                    seen[x][y] = true;
+                    queue[tail++] = x * GRID + y;
+                }
+            }
+        }
+        for (int head = 0; head < tail; head++) {
+            int x = queue[head] / GRID, y = queue[head] % GRID;
+            for (int side = 0; side < 4; side++) {
+                int nx = x + NEIGHBOR_X[side], ny = y + NEIGHBOR_Y[side];
+                if (inSite(nx, ny) && !used[nx][ny] && !seen[nx][ny]) {
+                    seen[nx][ny] = true;
+                    queue[tail++] = nx * GRID + ny;
+                }
+            }
+        }
+        return tail == remaining;
+    }
+
+    private void chooseStreetPlots(Random random) {
+        boolean[][] used = new boolean[GRID][GRID];
+        int remaining = GRID * GRID - roadTiles.size();
+        for (Road road : roadTiles) used[road.x()][road.y()] = true;
+        int[] standardCount = {0};
+        while (remaining != 0) {
+            List<Candidate> candidates = new ArrayList<>();
+            for (int x = 0; x < GRID; x++) {
+                for (int y = 0; y < GRID; y++) {
+                    if (used[x][y]) continue;
+                    for (Footprint shape : SHAPES) {
+                        if (!fits(x, y, shape, used)) continue;
+                        int edgeCount = streetEdges(x, y, shape);
+                        if (edgeCount == 0) continue;
+                        int area = shape.width() * shape.height();
+                        int standard = shape.equals(STANDARD) ? (standardCount[0] < 4 ? 45 : 8) : 0;
+                        int score = 3 * area + 2 * Math.min(edgeCount, 3) + standard + random.nextInt(14);
+                        candidates.add(new Candidate(x, y, shape, score));
+                    }
+                }
+            }
+            candidates.sort(Comparator.comparingInt(Candidate::score).reversed());
+            boolean placed = false;
+            for (Candidate lot : candidates) {
+                int area = lot.shape.width() * lot.shape.height();
+                mark(used, lot, true);
+                boolean connected = unassignedLandReachesRoad(used, remaining - area);
+                if (!connected) {
+                    mark(used, lot, false);
+                    continue;
+                }
+                place(lot.x, lot.y, lot.shape, used, random, standardCount);
+                remaining -= area;
+                placed = true;
+                break;
+            }
+            if (!placed) {
+                // Every remaining frontage cell is an articulation point. Preserve
+                // access by extending the connected road into one of those cells.
+                if (candidates.isEmpty()) throw new IllegalStateException("Unreachable city block");
+                Candidate access = candidates.stream().filter(lot -> lot.shape.equals(SINGLE))
+                    .findFirst().orElseThrow(() -> new IllegalStateException("Missing alley connection"));
+                roads[access.x][access.y] = true;
+                used[access.x][access.y] = true;
+                remaining--;
+            }
+        }
+        indexRoads();
+        protectParcels();
+
+        for (Plot plot : plots) {
+            if (plot.template().category() == Category.OPEN) continue;
+            List<Frontage> frontage = frontages(plot);
+            Frontage door = frontage.get(random.nextInt(frontage.size()));
+            entrances.put(plot, List.of(new Entrance(door.side(), door.x(), door.y(), 1, true)));
+        }
+    }
+
+    private void carveEntrance(Entrance door) {
+        // The face coordinate is a whole metre at the section edge. Clear the
+        // front tile and the tile behind it, never the adjacent parcel.
+        int x = (int) Math.floor(door.x()), y = (int) Math.floor(door.y());
+        switch (door.side()) {
+            case NORTH -> carveRect(x, y, x + 1, y + 2);
+            case EAST -> carveRect(x - 2, y, x, y + 1);
+            case SOUTH -> carveRect(x, y - 2, x + 1, y);
+            case WEST -> carveRect(x, y, x + 2, y + 1);
+        }
+    }
+
     private void carveRect(int left,int top,int right,int bottom){
         for(int x=Math.max(1,left);x<Math.min(World.SIZE-1,right);x++)
             for(int y=Math.max(1,top);y<Math.min(World.SIZE-1,bottom);y++)walls[x][y]=0;
@@ -231,7 +452,16 @@ public final class CityLayout {
         carveRect(x0,y0,x1,y1);
         // A vacant lot must actually be bare land, unlike a paved square or existing park.
         if(category==Category.OPEN && variant==2)return;
-        if(category!=Category.OPEN){
+        if (category != Category.OPEN && version == Version.FRONTAGE) {
+            for (int x = x0; x < x1; x++) {
+                wall(x, y0);
+                wall(x, y1 - 1);
+            }
+            for (int y = y0; y < y1; y++) {
+                wall(x0, y);
+                wall(x1 - 1, y);
+            }
+        } else if(category!=Category.OPEN){
             // Four outward entrances keep buildings permeable to alleys and neighboring plots.
             for(int x=x0;x<x1;x++){
                 if(Math.abs(x-(x0+w/2))>1){wall(x,y0);wall(x,y1-1);}
@@ -277,6 +507,7 @@ public final class CityLayout {
         }
         // Open sites remain generally open; hazard areas carry more hard cover.
         if(category==Category.HAZARD&&w>=10&&h>=10){ wall(x0+3,y1-4);wall(x1-4,y0+3); }
+        if (version == Version.FRONTAGE) entrances(plot).forEach(this::carveEntrance);
     }
     private void carveGeometry(){
         for(int x=0;x<World.SIZE;x++)Arrays.fill(walls[x],(byte)1);
@@ -334,13 +565,17 @@ public final class CityLayout {
         }
         throw new IllegalStateException("Accessibility repair exceeded world tile budget");
     }
-    public static CityLayout generate(long seed){
+    public static CityLayout generate(long seed) {
+        return generate(seed, Version.LEGACY);
+    }
+    public static CityLayout generate(long seed, Version version) {
         if(World.SIZE%CELL!=0)throw new IllegalStateException("World must align to lot grid");
-        CityLayout city=new CityLayout(seed);
+        CityLayout city=new CityLayout(seed, version);
         Random streets=new Random(seed^0x726F61644E45544CL);
         Random parcels=new Random(seed^0x504C4F544C49424CL);
         city.carveRoadNetwork(streets);
-        city.choosePlots(parcels);
+        if (version == Version.FRONTAGE) city.chooseStreetPlots(parcels);
+        else city.choosePlots(parcels);
         city.carveGeometry();
         city.joinDisconnected();
         return city;

@@ -182,6 +182,8 @@ def evidence_index():
 
                 status = 'ROUGH_STAGE_PASS'
 
+            if key.startswith('previews/city-sections/') and status == 'UNREVIEWED' and 'ART_REVIEW_REQUIRED' in states:
+                status = 'ART_REVIEW_REQUIRED'
             evidence[key] = dict(asset_id=path.parent.name, asset_sha256=model_sha,
 
                                  render_sha256=render.get('sha256'), view=view,
@@ -408,7 +410,7 @@ def write_pages(manifest):
 
             page[4:4] = ['Rejected scale study. The wide facade used a low fence piece. The original images are retained as review history. The corrected building and vehicle studies are in [city sections](city-sections.md).', '']
         if group == 'city-sections':
-            page[4:4] = ['This collection shows Blender previews of city section candidates, the ground plan for the host-generated layout, and 3D views rendered from game placement data. The placement views use seed 20261020. The city retains 6 m parcel cells and uses 3 m building bays inside them. Vehicle placements use their game scales.', '']
+            page[4:4] = ['This collection shows Blender previews of city section candidates, the ground plan for the host-generated layout, and 3D views rendered from game placement data. The placement views use seed 20261020. Civic and workshop assemblies share 3 m building bays. The furnished interiors and diner and fuel-stop corner use selected CC0 Beckenburg and Kenney pieces. Staged review holds and rejected source studies remain visible.', '']
 
         for r in items:
 

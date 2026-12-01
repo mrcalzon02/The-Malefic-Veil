@@ -21,6 +21,7 @@ public final class UrbanScene {
     };
     private final Map<String,GlbMesh> models=new LinkedHashMap<>();
     private final List<ModelInstance> positions;
+    private final CityStreetWear.Plan streetWear;
     private final UrbanInstanceBatches instanceBatches;
     private static final int BUCKET=12;
     private final Map<Long,List<ModelInstance>> spatial=new HashMap<>();
@@ -31,10 +32,12 @@ public final class UrbanScene {
     /** Append render-only *continental* scenery outside the still-authoritative city. */
     public UrbanScene(World city,List<World.UrbanProp> extraScenery)throws IOException{
         Objects.requireNonNull(extraScenery);
+        streetWear = CityStreetWear.generate(city);
         KenneyAssetPack pack=KenneyAssetPack.load();
         Set<String> used=new LinkedHashSet<>(Arrays.asList(IDS));
         for(World.UrbanProp p:city.urbanProps)used.add(p.model());
         for(World.UrbanProp p:extraScenery)used.add(p.model());
+        for (var prop : streetWear.sourceProps()) used.add(prop.model());
         GGBotCarPack cars=GGBotCarPack.available()?GGBotCarPack.required():null;
         for(String id:used){
             if(CityStructures.isPanel(id)||CityStructures.isDeck(id))
@@ -50,6 +53,7 @@ public final class UrbanScene {
             items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
         for(World.UrbanProp p:extraScenery)
             items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
+        for (var prop : streetWear.sourceProps()) items.add(prop.instance());
         positions=List.copyOf(items);
         instanceBatches=new UrbanInstanceBatches(models,positions);
         for(ModelInstance item:positions){
@@ -59,6 +63,7 @@ public final class UrbanScene {
     }
     public Map<String,GlbMesh> models(){return Collections.unmodifiableMap(models);}
     public List<ModelInstance> instances(){return positions;}
+    public CityStreetWear.Plan streetWear(){return streetWear;}
     public static boolean isRoof(ModelInstance instance){
         return CityStructures.hasRoof(instance.model(), instance.heightOffset());
     }

@@ -1,0 +1,433 @@
+{
+  "ground-splat-dirt": {
+    "id": "ground-splat-dirt",
+    "label": "Fine blown mud and dust",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-dirt/ground-splat-dirt.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-dirt/ground-splat-dirt-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-dirt/ground-splat-dirt-source.blend",
+    "dimensions_m": [
+      2.3,
+      1.45
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "curb",
+      "asphalt",
+      "paving"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.91,
+    "asset_sha256": "fd93b04c65de5291e2baacee1e5ef59278613e33066a0a65cad85ad5ada63a78",
+    "texture_sha256": "df200c4eb0b7baba5f54bfb1d375e153505c107b64a4001591c50bf3fcbd8c44",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.15,
+        -0.725,
+        0.012
+      ],
+      [
+        1.15,
+        0.725,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.3392,
+      "alpha_peak": 0.9294,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-dirt/front.png",
+        "sha256": "56f2989280f8211f5b1a354c72595400d68fbb4f5f5b72091fd3b685fb684b35"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-dirt/rear.png",
+        "sha256": "00d95cf9397ead9ee4a157f8de80eda38173034b788ad5c6026b9a3d52488a8a"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-dirt/closeup.png",
+        "sha256": "242f3a2713368a5c380a70c7aebe3fe737fbcb96fa7fc0d47f83c8dd623926b1"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-dirt/clay.png",
+        "sha256": "9a2f0ed8c6430e84df76c78665d5e96b63e1622748508ff4960f43b87fdfb3ec"
+      }
+    }
+  },
+  "ground-splat-gravel": {
+    "id": "ground-splat-gravel",
+    "label": "Loose shoulder gravel",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-gravel/ground-splat-gravel.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-gravel/ground-splat-gravel-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-gravel/ground-splat-gravel-source.blend",
+    "dimensions_m": [
+      2.4,
+      1.32
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "roadside",
+      "lane-edge",
+      "asphalt"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.79,
+    "asset_sha256": "7211be9f5df00363022d8a895856503ad18b08161e63709a58c069d88721227e",
+    "texture_sha256": "6b86b061ec14dfb9a67855a66f24dd4b757f0ec52b30edcae78aa227ed3d59b7",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.2,
+        -0.66,
+        0.012
+      ],
+      [
+        1.2,
+        0.66,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.1566,
+      "alpha_peak": 1.0,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-gravel/front.png",
+        "sha256": "559371733930646ced9904d1d5e9a7657f7405e966a61c366bd94c522ee8c091"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-gravel/rear.png",
+        "sha256": "02a6716b20cd6c93a00022008d3f37f6b2dad7f2c4b5806a527191fb402ef8a9"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-gravel/closeup.png",
+        "sha256": "aa7b155c01932ae0e592db7de5fba64650a2d8914cf21526179e9c2d885bf17c"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-gravel/clay.png",
+        "sha256": "766bf9fb2624696fe3b760dd77319450ff81fafdfae6e9cbea35d53a4f6f3d61"
+      }
+    }
+  },
+  "ground-splat-rubble": {
+    "id": "ground-splat-rubble",
+    "label": "Broken asphalt, brick and mortar",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-rubble/ground-splat-rubble.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-rubble/ground-splat-rubble-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-rubble/ground-splat-rubble-source.blend",
+    "dimensions_m": [
+      1.5,
+      1.18
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "service-yard",
+      "paving"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.84,
+    "asset_sha256": "f172cceffa9172660493874f0264a69f9ed3306ffc13dbdad05e2219cfa89e8e",
+    "texture_sha256": "26bfd8dbda04a6f843032ac26fd5b78a66247e15a60573d0787c24fd915e724e",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.75,
+        -0.59,
+        0.012
+      ],
+      [
+        0.75,
+        0.59,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.1983,
+      "alpha_peak": 1.0,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-rubble/front.png",
+        "sha256": "6cebf117b8c6e0f2fcdc999f4958fc3053d7d95df852efe23070ae5af259d398"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-rubble/rear.png",
+        "sha256": "f1ea9063a0f25dfc2057bb5f12744216ee19d9fe22d7f798de964ecdf278eb5f"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-rubble/closeup.png",
+        "sha256": "d7fd9be4f73ba6b867c61586defac0ed04ead092b7f92a58d6e10916aa89a989"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-rubble/clay.png",
+        "sha256": "76527d4bf9d5e7375b991a1f250ef645cf3eb4bdca95c5e09d826ec49fa31af5"
+      }
+    }
+  },
+  "ground-splat-trash": {
+    "id": "ground-splat-trash",
+    "label": "Receipts, wrappers and street paper",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-trash/ground-splat-trash.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-trash/ground-splat-trash-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-trash/ground-splat-trash-source.blend",
+    "dimensions_m": [
+      1.83,
+      1.03
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "curb",
+      "alley",
+      "paving"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.67,
+    "asset_sha256": "d57e5d544ed90f88e2e056b99f6e64aae1192969eef003faad2745398b824da9",
+    "texture_sha256": "60dd6e00dde48ca9eb2b602f3c7a6b0bd867da7670eb692c907320bea97e4a8b",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -0.915,
+        -0.515,
+        0.012
+      ],
+      [
+        0.915,
+        0.515,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.1634,
+      "alpha_peak": 1.0,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-trash/front.png",
+        "sha256": "e7039ce2120ee6a9e435a161a86a986e06a39050558e43ff327810d0b300484c"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-trash/rear.png",
+        "sha256": "411df2c3de384ac1e7b5f46aac6ea2abd5f701d75ff9748aef095c25099f906c"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-trash/closeup.png",
+        "sha256": "0a48cd92d3e27f325ab8f38f93e28515895dade9561a630e990a44083fbc3e42"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-trash/clay.png",
+        "sha256": "843732c777362588966ef830a53b10662a3591e52711f4f4019cc5d5d75df828"
+      }
+    }
+  },
+  "ground-splat-leaves": {
+    "id": "ground-splat-leaves",
+    "label": "Dead leaves swept into a drift",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-leaves/ground-splat-leaves.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-leaves/ground-splat-leaves-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-leaves/ground-splat-leaves-source.blend",
+    "dimensions_m": [
+      2.05,
+      1.0
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "curb",
+      "planting-edge",
+      "paving"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.84,
+    "asset_sha256": "18a3ae36cb8baed36fa03874cd043a9b42b1edf8de4f2ed38702a0bccb93f36a",
+    "texture_sha256": "1fad9d479792c20cb3442dc4c10784515b54fe9109fe39b6b76902878ecdc4a0",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.025,
+        -0.5,
+        0.012
+      ],
+      [
+        1.025,
+        0.5,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.1698,
+      "alpha_peak": 1.0,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-leaves/front.png",
+        "sha256": "984b98e1a76695487746d5c5da24c742e1ed47f804d041dbcc7b118abf33c84d"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-leaves/rear.png",
+        "sha256": "0c8966eff94e0b4b7d248edf66490a205a38a2b9fec778d02b29fd8087e44e6f"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-leaves/closeup.png",
+        "sha256": "86b0ec31b4bccb8963fba63330e1841177756f7c305797c24f43630ee841ad93"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-leaves/clay.png",
+        "sha256": "7d0e9565433aa9c0c8aa55eab30335127dfe0d3dd3959ea43c0ac554558c1dac"
+      }
+    }
+  },
+  "ground-splat-oil-tire": {
+    "id": "ground-splat-oil-tire",
+    "label": "Leaked oil with tire rub",
+    "category": "city-ground-overlay",
+    "path": "build/candidates/city-ground-splats/ground-splat-oil-tire/ground-splat-oil-tire.glb",
+    "texture": "build/candidates/city-ground-splats/ground-splat-oil-tire/ground-splat-oil-tire-albedo.png",
+    "source": "build/candidates/city-ground-splats/ground-splat-oil-tire/ground-splat-oil-tire-source.blend",
+    "dimensions_m": [
+      2.35,
+      1.24
+    ],
+    "ground_offset_m": 0.012,
+    "collision": false,
+    "surface_filters": [
+      "parking",
+      "service-yard",
+      "asphalt"
+    ],
+    "alpha_mode": "BLEND",
+    "roughness": 0.37,
+    "asset_sha256": "378031771b8d4869a11c4cbfc8e6e61dc1be7277fcb0d1f506b6b4e5d1b6f8f8",
+    "texture_sha256": "050e89e51c9da7cf072ab4f491eba376b425c4436a4489fb568a358324a4857e",
+    "build_scope": "editor staging",
+    "placement_kind": "surface-decal",
+    "plot_id": "plot-5",
+    "local_bounds_z_up": [
+      [
+        -1.175,
+        -0.62,
+        0.012
+      ],
+      [
+        1.175,
+        0.62,
+        0.012
+      ]
+    ],
+    "searchable": false,
+    "interaction": "visual only",
+    "gatherable": false,
+    "drops": [],
+    "technical_measurement": {
+      "alpha_nontrivial_pixel_fraction": 0.2083,
+      "alpha_peak": 0.9098,
+      "clear_border_px": 7,
+      "plane_max_elevation_m": 0.012,
+      "single_sided": true,
+      "embedded_rgba_px": [
+        512,
+        512
+      ],
+      "triangle_count": 2
+    },
+    "renders": {
+      "front": {
+        "path": "previews/city-sections/ground-splats/ground-splat-oil-tire/front.png",
+        "sha256": "41e599d9d582f8fd6017312a66381ee0aa149772b29c167e3bb0af613dcda81e"
+      },
+      "rear": {
+        "path": "previews/city-sections/ground-splats/ground-splat-oil-tire/rear.png",
+        "sha256": "600431878a1b24524eac668234e111f01d4cd09343868ea55f0278db0608615d"
+      },
+      "closeup": {
+        "path": "previews/city-sections/ground-splats/ground-splat-oil-tire/closeup.png",
+        "sha256": "68d2292e0f298fc8992e948ca31c240ccbc02aa7bb4ca4ad7a09b0c63ddc6929"
+      },
+      "clay": {
+        "path": "previews/city-sections/ground-splats/ground-splat-oil-tire/clay.png",
+        "sha256": "5c0ece0e45bcc77b397d3e24c957b014fa32f047a6181cc214c5185033f2ef47"
+      }
+    }
+  }
+}

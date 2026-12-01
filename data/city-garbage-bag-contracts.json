@@ -1,0 +1,152 @@
+{
+  "city-garbage-bag-slumped": {
+    "id": "city-garbage-bag-slumped",
+    "path": "build/candidates/city-garbage-bags/city-garbage-bag-slumped/city-garbage-bag-slumped.glb",
+    "role": "garbage-bag",
+    "variant": "slumped",
+    "mount": "floor",
+    "use": "street",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "local_bounds_z_up": [
+      [
+        -0.4,
+        -0.25,
+        0
+      ],
+      [
+        0.43,
+        0.32,
+        0.45
+      ]
+    ],
+    "plot_id": "plot-5",
+    "isolated_atlas_cells": true,
+    "organic": false,
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "intentional_separate_meshes": [
+      "Garbage Bag Shell"
+    ],
+    "gameplay_state": "candidate"
+  },
+  "city-garbage-bag-split": {
+    "id": "city-garbage-bag-split",
+    "path": "build/candidates/city-garbage-bags/city-garbage-bag-split/city-garbage-bag-split.glb",
+    "role": "garbage-bag",
+    "variant": "split",
+    "mount": "floor",
+    "use": "street",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "local_bounds_z_up": [
+      [
+        -0.45,
+        -0.57,
+        0
+      ],
+      [
+        0.46,
+        0.35,
+        0.54
+      ]
+    ],
+    "plot_id": "plot-5",
+    "isolated_atlas_cells": true,
+    "organic": false,
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "intentional_separate_meshes": [
+      "Intentional_hardware_assembly"
+    ],
+    "gameplay_state": "candidate"
+  },
+  "city-garbage-bag-upright": {
+    "id": "city-garbage-bag-upright",
+    "path": "build/candidates/city-garbage-bags/city-garbage-bag-upright/city-garbage-bag-upright.glb",
+    "role": "garbage-bag",
+    "variant": "upright",
+    "mount": "floor",
+    "use": "street",
+    "category": "snap-component",
+    "placement_kind": "snap-component",
+    "local_bounds_z_up": [
+      [
+        -0.39,
+        -0.3,
+        0
+      ],
+      [
+        0.37,
+        0.31,
+        0.69
+      ]
+    ],
+    "plot_id": "plot-5",
+    "isolated_atlas_cells": true,
+    "organic": false,
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "surface"
+      }
+    ],
+    "intentional_separate_meshes": [
+      "Garbage Bag Shell"
+    ],
+    "gameplay_state": "candidate"
+  }
+}

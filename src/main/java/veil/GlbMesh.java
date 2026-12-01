@@ -8,15 +8,22 @@ import java.util.*;
 
 /**
  * Minimal actual glTF 2.0 GLB triangle reader for static PSX geometry.
- * Coordinates: glTF X,Y(up),Z. No skinning, node transform, or texture loading yet.
+ * Coordinates: glTF X,Y(up),Z. Mesh and base-color materials. No skinning or node transforms.
  * Rejects malformed/truncated assets; never executes content from a GLB.
  */
 public final class GlbMesh {
     public record Triangle(float ax,float ay,float az,float bx,float by,float bz,
         float cx,float cy,float cz,int rgb){}
+    public enum AlphaMode { OPAQUE, MASK, BLEND }
     /** GPU source material record. UVs are preserved; Java2D still uses sampled RGB. */
     public record Surface(Triangle triangle,String texture,float au,float av,
-                          float bu,float bv,float cu,float cv,int tintRgb) {}
+                          float bu,float bv,float cu,float cv,int tintRgb,
+                          AlphaMode alphaMode,float opacity,float alphaCutoff) {
+        public Surface(Triangle triangle,String texture,float au,float av,
+                       float bu,float bv,float cu,float cv,int tintRgb) {
+            this(triangle,texture,au,av,bu,bv,cu,cv,tintRgb,AlphaMode.OPAQUE,1f,.5f);
+        }
+    }
     private final List<Triangle> triangles;
     private final List<Surface> surfaces;
     private final float[] bounds;
@@ -40,7 +47,9 @@ public final class GlbMesh {
         java.awt.image.BufferedImage image=decodedTextures.get(texture);
         if(image!=null)return image;
         image=javax.imageio.ImageIO.read(new ByteArrayInputStream(embeddedTextures.get(texture)));
-        if(image==null||image.getWidth()!=128||image.getHeight()!=128)
+        if(image==null||image.getWidth()>4096||image.getHeight()>4096)
+            throw new IOException("Invalid embedded source atlas");
+        if(texture.startsWith("ggbot-")&&(image.getWidth()!=128||image.getHeight()!=128))
             throw new IOException("Invalid GGBot 128x128 source atlas");
         decodedTextures.put(texture,image);
         return image;
@@ -89,6 +98,7 @@ public final class GlbMesh {
             }
         }
         GlbMesh parsed=read(bytes,fileName->KenneyAssetPack.load().texture(fileName));
+        parsed=VehicleGlazing.prepare(parsed,name,bytes);
         if(ASSET_CACHE.size()>=124)
             throw new IOException("Unexpected mesh cache cardinality");
         ASSET_CACHE.put(name,parsed);
@@ -223,6 +233,7 @@ public final class GlbMesh {
         List<Object> textures=root.containsKey("textures")?list(root.get("textures")):List.of();
         Map<String,Integer> palette=new HashMap<>();
         Map<String,java.awt.image.BufferedImage> sourceImages=new HashMap<>();
+        Map<String,byte[]> embeddedImages=new HashMap<>();
         List<Triangle> triangles=new ArrayList<>();
         List<Surface> surfaces=new ArrayList<>();
         float[] bounds={Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,
@@ -269,18 +280,27 @@ public final class GlbMesh {
                 int rgb=0x7f8084;
                 String faceTexture=null;
                 float[] factorTint={1,1,1};
+                AlphaMode alphaMode=AlphaMode.OPAQUE;
+                float opacity=1f, alphaCutoff=.5f;
                 int mat=val(prim,"material",-1);
                 if(mat>=0&&mat<materials.size()){
                     Map<String,Object> material=obj(get(materials,mat));
+                    try { alphaMode=AlphaMode.valueOf(String.valueOf(material.getOrDefault("alphaMode","OPAQUE"))); }
+                    catch(IllegalArgumentException ex){throw new IOException("Unknown glTF alpha mode",ex);}
+                    if(alphaMode==AlphaMode.MASK&&material.containsKey("alphaCutoff")){
+                        alphaCutoff=number(material.get("alphaCutoff"));
+                        if(!Float.isFinite(alphaCutoff)||alphaCutoff<0)
+                            throw new IOException("Invalid glTF alpha cutoff");
+                    }
                     Object pbr=material.get("pbrMetallicRoughness");
                     if(pbr!=null){
                         Map<String,Object> params=obj(pbr);
-                        if(source!=null&&params.containsKey("baseColorTexture")){
+                        if(params.containsKey("baseColorTexture")){
                             int texId=num(obj(params.get("baseColorTexture")).get("index"));
                             Map<String,Object> ref=obj(get(textures,texId));
                             Map<String,Object> image=obj(get(images,val(ref,"source",0)));
                             String uri=String.valueOf(image.getOrDefault("uri",""));
-                            if(uri.startsWith("Textures/")&&uri.lastIndexOf('/')==8&&uri.endsWith(".png")){
+                            if(source!=null&&uri.startsWith("Textures/")&&uri.lastIndexOf('/')==8&&uri.endsWith(".png")){
                                 String tex=uri.substring(9);
                                 Integer color=palette.get(tex);
                                 if(color==null){
@@ -295,6 +315,17 @@ public final class GlbMesh {
                                         throw new IOException("Unusable GLB texture: "+tex);
                                     sourceImages.put(tex,imageData);
                                 }
+                            }else if(image.containsKey("bufferView")&&"image/png".equals(image.get("mimeType"))){
+                                byte[] bytes=readEmbeddedPng(image,views,bin);
+                                String tex=embeddedKey(bytes);
+                                if(!embeddedImages.containsKey(tex)){
+                                    java.awt.image.BufferedImage decoded=javax.imageio.ImageIO.read(new ByteArrayInputStream(bytes));
+                                    if(decoded==null)throw new IOException("Invalid GLB PNG pixels");
+                                    embeddedImages.put(tex,bytes);
+                                    sourceImages.put(tex,decoded);
+                                    palette.put(tex,samplePalette(decoded));
+                                }
+                                rgb=palette.get(tex);faceTexture=tex;
                             }
                         }
                         Object factor=params.get("baseColorFactor");
@@ -305,6 +336,7 @@ public final class GlbMesh {
                             // Kenney texture palette tinting when one IS present.
                             if(faceTexture==null)rgb=0xffffff;
                             List<Object> color=list(factor);
+                            if(alphaMode!=AlphaMode.OPAQUE&&color.size()>=4)opacity=alphaValue(color.get(3));
                             if(color.size()>=3){
                                 for(int channel=0;channel<3;channel++)
                                     factorTint[channel]=number(color.get(channel));
@@ -369,17 +401,44 @@ public final class GlbMesh {
                     surfaces.add(new Surface(tri,uv==null?null:faceTexture,
                         uv==null?0:uv[a][0],uv==null?0:uv[a][1],
                         uv==null?0:uv[b][0],uv==null?0:uv[b][1],
-                        uv==null?0:uv[c][0],uv==null?0:uv[c][1],tint));
+                        uv==null?0:uv[c][0],uv==null?0:uv[c][1],tint,alphaMode,opacity,alphaCutoff));
                 }
             }
         }
         if(triangles.isEmpty()||triangles.size()>500_000)throw new IOException("GLB has no usable triangles");
-        return new GlbMesh(triangles,bounds,surfaces);
+        return new GlbMesh(triangles,bounds,surfaces,embeddedImages);
+    }
+    private static float alphaValue(Object value)throws IOException {
+        float alpha=number(value);
+        if(!Float.isFinite(alpha)||alpha<0||alpha>1)throw new IOException("Invalid glTF alpha factor");
+        return alpha;
+    }
+    private static byte[] readEmbeddedPng(Map<String,Object> image,List<Object> views,byte[] bin)throws IOException {
+        Map<String,Object> view=obj(get(views,num(image.get("bufferView"))));
+        int at=val(view,"byteOffset",0), size=val(view,"byteLength",0);
+        if(val(view,"buffer",0)!=0||at<0||size<33||size>32_000_000||(long)at+size>bin.length)
+            throw new IOException("Bad embedded GLB image range");
+        ByteBuffer header=ByteBuffer.wrap(bin,at,size).order(ByteOrder.BIG_ENDIAN);
+        if(header.getLong()!=0x89504e470d0a1a0aL||header.getInt()!=13||header.getInt()!=0x49484452)
+            throw new IOException("Bad embedded GLB PNG header");
+        int width=header.getInt(),height=header.getInt();
+        if(width<1||height<1||width>4096||height>4096)throw new IOException("Oversized embedded GLB PNG");
+        return Arrays.copyOfRange(bin,at,at+size);
+    }
+    private static String embeddedKey(byte[] image){
+        try {
+            return "embedded-"+HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(image));
+        }catch(java.security.NoSuchAlgorithmException ex){
+            throw new AssertionError(ex);
+        }
     }
     /** Source-pixel average fallback when UVs are absent; normal triangles sample actual UV texels. */
     private static int samplePalette(byte[] raw)throws IOException{
         java.awt.image.BufferedImage image=javax.imageio.ImageIO.read(new ByteArrayInputStream(raw));
         if(image==null||image.getWidth()>4096||image.getHeight()>4096)throw new IOException("Bad source texture");
+        return samplePalette(image);
+    }
+    private static int samplePalette(java.awt.image.BufferedImage image){
         long r=0,g=0,b=0,total=0;
         for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
             int rgb=image.getRGB(x,y),alpha=rgb>>>24;

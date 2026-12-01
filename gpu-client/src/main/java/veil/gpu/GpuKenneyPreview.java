@@ -6,6 +6,8 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.*;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
@@ -74,6 +76,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         uniform int u_roofVisibilityAudit;
         uniform sampler2D u_diffuse;
         uniform int u_textured;
+        uniform int u_alphaMode;
+        uniform float u_alphaCutoff;
         uniform float u_fogFar;
         uniform float u_ambient;
         uniform float u_lampStrength;
@@ -83,6 +87,10 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         uniform vec3 u_dayTint;
         out vec4 fragColor;
         void main() {
+            vec4 diffuse=u_textured!=0?texture(u_diffuse,v_texcoord):vec4(1.0);
+            float alpha=u_alphaMode==0?v_color.a:diffuse.a*v_color.a;
+            if(u_alphaMode==1&&alpha<u_alphaCutoff)discard;
+            if(u_alphaMode==2&&alpha<=0.001)discard;
             // CI-only: render the original instanced city with its real depth
             // occluders, encoding which source material actually wins a pixel.
             // The normal gameplay pass always keeps this uniform at zero.
@@ -102,8 +110,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             // Ambient daylight and real sourced streetlight pools: no fake
             // emissive cubes, and at most eight lights tested per fragment.
             vec3 brightness=u_dayTint*u_ambient+vec3(1.00,0.73,0.46)*warm;
-            vec3 sourceColor=v_color.rgb;
-            if(u_textured!=0)sourceColor*=texture(u_diffuse,v_texcoord).rgb;
+            vec3 sourceColor=v_color.rgb*diffuse.rgb;
             // The original host-published weather colors actual licensed 3D
             // material surfaces; a roof triangle ray protects covered props.
             float wet=clamp(u_weatherRain,0.0,1.0)*v_exposure;
@@ -113,7 +120,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             sourceColor=mix(sourceColor,vec3(.86,.90,.94),.73*snow);
             vec3 shaded=sourceColor*min(brightness,vec3(1.65));
             float fog=smoothstep(u_fogFar*.35,u_fogFar,v_distance);
-            fragColor=vec4(mix(shaded,u_haze,fog),v_color.a);
+            fragColor=vec4(mix(shaded,u_haze,fog),u_alphaMode==1?1.0:alpha);
         }
         """;
 
@@ -122,11 +129,20 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         final int vertexCount;
         final int capacity;
         final Texture texture;
-        GpuModel(Mesh mesh,int vertexCount,int capacity,Texture texture){
+        final MaterialGroup material;
+        final float centerX, centerY, centerZ;
+        GpuModel(Mesh mesh,int vertexCount,int capacity,Texture texture, MaterialGroup material,
+                 float centerX,float centerY,float centerZ){
             this.mesh=mesh;this.vertexCount=vertexCount;this.capacity=capacity;
             this.texture=texture;
+            this.material=material;
+            this.centerX=centerX;this.centerY=centerY;this.centerZ=centerZ;
         }
     }
+    private record LocalPlane(int x,int y,int z,int normalDistance) {}
+    private record MaterialGroup(String texture,GlbMesh.AlphaMode mode,float cutoff,LocalPlane plane) {}
+    private record BlendedDraw(GpuModel model,FloatList transforms,int at,double depth) {}
+    private static final Set<String> LEGACY_ALPHA_TEXTURES=Set.of("bars.png","signs.png");
     private static final class FloatList {
         float[] values=new float[96];
         int size;
@@ -178,6 +194,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private final Set<Integer> liveHeld=new HashSet<>();
     private long firstSmokeFrames;
     private int smokeStartingAmmo=-1;
+    private final boolean vehicleCabProof=Boolean.getBoolean("veil.gpu.vehicleCabProof");
+    private boolean cabProofWithoutGlass;
+    private int[] cabProofGlassPixels;
     private GalleryView[] galleryViews;
     private int galleryIndex;
     private int visibleTerrainPatches;
@@ -222,6 +241,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private WorldDayNight.Conditions environment=WorldDayNight.atHour(12);
     private boolean shownFailure;
     private boolean showGpuPerf;
+    private boolean controlHelpVisible;
+    private final GlyphLayout hudText=new GlyphLayout();
     private boolean menuBackdrop;
     private Runnable launcherOverlay;
     /** Draw launcher text and city in one native framebuffer and orientation. */
@@ -355,19 +376,50 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
 
 
-    /** One real uploaded GPU mesh per original GLB material group. */
+    private static LocalPlane plane(GlbMesh.Triangle t) {
+        double ux=t.bx()-t.ax(), uy=t.by()-t.ay(), uz=t.bz()-t.az();
+        double vx=t.cx()-t.ax(), vy=t.cy()-t.ay(), vz=t.cz()-t.az();
+        double nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+        double length=Math.sqrt(nx*nx+ny*ny+nz*nz);
+        if(length<1e-8)return new LocalPlane(0,0,0,0);
+        double dominant=Math.abs(nx)>Math.abs(ny)?nx:ny;
+        if(Math.abs(nz)>Math.abs(dominant))dominant=nz;
+        double normalizer=Math.copySign(length,dominant);
+        nx/=normalizer;ny/=normalizer;nz/=normalizer;
+        double distance=nx*t.ax()+ny*t.ay()+nz*t.az();
+        return new LocalPlane((int)Math.round(nx*10000),(int)Math.round(ny*10000),
+            (int)Math.round(nz*10000),(int)Math.round(distance*10000));
+    }
+
+    private static MaterialGroup materialGroup(GlbMesh.Surface surface) {
+        GlbMesh.AlphaMode mode=surface.alphaMode();
+        // Foliage cards require cutout depth, whereas truck panes use a
+        // separate back-to-front blend pass with depth writes disabled.
+        if(KenneyAssetPack.isFoliageAtlas(surface.texture()))
+            return new MaterialGroup(surface.texture(),GlbMesh.AlphaMode.MASK,
+                KenneyAssetPack.FOLIAGE_ALPHA_CUTOFF,null);
+        if(surface.texture()!=null&&LEGACY_ALPHA_TEXTURES.contains(surface.texture()))
+            mode=GlbMesh.AlphaMode.OPAQUE;
+        return new MaterialGroup(surface.texture(),mode,
+            mode==GlbMesh.AlphaMode.MASK?surface.alphaCutoff():0,
+            mode==GlbMesh.AlphaMode.BLEND?plane(surface.triangle()):null);
+    }
+
+    /** One uploaded mesh per material, with separate transparent pane planes. */
     private void uploadGeometry(String id,GlbMesh source,int initialCapacity){
         // Uploaded meshes also support editor-authored overlay instances.
         int capacity=Math.max(2048,initialCapacity+2048);
 
-            Map<String,List<GlbMesh.Surface>> groups=new LinkedHashMap<>();
+            Map<MaterialGroup,List<GlbMesh.Surface>> groups=new LinkedHashMap<>();
             for(GlbMesh.Surface surface:source.surfaces())
-                groups.computeIfAbsent(surface.texture(),k->new ArrayList<>()).add(surface);
+                groups.computeIfAbsent(materialGroup(surface),k->new ArrayList<>()).add(surface);
             List<GpuModel> geometry=new ArrayList<>();
             for(var group:groups.entrySet()){
                 int count=group.getValue().size()*3;
                 float[] vertexData=new float[count*12];
                 int cursor=0;
+                MaterialGroup material=group.getKey();
+                float centerX=0, centerY=0, centerZ=0;
                 for(GlbMesh.Surface surface:group.getValue()){
                     GlbMesh.Triangle tri=surface.triangle();
                     int rgb=surface.texture()==null?tri.rgb():surface.tintRgb();
@@ -376,11 +428,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     float blue=(rgb&255)/255f;
                     float[] verts={
                         tri.ax(),tri.ay(),tri.az(),surface.au(),
-                        GlbMesh.gpuAtlasV(group.getKey(),surface.av()),
+                        GlbMesh.gpuAtlasV(material.texture(),surface.av()),
                         tri.bx(),tri.by(),tri.bz(),surface.bu(),
-                        GlbMesh.gpuAtlasV(group.getKey(),surface.bv()),
+                        GlbMesh.gpuAtlasV(material.texture(),surface.bv()),
                         tri.cx(),tri.cy(),tri.cz(),surface.cu(),
-                        GlbMesh.gpuAtlasV(group.getKey(),surface.cv())
+                        GlbMesh.gpuAtlasV(material.texture(),surface.cv())
                     };
                     float ux=tri.bx()-tri.ax(),uy=tri.by()-tri.ay(),uz=tri.bz()-tri.az();
                     float vx=tri.cx()-tri.ax(),vy=tri.cy()-tri.ay(),vz=tri.cz()-tri.az();
@@ -392,10 +444,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                         vertexData[cursor++]=verts[i];
                         vertexData[cursor++]=verts[i+1];
                         vertexData[cursor++]=verts[i+2];
+                        centerX+=verts[i];centerY+=verts[i+1];centerZ+=verts[i+2];
                         vertexData[cursor++]=red;
                         vertexData[cursor++]=green;
                         vertexData[cursor++]=blue;
-                        vertexData[cursor++]=1;
+                        vertexData[cursor++]=material.mode()==GlbMesh.AlphaMode.OPAQUE?1:surface.opacity();
                         vertexData[cursor++]=verts[i+3];
                         vertexData[cursor++]=verts[i+4];
                         vertexData[cursor++]=nx;
@@ -412,26 +465,27 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     new VertexAttribute(VertexAttributes.Usage.Generic,4,"a_instance"),
                     new VertexAttribute(VertexAttributes.Usage.Generic,3,"a_extra"));
                 Texture texture=null;
-                if(group.getKey()!=null){
-                    texture=materialTextures.get(group.getKey());
+                if(material.texture()!=null){
+                    texture=materialTextures.get(material.texture());
                     if(texture==null){
                         try{
                             // Original UV atlas for GGBot; Kenney remains a separate source kit.
-                            byte[] data=source.textureBytes(group.getKey());
-                            if(data==null)data=KenneyAssetPack.load().texture(group.getKey());
+                            byte[] data=source.textureBytes(material.texture());
+                            if(data==null)data=KenneyAssetPack.load().texture(material.texture());
                             Pixmap image=new Pixmap(data,0,data.length);
                             texture=new Texture(image);
                             image.dispose();
                             texture.setFilter(Texture.TextureFilter.Nearest,Texture.TextureFilter.Nearest);
                             texture.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat);
-                            materialTextures.put(group.getKey(),texture);
+                            materialTextures.put(material.texture(),texture);
                         }catch(Exception ex){
                             throw new IllegalStateException("Missing licensed source texture "+
-                                group.getKey()+" for "+id,ex);
+                                material.texture()+" for "+id,ex);
                         }
                     }
                 }
-                geometry.add(new GpuModel(mesh,count,capacity,texture));
+                geometry.add(new GpuModel(mesh,count,capacity,texture,material,
+                    centerX/count,centerY/count,centerZ/count));
             }
             models.put(id,List.copyOf(geometry));
     }
@@ -797,27 +851,55 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
     /** Every gameplay panel uses original heyheythere fog-theme source widgets.
      * The data still comes only from the authoritative host snapshot. */
+    private void drawHudVital(String label,int value,float top){
+        font.draw(sprites,label,17,top);
+        font.draw(sprites,Integer.toString(value),74,top,27,Align.right,false);
+        menu.progress(sprites,111,top-12,51,value/100f);
+    }
     private void drawLiveHud(MaleficVeil.GpuFrame frame){
-        menu.panel(sprites,6,326,620,68);
-        var equipped=ArsenalCatalog.get(frame.weapon());
-        String weaponName=equipped.name().toUpperCase(java.util.Locale.ROOT);
-        var arsenal=frame.arsenalState();
-        String rounds=arsenal==null?"--/--":
-            arsenal.clip()[frame.weapon()]+"/"+arsenal.reserve()[frame.weapon()];
-        font.draw(sprites,"HP "+frame.health()+"  SAN "+frame.sanity()+
-            "  "+weaponName+" "+rounds+"  MED "+frame.medkits(),14,383);
-        menu.progress(sprites,15,355,91,frame.health()/100f);
-        menu.progress(sprites,119,355,91,frame.sanity()/100f);
-        menu.progress(sprites,223,355,91,(float)(frame.sprintEnergy()/100));
-        font.draw(sprites,"STA "+(int)frame.sprintEnergy()+"%",225,343);
-        font.draw(sprites,"CASH "+frame.cash()+"  SCRAP "+frame.scrap()+
-            "  KILLS "+frame.frags(),330,343);
-        font.draw(sprites,gameplay.gpuFieldStatus()+"   Z SELECT  Y THROW",14,315);
-        // Source cursor sprite and source tooltip/dialogue are not impostor polygons.
-        menu.marker(sprites,renderWidth/2f-4,HEIGHT/2f-4);
-        if(!frame.interactPrompt().isBlank()){
-            menu.tooltip(sprites,renderWidth/2f-118,HEIGHT/2f-39,236,27);
-            font.draw(sprites,frame.interactPrompt(),renderWidth/2f-107,HEIGHT/2f-20);
+        boolean driving=frame.driverEye()!=null;
+        boolean panelOpen=frame.inventory()||frame.skills()||frame.arsenalMenu()||
+            frame.map()||frame.continent()||frame.dead();
+        if(!frame.arsenalMenu()){
+            menu.panel(sprites,8,336,163,56);
+            drawHudVital("HEALTH",frame.health(),383);
+            drawHudVital("SANITY",frame.sanity(),367);
+            drawHudVital("STAMINA",(int)frame.sprintEnergy(),351);
+        }
+        if(!panelOpen){
+            if(driving){
+                var truck=frame.drivingHud();
+                if(truck!=null){
+                    float left=renderWidth-158;
+                    menu.panel(sprites,left,336,150,56);
+                    font.draw(sprites,truck.loaded()?"CARGO LOADED":"CARGO EMPTY",left+9,383);
+                    long kmh=Math.round(Math.abs(truck.speed())*3.6);
+                    font.draw(sprites,kmh+" km/h",left+9,367);
+                    font.draw(sprites,"FUEL "+Math.round(truck.fuel())+"%",left+9,351);
+                }
+            }else{
+                float left=renderWidth-266;
+                var arsenal=frame.arsenalState();
+                String rounds=arsenal==null?"--/--":
+                    arsenal.clip()[frame.weapon()]+"/"+arsenal.reserve()[frame.weapon()];
+                String field=gameplay.gpuFieldStatus();
+                menu.panel(sprites,left,field.isEmpty()?352:336,258,field.isEmpty()?40:56);
+                String weapon=ArsenalCatalog.get(frame.weapon()).name().toUpperCase(Locale.ROOT);
+                font.draw(sprites,weapon,left+9,383);
+                font.draw(sprites,rounds,left+9,383,240,Align.right,false);
+                font.draw(sprites,"MED "+frame.medkits()+"  CASH "+frame.cash()+
+                    "  SCRAP "+frame.scrap(),left+9,367);
+                if(!field.isEmpty())font.draw(sprites,field,left+9,351);
+                menu.marker(sprites,renderWidth/2f-4,HEIGHT/2f-4);
+                if(!frame.interactPrompt().isBlank()){
+                    hudText.setText(font,frame.interactPrompt());
+                    float width=Math.min(renderWidth-16,Math.max(128,hudText.width+22));
+                    float promptLeft=(renderWidth-width)/2;
+                    menu.tooltip(sprites,promptLeft,HEIGHT/2f-39,width,27);
+                    font.draw(sprites,frame.interactPrompt(),promptLeft+9,HEIGHT/2f-20,
+                        0,frame.interactPrompt().length(),width-18,Align.center,false,"...");
+                }
+            }
         }
         if(!frame.notice().isBlank()){
             menu.tooltip(sprites,8,HEIGHT/2f+29,Math.min(renderWidth-16,450),30);
@@ -901,13 +983,21 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             if(markerX>=0&&markerX<=255&&markerY>=0&&markerY<=255)
                 menu.marker(sprites,left+markerX-5,base+markerY-5);
         }
-        menu.band(sprites,4,5,renderWidth-8,23);
-        font.draw(sprites,"WASD MOVE  AIM/FIRE  Z FIELD  Y THROW  E USE  I INV  "+
-            "K ARSENAL  F8 PERF  F11 MENU  ESC",12,20);
+        if(controlHelpVisible&&!panelOpen){
+            float width=driving?348:485;
+            float left=(renderWidth-width)/2;
+            menu.panel(sprites,left,8,width,driving?27:45);
+            if(driving){
+                font.draw(sprites,"WASD DRIVE   MOUSE LOOK   Q EXIT   F1 HIDE",left+10,26);
+            }else{
+                font.draw(sprites,"WASD MOVE   MOUSE LOOK / FIRE   R RELOAD   E USE",left+10,44);
+                font.draw(sprites,"Z FIELD   Y THROW   I INVENTORY   F11 MENU   F1 HIDE",left+10,27);
+            }
+        }
     }
     /** Foreground sourced weapon mesh, drawn as a camera-relative 3D object. */
     private void renderLiveWeapon(MaleficVeil.GpuFrame frame){
-        if(frame.dead()||!menu.running())return;
+        if(frame.dead()||frame.driverEye()!=null||!menu.running())return;
         String key=ArsenalCatalog.get(frame.weapon()).id();
         List<GpuModel> weapons=models.get(key);
         if(weapons==null)throw new IllegalStateException("Missing GPU weapon mesh "+key);
@@ -924,10 +1014,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         shader.setUniformf("u_weatherRain",0f);
         shader.setUniformf("u_weatherSnow",0f);
         for(GpuModel weapon:weapons){
-            weapon.mesh.setInstanceData(one.values,0,one.size);
-            shader.setUniformi("u_textured",weapon.texture==null?0:1);
-            if(weapon.texture!=null)weapon.texture.bind(0);
-            weapon.mesh.render(shader,GL20.GL_TRIANGLES,0,weapon.vertexCount);
+            renderMaterial(weapon,one.values,0,one.size);
         }
         shader.setUniformf("u_fogFar",visualDistance);
     }
@@ -1031,18 +1118,63 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         worldTimeMs=(worldTimeMs+(long)(Gdx.graphics.getDeltaTime()*1000*timeSpeed))%WorldDayNight.DAY_MS;
     }
 
+    private void renderMaterial(GpuModel model,float[] transforms,int offset,int count){
+        model.mesh.setInstanceData(transforms,offset,count);
+        shader.setUniformi("u_textured",model.texture==null?0:1);
+        shader.setUniformi("u_diffuse",0);
+        shader.setUniformi("u_alphaMode",model.material.mode().ordinal());
+        shader.setUniformf("u_alphaCutoff",model.material.cutoff());
+        if(model.texture!=null)model.texture.bind(0);
+        model.mesh.render(shader,GL20.GL_TRIANGLES,0,model.vertexCount);
+    }
+
+    private BlendedDraw transparentDraw(GpuModel model,FloatList transforms,int i){
+        float[] pose=transforms.values;
+        double cs=Math.cos(pose[i+2]), sn=Math.sin(pose[i+2]), scale=pose[i+3];
+        double wx=pose[i]+scale*(model.centerX*cs-model.centerZ*sn);
+        double wy=pose[i+5]+scale*model.centerY;
+        double wz=pose[i+1]+scale*(model.centerX*sn+model.centerZ*cs);
+        double depth=(wx-camera.position.x)*camera.direction.x+
+            (wy-camera.position.y)*camera.direction.y+(wz-camera.position.z)*camera.direction.z;
+        return new BlendedDraw(model,transforms,i,depth);
+    }
+
+    private void drawBlendedWindows(List<BlendedDraw> draws){
+        if(draws.isEmpty())return;
+        draws.sort(Comparator.comparingDouble(BlendedDraw::depth).reversed());
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
+        Gdx.gl.glDepthMask(false);
+        try{
+            shader.bind();
+            for(BlendedDraw draw:draws){
+                renderMaterial(draw.model(),draw.transforms().values,draw.at(),7);
+                drawCalls++;
+            }
+        }finally{
+            Gdx.gl.glDepthMask(true);
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+    }
+
     private void drawWorld() {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDisable(GL20.GL_BLEND);
         Gdx.gl.glDepthMask(true);
         Gdx.gl.glDisable(GL20.GL_CULL_FACE);
-        if(gameplay!=null){
-            MaleficVeil.GpuFrame f=gameplay.gpuFrame();
-            if(f!=null){
-                x=f.x();y=f.z();heading=f.yaw();cameraPitch=f.pitch();
-                cameraHeight=1.65;
-                worldTimeMs=(long)(WorldDayNight.DAY_MS*f.hour()/24.0);
+        MaleficVeil.GpuFrame liveFrame=gameplay==null?null:gameplay.gpuFrame();
+        if(liveFrame!=null){
+            x=liveFrame.x();y=liveFrame.z();heading=liveFrame.yaw();cameraPitch=liveFrame.pitch();
+            cameraHeight=1.65;
+            TruckView.Eye driver=liveFrame.driverEye();
+            if(driver!=null){
+                x=driver.x();y=driver.z();heading=driver.yaw();cameraPitch=driver.pitch();
+                cameraHeight=driver.height();
             }
+            worldTimeMs=(long)(WorldDayNight.DAY_MS*liveFrame.hour()/24.0);
         }
+        camera.near=liveFrame!=null&&liveFrame.driverEye()!=null?.035f:.08f;
         if(playSmoke&&weatherMaterialProof){
             // Look outward from an existing roof-sheltered road toward a real
             // exposed road. All city buildings, roofs and occluders remain.
@@ -1113,14 +1245,16 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         // Preserve the fully depth-occluded Kenney city for the weather test,
         // but leave out walking host actors: they move between host weather
         // snapshots and are not static source-material evidence.
-        if(gameplay!=null&&!weatherMaterialProof){
-            MaleficVeil.GpuFrame frame=gameplay.gpuFrame();
-            if(frame!=null)for(UrbanScene.ModelInstance entity:frame.dynamic()){
+        if(liveFrame!=null&&!weatherMaterialProof){
+            Map<String,GlbMesh> dynamic=gameplay.gpuDynamicMeshes();
+            for(UrbanScene.ModelInstance entity:liveFrame.dynamic()){
                 if(Math.hypot(entity.x()-x,entity.y()-y)>visualDistance)continue;
                 if(!models.containsKey(entity.model()))
                     throw new IllegalStateException("Missing live GPU actor model "+entity.model());
+                GlbMesh mesh=dynamic.get(entity.model());
+                if(mesh==null)mesh=scene.models().get(entity.model());
                 visible.computeIfAbsent(entity.model(),unused->new FloatList())
-                    .append(entity,roofExposure.exposure(entity,gameplay.gpuDynamicMeshes().get(entity.model())));
+                    .append(entity,roofExposure.exposure(entity,mesh));
             }
         }
         shader.bind();
@@ -1147,6 +1281,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
         shader.setUniformi("u_lightCount",activeLights);
         shader.setUniform4fv("u_pointLights[0]",lightUniforms,0,lightUniforms.length);
+        List<BlendedDraw> transparent=new ArrayList<>();
         for(var entry:visible.entrySet()){
             List<GpuModel> geometry=models.get(entry.getKey());
             FloatList transforms=entry.getValue();
@@ -1154,13 +1289,13 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             for(GpuModel gpu:geometry){
                 if(transforms.size/7>gpu.capacity)
                     throw new IllegalStateException("Instance upload exceeds capacity "+entry.getKey());
-                gpu.mesh.setInstanceData(transforms.values,0,transforms.size);
-                shader.bind();
-                shader.setUniformi("u_textured",gpu.texture==null?0:1);
-                shader.setUniformi("u_diffuse",0);
-                if(gpu.texture!=null)gpu.texture.bind(0);
-                gpu.mesh.render(shader,GL20.GL_TRIANGLES,0,gpu.vertexCount);
-                drawCalls++;
+                if(gpu.material.mode()==GlbMesh.AlphaMode.BLEND){
+                    for(int at=0;at<transforms.size;at+=7)
+                        transparent.add(transparentDraw(gpu,transforms,at));
+                }else{
+                    renderMaterial(gpu,transforms.values,0,transforms.size);
+                    drawCalls++;
+                }
             }
         }
         String weatherPreset=gameplay!=null&&gameplay.gpuFrame()!=null?
@@ -1191,6 +1326,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         if(!baselineOceanOff)
             ocean.render(camera,environment,oceanSeconds,weatherPreset,visualDistance+10,
                 renderWidth,HEIGHT,!editorRoofRefractionOff);
+        // Vehicle glass composites over the completed outdoor view, including
+        // the water pass, and still tests against the opaque scene and cab.
+        if(!cabProofWithoutGlass)drawBlendedWindows(transparent);
         // These counters are measured in the actual OpenGL viewport; CPU
         // submission time is explicitly NOT presented as GPU execution time.
         if((smoke||gallery||playSmoke||editorSmoke)&&frames%15==0){
@@ -1207,10 +1345,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
         // Likewise, the first-person weapon animation is not a roofed city
         // material; keep it on the real gameplay path, not paired proof frames.
-        if(gameplay!=null&&!weatherMaterialProof){
-            MaleficVeil.GpuFrame live=gameplay.gpuFrame();
-            if(live!=null)renderLiveWeapon(live);
-        }
+        if(liveFrame!=null&&!weatherMaterialProof)renderLiveWeapon(liveFrame);
         // Real 3D source-material acceptance cannot compare HUD notifications:
         // host messages expire between CLEAR and RAIN while scene geometry does
         // not. Hide ONLY the 2D HUD in this opt-in material proof; the actual
@@ -1341,8 +1476,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             if(geometry==null)continue;
             FloatList instances=entry.getValue();
             for(var gpu:geometry){
-                gpu.mesh.setInstanceData(instances.values,0,instances.size);
-                gpu.mesh.render(shader,GL20.GL_TRIANGLES,0,gpu.vertexCount);
+                if(gpu.material.mode()!=GlbMesh.AlphaMode.BLEND)
+                    renderMaterial(gpu,instances.values,0,instances.size);
             }
         }
         shader.setUniformi("u_roofVisibilityAudit",0);
@@ -1423,10 +1558,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             if(count==0)continue;
             actualStaticInstances+=count/7;
             for(GpuModel gpu:models.get(entry.getKey())){
-                gpu.mesh.setInstanceData(matched,0,count);
-                shader.setUniformi("u_textured",gpu.texture==null?0:1);
-                if(gpu.texture!=null)gpu.texture.bind(0);
-                gpu.mesh.render(shader,GL20.GL_TRIANGLES,0,gpu.vertexCount);
+                if(gpu.material.mode()!=GlbMesh.AlphaMode.BLEND)
+                    renderMaterial(gpu,matched,0,count);
             }
         }
         int[] pixels=readWeatherProbePixels();
@@ -1470,6 +1603,25 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             throw new IllegalStateException("Exposed 3D material did not visibly react to "+
                 preset+": "+changed+" RGB pixels");
         return changed;
+    }
+
+    private void prepareTruckProof(int id,boolean loaded,double glance){
+        try{
+            javax.swing.SwingUtilities.invokeAndWait(()->gameplay.gpuSmokeTruck(id,loaded,glance));
+        }catch(Exception ex){throw new IllegalStateException("Cannot stage authoritative cab proof",ex);}
+    }
+
+    private void checkTruckProof(String exterior,boolean loaded){
+        var frame=gameplay.gpuFrame();
+        if(frame==null||frame.driverEye()==null||camera.near!=.035f||
+            !frame.dynamic().stream().anyMatch(i->i.model().equals(VehicleCabin.modelId(exterior))
+                &&Math.hypot(i.x()-x,i.y()-y)<1.1)||
+            frame.dynamic().stream().anyMatch(i->i.model().equals(exterior+"-cargo")
+                &&Math.hypot(i.x()-x,i.y()-y)<1.5)!=loaded)
+            throw new IllegalStateException("Wrong seated or loaded cabin for "+exterior);
+        var body=models.get(exterior);
+        if(body==null||body.stream().filter(m->m.material.mode()==GlbMesh.AlphaMode.BLEND).count()<3)
+            throw new IllegalStateException("Missing independent glazed planes for "+exterior);
     }
 
     private void saveFrame(String filename) {
@@ -1581,6 +1733,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         // and never affects world simulation, purchases, or permissions.
         if(Gdx.input!=null&&Gdx.input.isKeyJustPressed(Input.Keys.F8))
             showGpuPerf=!showGpuPerf;
+        if(gameplay!=null&&gameplayMenu!=null&&gameplayMenu.active()&&
+            Gdx.input.isKeyJustPressed(Input.Keys.F1))
+            controlHelpVisible=!controlHelpVisible;
         // Real frame-start cadence, including prior GPU presentation and
         // swap/vsync delays. First 30 frames are warmup, not benchmark data.
         if(gallery&&Boolean.getBoolean("veil.gpu.oceanBenchmark")){
@@ -2321,6 +2476,37 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 System.out.println("PASS GPU_WEATHER_MATERIAL hostPreset="+f.weatherPreset()+
                     " snow="+f.snow()+" sourceRoofs="+roofExposure.roofCount()+
                     " changedPixels="+changed+" samples="+now.length);
+                framebuffer.end();Gdx.app.exit();return;
+            }
+        }else if(playSmoke&&vehicleCabProof){
+            frames++;
+            if(frames==1)prepareTruckProof(0,false,0);
+            if(frames==6){
+                checkTruckProof("truck-green",false);
+                saveFrame("gpu-truck-green-driver.png");
+                cabProofGlassPixels=readWeatherProbePixels();
+                cabProofWithoutGlass=true;
+            }
+            if(frames==7){
+                int[] bare=readWeatherProbePixels();
+                int changed=0;
+                for(int i=0;i<bare.length;i++)
+                    if(presentationRgbDistance(cabProofGlassPixels[i],bare[i])>9)changed++;
+                if(changed<100)
+                    throw new IllegalStateException("Truck glass did not blend over the outdoor view: "+changed);
+                System.out.println("PASS GPU_TRUCK_GLASS_DEPTH_BLEND changedPixels="+changed);
+                cabProofWithoutGlass=false;
+                prepareTruckProof(1,true,0);
+            }
+            if(frames==12){
+                checkTruckProof("truck-grey",true);
+                saveFrame("gpu-truck-grey-loaded-driver.png");
+                prepareTruckProof(1,true,1.17);
+            }
+            if(frames==17){
+                checkTruckProof("truck-grey",true);
+                saveFrame("gpu-truck-grey-loaded-side-window.png");
+                System.out.println("PASS GPU_TRUCK_DRIVER_VIEW realLoadedAndUnloadedCab=true");
                 framebuffer.end();Gdx.app.exit();return;
             }
         }else if(playSmoke){

@@ -36,6 +36,7 @@ public final class KenneyCityAssemblyTest {
         var city = new World(SEED, CityLayout.Version.FRONTAGE);
         var scene = new UrbanScene(city);
         verify(city, scene, true);
+        verifyStreetWear(legacy, city, scene);
         Path review = Path.of("build/test-visuals");
         Files.createDirectories(review);
         if (Arrays.asList(args).contains("--dump-runtime"))
@@ -146,6 +147,43 @@ public final class KenneyCityAssemblyTest {
             decks.size(), rooms, covers, lintels);
     }
 
+    private static void verifyStreetWear(World legacy, World world, UrbanScene scene) {
+        var wear = scene.streetWear();
+        check(CityStreetWear.generate(legacy).sourceProps().isEmpty()
+            && CityStreetWear.generate(legacy).candidates().isEmpty(), "Legacy visual layout changed");
+        check(wear.equals(CityStreetWear.generate(world)), "Street wear differs on regeneration");
+        check(!wear.sourceProps().isEmpty() && !wear.candidates().isEmpty(), "Street wear is missing");
+        var selected = new HashSet<String>();
+        var stageOnlyIds = new HashSet<String>();
+        for (var prop : wear.sourceProps()) {
+            check(scene.instances().contains(prop.instance()), "A live piece did not enter the renderer");
+            check(scene.models().containsKey(prop.model()), "A live piece has no verified source model");
+            check(world.canWalk(prop.x(), prop.y()), "Live wear introduced a blocking footprint");
+            check(world.urbanProps.stream().noneMatch(solid -> solid.x() == prop.x()
+                && solid.y() == prop.y()), "Live wear was already present as a host prop");
+        }
+        for (var prop : wear.candidates()) {
+            stageOnlyIds.add(prop.model());
+            check(world.canWalk(prop.x(), prop.y()), "Stage preview overlaps an occupied tile");
+            selected.add(prop.zone().name());
+        }
+        check(stageOnlyIds.size() == 9 && selected.size() == 5, "Stage proof omitted a wear family or setting");
+        check(scene.instances().stream().noneMatch(prop -> stageOnlyIds.contains(prop.model())),
+            "Unreviewed wear entered the live renderer");
+        check(scene.instances().size() == world.urbanProps.size() + wear.sourceProps().size(),
+            "Street wear changed the shared host props");
+        for (var plot : world.city.plots()) for (var entrance : world.city.entrances(plot)) {
+            for (var prop : wear.sourceProps())
+                check(Math.hypot(entrance.x() - prop.x(), entrance.y() - prop.y()) >= .5 + prop.radius(),
+                    "A live prop intruded on a frontage entrance");
+            for (var prop : wear.candidates())
+                check(Math.hypot(entrance.x() - prop.x(), entrance.y() - prop.y()) >= .5 + prop.radius(),
+                    "A candidate prop intruded on a frontage entrance");
+        }
+        System.out.printf("PASS Street wear: %d live CC0 debris placements and %d staged candidates%n",
+            wear.sourceProps().size(), wear.candidates().size());
+    }
+
     private static boolean coversPoint(GlbMesh mesh, double x, double y) {
         for (var triangle : mesh.triangles()) {
             double a = cross(triangle.ax(), triangle.ay(), triangle.bx(), triangle.by(), x, y);
@@ -177,11 +215,19 @@ public final class KenneyCityAssemblyTest {
         try (var out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
             out.write("{\"placements\":[");
             boolean first = true;
-            for (var prop : world.urbanProps) {
+            for (var prop : scene.instances()) {
                 first = comma(out, first);
                 out.write("{\"model\":\"" + prop.model() + "\",\"x\":" + prop.x()
                     + ",\"y\":" + prop.y() + ",\"heading\":" + prop.heading() + ",\"scale\":"
                     + prop.scale() + ",\"heightOffset\":" + prop.heightOffset() + "}");
+            }
+            out.write("],\"streetWearCandidates\":[");
+            first = true;
+            for (var prop : scene.streetWear().candidates()) {
+                first = comma(out, first);
+                out.write("{\"model\":\"" + prop.model() + "\",\"x\":" + prop.x()
+                    + ",\"y\":" + prop.y() + ",\"heading\":" + prop.heading() + ",\"scale\":"
+                    + prop.scale() + ",\"heightOffset\":0,\"zone\":\"" + prop.zone() + "\"}");
             }
             out.write("],\"plots\":[");
             first = true;

@@ -44,10 +44,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private int health=100,sanity=100,cash=150,scrap=4,medkits=2,pistolReserve=48,shellReserve=18,pistolClip=12,shellClip=6;
     private int gun=0,spawn=0,frags=0,previousMouse=-1,previousMouseY=-1;
     private double cameraPitch=0;
+    private double cabGlance, cabPitch;
+    private int cabLookTruck = -1;
     /** Active movement stamina; only Shift+movement consumes it. */
     private double sprintEnergy=100;
     private boolean sprintExhausted;
-    private boolean mapVisible=false,continentVisible=false,help=true,dead=false;
+    private boolean mapVisible=false,continentVisible=false,help=false,dead=false;
     private boolean inventoryVisible=false,skillsVisible=false;
     private boolean aircraftShowroom=false;
     private int aircraftShowroomIndex=0;
@@ -76,7 +78,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<GpuMachineAudio> audioMachines,
         java.util.List<GpuVehicleAudio> audioVehicles,
         java.util.List<GpuFieldAudio> audioFields,
-        java.util.List<GpuFieldBurstAudio> audioBursts) {}
+        java.util.List<GpuFieldBurstAudio> audioBursts, TruckView.Eye driverEye,
+        GpuDrivingHud drivingHud) {}
+    public record GpuDrivingHud(double speed, double fuel, boolean loaded) {}
     /** One-shot authoritative harmless burst, never client-inferred damage. */
     public record GpuFieldBurstAudio(long id,double x,double y,int faction) {}
     /** Local host operating state; LAN clients do not infer remote production. */
@@ -97,6 +101,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.Map<String,GlbMesh> combined=new java.util.LinkedHashMap<>(actorModels.meshes());
         for(int i=0;i<32;i++)arsenalMeshes.worldId(i);
         combined.putAll(arsenalMeshes.worldModels());
+        for (String truck : java.util.List.of("truck-green", "truck-grey"))
+            combined.put(VehicleCabin.modelId(truck), VehicleCabin.mesh(truck));
         return java.util.Collections.unmodifiableMap(combined);
     }
     /** Only immutable snapshots cross the Swing simulation / OpenGL threads. */
@@ -119,11 +125,40 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(!Double.isFinite(deltaX)||!Double.isFinite(deltaY))return;
         SwingUtilities.invokeLater(()->{
             if(dead)return;
-            angle+=Math.max(-120,Math.min(120,deltaX))*.004;
-            cameraPitch=Math.max(-1.52,Math.min(1.52,
-                cameraPitch-Math.max(-120,Math.min(120,deltaY))*.004));
+            double yawDelta = Math.max(-120, Math.min(120, deltaX)) * .004;
+            double pitchDelta = Math.max(-120, Math.min(120, deltaY)) * .004;
+            TruckView truck = drivenTruck();
+            if (truck != null) {
+                syncCabLook(truck);
+                cabGlance = Math.max(-1.80, Math.min(1.80, cabGlance + yawDelta));
+                cabPitch = Math.max(-1.02, Math.min(.80, cabPitch - pitchDelta));
+            } else {
+                angle += yawDelta;
+                cameraPitch = Math.max(-1.52, Math.min(1.52, cameraPitch - pitchDelta));
+            }
         });
     }
+    private TruckView drivenTruck() {
+        if (dead) return null;
+        if (net != null) {
+            var car = net.cars.get(net.drivenCar());
+            if (car == null || !TruckView.hasDriver(car.hp(), car.driverId(), net.id)) return null;
+            return TruckView.network(car, net.truckCargo);
+        }
+        var car = localVehicles.state(localVehicles.carDrivenBy(1));
+        if (car == null || !TruckView.hasDriver(car.hp(), car.driverId(), 1)) return null;
+        return TruckView.local(car, localVehicles.cargo(car.id()));
+    }
+
+    private void syncCabLook(TruckView truck) {
+        int id = truck == null ? -1 : truck.id();
+        if (cabLookTruck != id) {
+            cabLookTruck = id;
+            cabGlance = 0;
+            cabPitch = 0;
+        }
+    }
+
     public void gpuFire(){gpuFire(false);}
     public void gpuFire(boolean alternate){
         SwingUtilities.invokeLater(()->{if(!dead)shoot(alternate);});
@@ -455,7 +490,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         ThrownDeployables.Role role=ThrownDeployables.Role.values()[fieldChoice];
         String manufacturer=faction.startsWith("THE_")?faction.substring(4):"UNENROLLED";
         int available=carried().getOrDefault("DEPLOY_"+manufacturer+"_"+role.name(),0);
-        return "FIELD "+role.name()+" x"+available;
+        return available>0?"FIELD "+role.name()+" x"+available:"";
     }
     private void throwField(){
         if(dead)return;
@@ -613,7 +648,10 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 stats.add(net.hardcore()?"HARDCORE RESET ON DEATH":"STREAK RESET ON DEATH");
             }else stats.add("WAITING FOR HOST STATISTICS");
         }else stats.add("SOLO LOCAL SIMULATION");
+        TruckView truck = drivenTruck();
+        syncCabLook(truck);
         java.util.List<UrbanScene.ModelInstance> actors=new java.util.ArrayList<>();
+        if (truck != null) truck.appendMeshes(actors);
         for(var loot:(localHost!=null?localHost.arsenal.loot:arsenalLootVisuals()))
             if(!loot.taken&&loot.type==0)
                 actors.add(new UrbanScene.ModelInstance(arsenalMeshes.worldId(loot.value),
@@ -641,12 +679,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 if(node.remaining()>0&&Math.hypot(node.x()-px,node.y()-py)<180)
                     actors.add(new UrbanScene.ModelInstance(modelForResource(node.type(),node.id()),
                         node.x(),node.y(),0,node.type().equals("TIMBER")?.39:1.05));
-            for(var car:net.cars.values())
-                if(car.hp()>0&&car.driverId()!=net.id)
-                    actors.add(new UrbanScene.ModelInstance(
-                        (car.id()%2==0?"truck-green":"truck-grey")+
-                        (net.truckCargo.containsKey(car.id())?"-cargo":""),
-                        car.x(),car.y(),car.heading(),1.9));
+            for (var car : net.cars.values())
+                if (car.hp() > 0 && (truck == null || car.id() != truck.id()))
+                    TruckView.network(car, net.truckCargo).appendMeshes(actors);
         }else{
             for(var node:localHarvesting.nearby(px,py,21))
                 if(node.remaining()>0)
@@ -654,9 +689,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                         modelForResource(node.type().name(),node.id()),
                         localHarvesting.nodeX(node),localHarvesting.nodeY(node),0,
                         node.type()==WildernessResources.Type.TIMBER?.39:1.05));
-            for(var car:localVehicles.states())if(car.hp()>0&&car.driverId()!=1)
-                actors.add(new UrbanScene.ModelInstance(localVehicles.cargo(car.id()).model(),
-                    car.x(),car.y(),car.heading(),1.9));
+            for (var car : localVehicles.states())
+                if (car.hp() > 0 && (truck == null || car.id() != truck.id()))
+                    TruckView.local(car, localVehicles.cargo(car.id())).appendMeshes(actors);
         }
         ArsenalSystems.View equipped=arsenalView();
         int selected=equipped==null?0:equipped.selected();
@@ -698,6 +733,16 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         for(FieldBurstVisual f:fieldBurstVisuals)
             if(f.untilTick()>ticks)
                 audioBursts.add(new GpuFieldBurstAudio(f.id(),f.x(),f.y(),f.faction()));
+        TruckView.Eye driverEye = truck == null ? null : truck.eye(cabGlance, cabPitch);
+        GpuDrivingHud drivingHud=null;
+        if(truck!=null){
+            for(GpuVehicleAudio vehicle:audioVehicles){
+                if(vehicle.id()==truck.id()){
+                    drivingHud=new GpuDrivingHud(vehicle.speed(),vehicle.fuel(),truck.loaded());
+                    break;
+                }
+            }
+        }
         gpuFrame=new GpuFrame(px,py,angle,cameraPitch,weather.timeOfDay()*24,
             health,sanity,cash,scrap,medkits,rounds[0],reserves[0],
             rounds[6],reserves[6],selected,frags,dead,net==null||net.connected(),
@@ -712,7 +757,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             java.util.List.copyOf(audioMachines),
             java.util.List.copyOf(audioVehicles),
             java.util.List.copyOf(audioFields),
-            java.util.List.copyOf(audioBursts));
+            java.util.List.copyOf(audioBursts), driverEye, drivingHud);
     }
 
     private String gpuInteractionPrompt(){
@@ -782,6 +827,54 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         game.publishGpuFrame();
         return game;
     }
+    /** GPU proof setup. Use a parked real truck and the normal local vehicle authority. */
+    public void gpuSmokeTruck(int id, boolean loaded, double glance) {
+        if (!Boolean.getBoolean("veil.gpu.vehicleCabProof") || !gpuPresentation || net != null ||
+            !SwingUtilities.isEventDispatchThread())
+            throw new IllegalStateException("Vehicle cab proof requires a local smoke session");
+        timer.stop();
+        if (localVehicles.carDrivenBy(1) != id) {
+            if (localVehicles.carDrivenBy(1) >= 0 && localVehicles.exit(1) == null)
+                throw new IllegalStateException("Smoke driver cannot dismount");
+            parkProofTruck(id);
+            var car = localVehicles.state(id);
+            if (loaded && localVehicles.cargo(id).resourceType() == null &&
+                !localVehicles.loadCargo(id,"METAL_STOCK"))
+                throw new IllegalStateException("Smoke host rejected truck cargo");
+            if (!loaded && localVehicles.cargo(id).resourceType() != null &&
+                localVehicles.takeCargo(id) == null)
+                throw new IllegalStateException("Smoke host rejected cargo removal");
+            if (!localVehicles.enter(1,car.x(),car.y(),id))
+                throw new IllegalStateException("Smoke host rejected entry");
+            px=car.x();py=car.y();angle=car.heading();
+        }
+        syncCabLook(drivenTruck());
+        cabGlance=glance;
+        cabPitch=-.09;
+        noticeTicks=0;
+        publishGpuFrame();
+    }
+
+    private void parkProofTruck(int id) {
+        var car = localVehicles.state(id);
+        if (car == null) throw new IllegalStateException("Smoke fleet missing truck " + id);
+        var roads = new java.util.ArrayList<>(world.city.roadTiles());
+        roads.sort(java.util.Comparator.comparingDouble(r->Math.hypot(
+            (r.x()+.5)*CityLayout.CELL-car.x(),(r.y()+.5)*CityLayout.CELL-car.y())));
+        for (var road : roads) {
+            if (road.connections()!=5 && road.connections()!=10) continue;
+            double x=(road.x()+.5)*CityLayout.CELL, z=(road.y()+.5)*CityLayout.CELL;
+            double heading=road.connections()==5?Math.PI/2:0;
+            boolean open=true;
+            for (int along=-2;along<=12&&open;along++) for (int across=-2;across<=2;across++) {
+                double u=along*.75, v=across*.38, cs=Math.cos(heading),sn=Math.sin(heading);
+                if (!world.canWalk(x+cs*u-sn*v,z+sn*u+cs*v)) {open=false;break;}
+            }
+            if (open&&localVehicles.restore(id,x,z,heading,car.fuel(),car.hp())) return;
+        }
+        throw new IllegalStateException("No seeded through-street supports the full proof truck");
+    }
+
     /** Test-only real LAN gameplay session; static snapshot for matched GPU frames. */
     public static MaleficVeil gpuLanWaterSmokeSession(long seed,NetLink client){
         if(!SwingUtilities.isEventDispatchThread())
@@ -2182,7 +2275,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             case KeyEvent.VK_U -> collectNearby();
             case KeyEvent.VK_F9 -> toast(net==null?"WEATHER: "+weather.cycle():"HOST WEATHER: "+weather.current());
             case KeyEvent.VK_F10 -> performanceDialog();
-            case KeyEvent.VK_TAB,KeyEvent.VK_ESCAPE -> help=!help;
+            case KeyEvent.VK_F1,KeyEvent.VK_TAB,KeyEvent.VK_ESCAPE -> help=!help;
         }
     }
     private void drawCharacterPanel(Graphics2D g,int width,int height){
@@ -2431,7 +2524,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             "WASD move / drive    Q enter / exit    E interact\n"+
             "I inventory    J craft    K skills    O crew\n"+
             "M city map    N continent    F10 graphics\n"+
-            "L load truck    G recover cargo    Esc help",
+            "L load truck    G recover cargo    F1 help",
             "Controls",JOptionPane.INFORMATION_MESSAGE));
         for(JMenu menu:new JMenu[]{player,worldMenu,vehicleMenu,production,settings})
             bar.add(menu);

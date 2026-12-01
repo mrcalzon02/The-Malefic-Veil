@@ -19,6 +19,7 @@ public final class GpuDesktop {
         cfg.setWindowIcon("veil-original-art/pack02/malefic-veil-64.png");
         cfg.setWindowedMode(1280,720);
         cfg.setResizable(true);
+        if (Boolean.getBoolean("veil.gpu.vehicleCabProof")) cfg.setInitialVisible(false);
         // Production uses its 60 Hz cap; the explicit CI ocean benchmark
         // must be uncapped or the paired baseline/ocean timings both report
         // exactly 16.67 ms regardless of real rendering cost.

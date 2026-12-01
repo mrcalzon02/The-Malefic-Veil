@@ -45,7 +45,7 @@ def check(plan, catalog, inventory):
         if pose["scale"] != 1 or not all(math.isfinite(x) for x in pose["origin_z_up_m"]):
             errors.append(f"{ident}: invalid unscaled transform")
             continue
-        if row.get("build_scope") == "editor staging":
+        if row.get("build_scope") == "editor staging" and row.get("rotation") != "free yaw":
             if pose["yaw_z_degrees"] % 90 != 0:
                 errors.append(f"{ident}: city module requires a quarter turn")
         for coord in transformed_corners(row, pose):

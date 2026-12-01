@@ -42,6 +42,8 @@ PROFILES = {
     "detritus": ("search", "bin-salvage", {}, ["FIBER", "METAL_STOCK"]),
     "civic-furnishing": ("search", "diner-supplies", {}, ["TIMBER"]),
     "workshop-furnishing": ("search", "workshop-supplies", {}, ["METAL_STOCK"]),
+    "garbage-bag": ("search", "bin-salvage", {}, []),
+    "vehicle-wreck": ("inspect-salvage", "workshop-supplies", {}, ["METAL_STOCK"]),
 }
 POOLS = {
     "forecourt-stock": [["FUEL_CAN", 1, 4], ["MACHINE_PARTS", 1, 1]],
@@ -136,7 +138,16 @@ def beckenburg_models(checkout):
 
 
 def authored_models():
-    for name in ["city-section-contracts.json", "city-associated-contracts.json", "city-street-contracts.json"]:
+    groups = (
+        ("city-section-contracts.json", "assembly"),
+        ("city-associated-contracts.json", "assembly"),
+        ("city-street-contracts.json", "street"),
+        ("city-ground-splat-contracts.json", "ground-overlay"),
+        ("city-garbage-bag-contracts.json", "garbage-bag"),
+        ("city-vehicle-wreck-contracts.json", "vehicle-wreck"),
+        ("vehicle-cabin-contracts.json", "vehicle-cabin"),
+    )
+    for name, group in groups:
         for entry in load(DATA / name).values():
             ident = entry["id"]
             payload = (ROOT / entry["path"]).read_bytes()
@@ -146,8 +157,28 @@ def authored_models():
                          build_scope="editor staging", anchor_families=sorted(
                              {a["family"] for a in entry.get("anchors", [])}),
                          role=entry.get("role", entry.get("assembly_mode")))
-            if name == "city-street-contracts.json":
+            if group == "street":
                 row["profile"] = STREET_ROLES[entry["role"]]
+                row["rotation"] = "free yaw"
+            elif group == "ground-overlay":
+                row.update(profile=None, role="ground decal", mount="horizontal overlay",
+                           interaction="visual only", rotation="free yaw", collision=False,
+                           label=entry["label"], dimensions_m=entry["dimensions_m"],
+                           surface_filters=entry["surface_filters"], texture=entry["texture"],
+                           texture_sha256=entry["texture_sha256"])
+            elif group == "garbage-bag":
+                row.update(profile="garbage-bag", interaction_state="proposed", rotation="free yaw")
+            elif group == "vehicle-wreck":
+                source = entry["source"]
+                row.update(profile="vehicle-wreck", interaction_state="proposed", rotation="free yaw",
+                           license="CC0-1.0 derivative", source_vehicle=source["runtime_source_id"],
+                           source_creator=source["artist"], source_mesh_sha256=source["mesh_sha256"],
+                           source_scale=source["source_scale"])
+            elif group == "vehicle-cabin":
+                row.update(profile=None, mount="stock truck cab", role="first-person truck interior",
+                           runtime_state="built from the VehicleCabin geometry",
+                           source_vehicle=entry["exterior"],
+                           source_scale=entry["native_source_scale"])
             else:
                 style = entry.get("theme", "")
                 row["profile"] = "structure-steel" if "steel" in style or "section-b-" in ident else "structure-brick"

@@ -49,3 +49,22 @@ file to test its proposed material budget before build integration. Player recip
 placement transactions and collision for these new modules still need a host
 build path and GLB integration. Active fueling, seating and restaurant
 interactions each need their own gameplay binding.
+
+
+## Street wear and burned vehicles
+
+Use the `dirt`, `gravel`, `rubble`, `trash`, `leaves` and `oil-tire`
+ground overlays as horizontal visuals. Each staged GLB lifts its surface 12 mm
+to avoid fighting the base road mesh. Ground overlays supply no collision or
+inventory. Their transparent edges require an alpha-aware runtime pass.
+
+The three garbage-bag models have measured floor contact. The torn version
+has an actual opening with separate visible wrappers. Bag search and wreck
+salvage profiles are proposed. Wreck rows identify the exact source vehicle
+and its baked urban-dressing scale. Place the wreck export at 1.0 to preserve
+that size.
+
+The game renderer currently adds existing Kenney rubble and wood to new
+frontage layouts. Its seeded plan also returns proposed decal and bag slots
+that avoid door approaches and host collision. Use the placement export from
+`KenneyCityAssemblyTest --dump-runtime` to inspect the plan.

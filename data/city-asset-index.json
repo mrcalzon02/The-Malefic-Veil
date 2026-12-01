@@ -126,6 +126,20 @@
       "proposed_salvage_items": [
         "METAL_STOCK"
       ]
+    },
+    "garbage-bag": {
+      "interaction": "search",
+      "resource_pool": "bin-salvage",
+      "proposed_build_cost": {},
+      "proposed_salvage_items": []
+    },
+    "vehicle-wreck": {
+      "interaction": "inspect-salvage",
+      "resource_pool": "workshop-supplies",
+      "proposed_build_cost": {},
+      "proposed_salvage_items": [
+        "METAL_STOCK"
+      ]
     }
   },
   "proposed_resource_pools": {
@@ -7188,7 +7202,8 @@
       "anchor_families": [
         "surface"
       ],
-      "role": "advertising-pile"
+      "role": "advertising-pile",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-diner-sign",
@@ -7219,7 +7234,8 @@
       "anchor_families": [
         "wall-surface"
       ],
-      "role": "diner-sign"
+      "role": "diner-sign",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-fuel-canopy",
@@ -7250,7 +7266,8 @@
       "anchor_families": [
         "surface"
       ],
-      "role": "fuel-canopy"
+      "role": "fuel-canopy",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-fuel-pump",
@@ -7280,7 +7297,8 @@
       "anchor_families": [
         "surface"
       ],
-      "role": "fuel-pump"
+      "role": "fuel-pump",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-park-bin",
@@ -7310,7 +7328,8 @@
       "anchor_families": [
         "surface"
       ],
-      "role": "park-bin"
+      "role": "park-bin",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-street-litter",
@@ -7341,7 +7360,8 @@
       "anchor_families": [
         "surface"
       ],
-      "role": "street-litter"
+      "role": "street-litter",
+      "rotation": "free yaw"
     },
     {
       "id": "city-street-striped-awning",
@@ -7371,7 +7391,549 @@
       "anchor_families": [
         "wall-surface"
       ],
-      "role": "striped-awning"
+      "role": "striped-awning",
+      "rotation": "free yaw"
+    },
+    {
+      "id": "ground-splat-dirt",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-dirt/ground-splat-dirt.glb",
+      "sha256": "fd93b04c65de5291e2baacee1e5ef59278613e33066a0a65cad85ad5ada63a78",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -1.15,
+          -0.725,
+          0.012
+        ],
+        [
+          1.15,
+          0.725,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Fine blown mud and dust",
+      "dimensions_m": [
+        2.3,
+        1.45
+      ],
+      "surface_filters": [
+        "curb",
+        "asphalt",
+        "paving"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-dirt/ground-splat-dirt-albedo.png",
+      "texture_sha256": "df200c4eb0b7baba5f54bfb1d375e153505c107b64a4001591c50bf3fcbd8c44"
+    },
+    {
+      "id": "ground-splat-gravel",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-gravel/ground-splat-gravel.glb",
+      "sha256": "7211be9f5df00363022d8a895856503ad18b08161e63709a58c069d88721227e",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -1.2,
+          -0.66,
+          0.012
+        ],
+        [
+          1.2,
+          0.66,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Loose shoulder gravel",
+      "dimensions_m": [
+        2.4,
+        1.32
+      ],
+      "surface_filters": [
+        "roadside",
+        "lane-edge",
+        "asphalt"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-gravel/ground-splat-gravel-albedo.png",
+      "texture_sha256": "6b86b061ec14dfb9a67855a66f24dd4b757f0ec52b30edcae78aa227ed3d59b7"
+    },
+    {
+      "id": "ground-splat-rubble",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-rubble/ground-splat-rubble.glb",
+      "sha256": "f172cceffa9172660493874f0264a69f9ed3306ffc13dbdad05e2219cfa89e8e",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -0.75,
+          -0.59,
+          0.012
+        ],
+        [
+          0.75,
+          0.59,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Broken asphalt, brick and mortar",
+      "dimensions_m": [
+        1.5,
+        1.18
+      ],
+      "surface_filters": [
+        "service-yard",
+        "paving"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-rubble/ground-splat-rubble-albedo.png",
+      "texture_sha256": "26bfd8dbda04a6f843032ac26fd5b78a66247e15a60573d0787c24fd915e724e"
+    },
+    {
+      "id": "ground-splat-trash",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-trash/ground-splat-trash.glb",
+      "sha256": "d57e5d544ed90f88e2e056b99f6e64aae1192969eef003faad2745398b824da9",
+      "license": "project-authoring",
+      "tags": [
+        "clutter"
+      ],
+      "bounds": [
+        [
+          -0.915,
+          -0.515,
+          0.012
+        ],
+        [
+          0.915,
+          0.515,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Receipts, wrappers and street paper",
+      "dimensions_m": [
+        1.83,
+        1.03
+      ],
+      "surface_filters": [
+        "curb",
+        "alley",
+        "paving"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-trash/ground-splat-trash-albedo.png",
+      "texture_sha256": "60dd6e00dde48ca9eb2b602f3c7a6b0bd867da7670eb692c907320bea97e4a8b"
+    },
+    {
+      "id": "ground-splat-leaves",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-leaves/ground-splat-leaves.glb",
+      "sha256": "18a3ae36cb8baed36fa03874cd043a9b42b1edf8de4f2ed38702a0bccb93f36a",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -1.025,
+          -0.5,
+          0.012
+        ],
+        [
+          1.025,
+          0.5,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Dead leaves swept into a drift",
+      "dimensions_m": [
+        2.05,
+        1.0
+      ],
+      "surface_filters": [
+        "curb",
+        "planting-edge",
+        "paving"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-leaves/ground-splat-leaves-albedo.png",
+      "texture_sha256": "1fad9d479792c20cb3442dc4c10784515b54fe9109fe39b6b76902878ecdc4a0"
+    },
+    {
+      "id": "ground-splat-oil-tire",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-ground-splats/ground-splat-oil-tire/ground-splat-oil-tire.glb",
+      "sha256": "378031771b8d4869a11c4cbfc8e6e61dc1be7277fcb0d1f506b6b4e5d1b6f8f8",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -1.175,
+          -0.62,
+          0.012
+        ],
+        [
+          1.175,
+          0.62,
+          0.012
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "horizontal overlay",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "ground decal",
+      "interaction": "visual only",
+      "rotation": "free yaw",
+      "collision": false,
+      "label": "Leaked oil with tire rub",
+      "dimensions_m": [
+        2.35,
+        1.24
+      ],
+      "surface_filters": [
+        "parking",
+        "service-yard",
+        "asphalt"
+      ],
+      "texture": "build/candidates/city-ground-splats/ground-splat-oil-tire/ground-splat-oil-tire-albedo.png",
+      "texture_sha256": "050e89e51c9da7cf072ab4f491eba376b425c4436a4489fb568a358324a4857e"
+    },
+    {
+      "id": "city-garbage-bag-slumped",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-garbage-bags/city-garbage-bag-slumped/city-garbage-bag-slumped.glb",
+      "sha256": "d4fab20ed64589c2d935d6f6358495ad78990668aac12ef94464dbf7981d1d47",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -0.4,
+          -0.25,
+          0
+        ],
+        [
+          0.43,
+          0.32,
+          0.45
+        ]
+      ],
+      "profile": "garbage-bag",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "floor",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "surface"
+      ],
+      "role": "garbage-bag",
+      "interaction_state": "proposed",
+      "rotation": "free yaw"
+    },
+    {
+      "id": "city-garbage-bag-split",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-garbage-bags/city-garbage-bag-split/city-garbage-bag-split.glb",
+      "sha256": "ea9534865da0be64fb53489aa0bb95fb64ec830c4cdae997e466b788e6117f00",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -0.45,
+          -0.57,
+          0
+        ],
+        [
+          0.46,
+          0.35,
+          0.54
+        ]
+      ],
+      "profile": "garbage-bag",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "floor",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "surface"
+      ],
+      "role": "garbage-bag",
+      "interaction_state": "proposed",
+      "rotation": "free yaw"
+    },
+    {
+      "id": "city-garbage-bag-upright",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-garbage-bags/city-garbage-bag-upright/city-garbage-bag-upright.glb",
+      "sha256": "f6c4bca6cae7316ff6106dc40ff70d7d789675c9f19fb7767da6a37c625a3b8e",
+      "license": "project-authoring",
+      "tags": [],
+      "bounds": [
+        [
+          -0.39,
+          -0.3,
+          0
+        ],
+        [
+          0.37,
+          0.31,
+          0.69
+        ]
+      ],
+      "profile": "garbage-bag",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "floor",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "surface"
+      ],
+      "role": "garbage-bag",
+      "interaction_state": "proposed",
+      "rotation": "free yaw"
+    },
+    {
+      "id": "city-wreck-ggbot-01-car-burnt",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-vehicle-wrecks/city-wreck-ggbot-01-car-burnt/city-wreck-ggbot-01-car-burnt.glb",
+      "sha256": "c90c96d95e8b67fba6d206dfd3c5643d80e6244b164d3f259fd86a63199b3e29",
+      "license": "CC0-1.0 derivative",
+      "tags": [
+        "transport"
+      ],
+      "bounds": [
+        [
+          -0.6279302669525146,
+          -1.5955794883728027,
+          -9.999865889543927e-05
+        ],
+        [
+          0.7024072838783264,
+          1.6028002334594726,
+          1.1307889057159424
+        ]
+      ],
+      "profile": "vehicle-wreck",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "typed snap anchors",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "floor-surface"
+      ],
+      "role": "burned-out-vehicle",
+      "interaction_state": "proposed",
+      "rotation": "free yaw",
+      "source_vehicle": "ggbot-01-car",
+      "source_creator": "GGBotNet",
+      "source_mesh_sha256": "88de04afe087cd95c1eef048cb97aa1e1207d337a1c5b0b0a2f9a83579963a83",
+      "source_scale": 0.52
+    },
+    {
+      "id": "city-wreck-ggbot-02-car2-burnt",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-vehicle-wrecks/city-wreck-ggbot-02-car2-burnt/city-wreck-ggbot-02-car2-burnt.glb",
+      "sha256": "a8f49caaa9357ea0a6695913443d7f7b096b6208ce1e27087e16e2faf01167d6",
+      "license": "CC0-1.0 derivative",
+      "tags": [],
+      "bounds": [
+        [
+          -0.7536839676856995,
+          -1.682795984840393,
+          -9.999906867742539e-05
+        ],
+        [
+          0.7536845041275024,
+          1.7145695520401,
+          1.1433985067367554
+        ]
+      ],
+      "profile": "vehicle-wreck",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "typed snap anchors",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "floor-surface"
+      ],
+      "role": "burned-out-vehicle",
+      "interaction_state": "proposed",
+      "rotation": "free yaw",
+      "source_vehicle": "ggbot-02-car2",
+      "source_creator": "GGBotNet",
+      "source_mesh_sha256": "c7134a010b108865281321bf2ee7f9662e4118ba537bebc3b2117bc766c9f0e5",
+      "source_scale": 0.52
+    },
+    {
+      "id": "city-wreck-kenney-truck-green-burnt",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-vehicle-wrecks/city-wreck-kenney-truck-green-burnt/city-wreck-kenney-truck-green-burnt.glb",
+      "sha256": "cd7b384936a690fb68b10a693658601042a32afc6d539fa0aa6b25dc068de86d",
+      "license": "CC0-1.0 derivative",
+      "tags": [
+        "transport"
+      ],
+      "bounds": [
+        [
+          -0.43584997782707213,
+          -0.8628849817276001,
+          -0.0001
+        ],
+        [
+          0.43584997782707213,
+          0.8628849817276001,
+          1.056357963180542
+        ]
+      ],
+      "profile": "vehicle-wreck",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "typed snap anchors",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "floor-surface"
+      ],
+      "role": "burned-out-vehicle",
+      "interaction_state": "proposed",
+      "rotation": "free yaw",
+      "source_vehicle": "truck-green",
+      "source_creator": "Kenney",
+      "source_mesh_sha256": "a322288e2dbdc56b126751951451cf5d3014f5b04232fa66e84b74d1a941f9f4",
+      "source_scale": 1.05
+    },
+    {
+      "id": "city-wreck-kenney-truck-grey-burnt",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/city-vehicle-wrecks/city-wreck-kenney-truck-grey-burnt/city-wreck-kenney-truck-grey-burnt.glb",
+      "sha256": "4fa6f9a7a4de02bd404ab764433a73863ca8a0988d16f0c71ecbb548378d847d",
+      "license": "CC0-1.0 derivative",
+      "tags": [
+        "transport"
+      ],
+      "bounds": [
+        [
+          -0.43584997782707213,
+          -0.8628849817276001,
+          -0.0001
+        ],
+        [
+          0.43584997782707213,
+          0.8628849817276001,
+          1.056357963180542
+        ]
+      ],
+      "profile": "vehicle-wreck",
+      "axis_units": "Blender Z-up, metres",
+      "mount": "typed snap anchors",
+      "build_scope": "editor staging",
+      "anchor_families": [
+        "floor-surface"
+      ],
+      "role": "burned-out-vehicle",
+      "interaction_state": "proposed",
+      "rotation": "free yaw",
+      "source_vehicle": "truck-grey",
+      "source_creator": "Kenney",
+      "source_mesh_sha256": "873e33b96f5c6509c08df3348164c38a5ed2633c34fd3c461df081d446e48737",
+      "source_scale": 1.05
+    },
+    {
+      "id": "vehicle-cab-green",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/vehicle-cabins/vehicle-cab-green/vehicle-cab-green.glb",
+      "sha256": "6b9f3309998f30db87ee445b571faaeae8f58f478b4385f43294e4f5d1ced64b",
+      "license": "project-authoring",
+      "tags": [
+        "transport"
+      ],
+      "bounds": [
+        [
+          -0.3995,
+          0.1845,
+          0.281
+        ],
+        [
+          0.3995,
+          0.789,
+          0.84
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "stock truck cab",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "first-person truck interior",
+      "runtime_state": "built from the VehicleCabin geometry",
+      "source_vehicle": "truck-green",
+      "source_scale": 1.9
+    },
+    {
+      "id": "vehicle-cab-grey",
+      "source": "Malefic Veil",
+      "source_path": "build/candidates/vehicle-cabins/vehicle-cab-grey/vehicle-cab-grey.glb",
+      "sha256": "4ed66a0f6356e7f09269d243f3f77f42b8dbb3c224121de412acd3fd6055db31",
+      "license": "project-authoring",
+      "tags": [
+        "transport"
+      ],
+      "bounds": [
+        [
+          -0.3995,
+          0.1845,
+          0.281
+        ],
+        [
+          0.3995,
+          0.789,
+          0.84
+        ]
+      ],
+      "profile": null,
+      "axis_units": "Blender Z-up, metres",
+      "mount": "stock truck cab",
+      "build_scope": "editor staging",
+      "anchor_families": [],
+      "role": "first-person truck interior",
+      "runtime_state": "built from the VehicleCabin geometry",
+      "source_vehicle": "truck-grey",
+      "source_scale": 1.9
     }
   ]
 }

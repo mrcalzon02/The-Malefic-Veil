@@ -591,6 +591,8 @@ public final class GpuOverlayMenu {
             String status=gameplay.gpuCrewStatus();
             if(status.length()>43)status=status.substring(0,42)+"~";
             skin.font().draw(sprites,status,43,331);
+        }else if(screen==Screen.CONTROLS){
+            skin.font().draw(sprites,"F1 SHOWS OR HIDES GAMEPLAY CONTROLS",43,331);
         }else if(screen==Screen.CRAFT){
             skin.font().draw(sprites,"HOST VALIDATES INGREDIENTS / LOCATION",43,331);
          }else if(screen==Screen.INDUSTRY){

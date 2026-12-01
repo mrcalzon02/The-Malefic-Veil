@@ -1,0 +1,50 @@
+{
+  "vehicle-cab-green": {
+    "id": "vehicle-cab-green",
+    "path": "build/candidates/vehicle-cabins/vehicle-cab-green/vehicle-cab-green.glb",
+    "exterior": "truck-green",
+    "role": "driver and passenger cabin",
+    "category": "vehicle-cabin",
+    "placement_kind": "snap-component",
+    "native_source_scale": 1.9,
+    "plot_id": "plot-5",
+    "organic": false,
+    "local_bounds_z_up": [
+      [
+        -0.3995,
+        0.1845,
+        0.281
+      ],
+      [
+        0.3995,
+        0.789,
+        0.84
+      ]
+    ],
+    "isolated_atlas_cells": true
+  },
+  "vehicle-cab-grey": {
+    "id": "vehicle-cab-grey",
+    "path": "build/candidates/vehicle-cabins/vehicle-cab-grey/vehicle-cab-grey.glb",
+    "exterior": "truck-grey",
+    "role": "driver and passenger cabin",
+    "category": "vehicle-cabin",
+    "placement_kind": "snap-component",
+    "native_source_scale": 1.9,
+    "plot_id": "plot-5",
+    "organic": false,
+    "local_bounds_z_up": [
+      [
+        -0.3995,
+        0.1845,
+        0.281
+      ],
+      [
+        0.3995,
+        0.789,
+        0.84
+      ]
+    ],
+    "isolated_atlas_cells": true
+  }
+}

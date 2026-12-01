@@ -6,6 +6,12 @@ import java.util.zip.*;
 /** Read the original Kenney Retro Urban Kit 2.0 CC0 ZIP without trusting arbitrary paths. */
 public final class KenneyAssetPack {
     public static final String FILE="retro-urban-kit-2.0.zip";
+    public static final float FOLIAGE_ALPHA_CUTOFF=.40f;
+
+    /** Stock foliage has a cutout silhouette even though the source GLB sets BLEND. */
+    public static boolean isFoliageAtlas(String texture) {
+        return "treeA.png".equals(texture) || "treeB.png".equals(texture);
+    }
     private final Map<String,byte[]> models,textures;
     private static volatile KenneyAssetPack instance;
     private KenneyAssetPack(Map<String,byte[]> m,Map<String,byte[]> t){

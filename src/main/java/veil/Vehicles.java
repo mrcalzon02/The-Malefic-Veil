@@ -51,9 +51,12 @@ public final class Vehicles {
     public synchronized Load cargo(int carId){
         if(carId<0||carId>=cars.size())return null;
         Car car=cars.get(carId);
-        return new Load(car.id,car.cargo,
-            car.cargo==null?(car.id%2==0?"truck-green":"truck-grey"):
-            (car.id%2==0?"truck-green-cargo":"truck-grey-cargo"),car.hp);
+        return new Load(car.id,car.cargo,presentationModel(car.id,car.cargo!=null),car.hp);
+    }
+    /** The body is determined by vehicle ID. Cargo is a separate bed overlay. */
+    public static String presentationModel(int carId,boolean loaded) {
+        String base=carId%2==0?"truck-green":"truck-grey";
+        return loaded?base+"-cargo":base;
     }
     /** Server only: cannot attach cargo while moving, occupied, destroyed, or full. */
     public synchronized boolean loadCargo(int carId,String type){

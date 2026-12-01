@@ -1,0 +1,324 @@
+{
+  "city-wreck-ggbot-01-car-burnt": {
+    "id": "city-wreck-ggbot-01-car-burnt",
+    "path": "build/candidates/city-vehicle-wrecks/city-wreck-ggbot-01-car-burnt/city-wreck-ggbot-01-car-burnt.glb",
+    "role": "burned-out-vehicle",
+    "category": "city-vehicle-wreck",
+    "plot_id": "plot-5",
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "floor-surface"
+      }
+    ],
+    "organic": false,
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "local_bounds_z_up": [
+      [
+        -0.6279302669525146,
+        -1.5955794883728027,
+        -9.999865889543927e-05
+      ],
+      [
+        0.7024072838783264,
+        1.6028002334594726,
+        1.1307889057159424
+      ]
+    ],
+    "source_bounds_z_up": [
+      [
+        -0.6278302669525146,
+        -1.5954794883728027,
+        1.3411045607369942e-09
+      ],
+      [
+        0.7023072838783264,
+        1.6027002334594727,
+        1.1306889057159424
+      ]
+    ],
+    "source": {
+      "artist": "GGBotNet",
+      "license": "CC0-1.0",
+      "archive_sha256": "db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4",
+      "mesh_member": "Car 01/Car.obj",
+      "mesh_sha256": "88de04afe087cd95c1eef048cb97aa1e1207d337a1c5b0b0a2f9a83579963a83",
+      "atlas_member": "Car 01/car.png",
+      "atlas_sha256": "725782405e7b51fa7fae4881fc3045ab4ef65926b3569838dac086abd57f1153",
+      "runtime_source_id": "ggbot-01-car",
+      "source_scale": 0.52,
+      "source_ground_translation_z_m": 0.020346560925245286,
+      "export_placement_scale": 1.0
+    },
+    "removed_source_glazing_faces": [
+      0,
+      1,
+      2,
+      5,
+      13,
+      17,
+      39,
+      40,
+      72,
+      94,
+      95,
+      96,
+      99,
+      107,
+      111,
+      133,
+      134,
+      166
+    ],
+    "surface_authoring": "Native source panel UVs transferred with local heat, plume, soot and oxide fields into a 1024 atlas",
+    "sha256": "c90c96d95e8b67fba6d206dfd3c5643d80e6244b164d3f259fd86a63199b3e29"
+  },
+  "city-wreck-ggbot-02-car2-burnt": {
+    "id": "city-wreck-ggbot-02-car2-burnt",
+    "path": "build/candidates/city-vehicle-wrecks/city-wreck-ggbot-02-car2-burnt/city-wreck-ggbot-02-car2-burnt.glb",
+    "role": "burned-out-vehicle",
+    "category": "city-vehicle-wreck",
+    "plot_id": "plot-5",
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "floor-surface"
+      }
+    ],
+    "organic": false,
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "local_bounds_z_up": [
+      [
+        -0.7536839676856995,
+        -1.682795984840393,
+        -9.999906867742539e-05
+      ],
+      [
+        0.7536845041275024,
+        1.7145695520401,
+        1.1433985067367554
+      ]
+    ],
+    "source_bounds_z_up": [
+      [
+        -0.7535839676856995,
+        -1.682695984840393,
+        9.313225746154785e-10
+      ],
+      [
+        0.7535845041275024,
+        1.7144695520401,
+        1.1432985067367554
+      ]
+    ],
+    "source": {
+      "artist": "GGBotNet",
+      "license": "CC0-1.0",
+      "archive_sha256": "db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4",
+      "mesh_member": "Car 02/Car2.obj",
+      "mesh_sha256": "c7134a010b108865281321bf2ee7f9662e4118ba537bebc3b2117bc766c9f0e5",
+      "atlas_member": "Car 02/car2.png",
+      "atlas_sha256": "b4a4220eff6d0411a774b79446e042aa956defd3ba8ddf3bdef231021f6eac17",
+      "runtime_source_id": "ggbot-02-car2",
+      "source_scale": 0.52,
+      "source_ground_translation_z_m": 0.014052480459213257,
+      "export_placement_scale": 1.0
+    },
+    "removed_source_glazing_faces": [
+      15,
+      16,
+      17,
+      21,
+      22,
+      23,
+      74,
+      75,
+      76,
+      80,
+      81,
+      82
+    ],
+    "surface_authoring": "Native source panel UVs transferred with local heat, plume, soot and oxide fields into a 1024 atlas",
+    "sha256": "a8f49caaa9357ea0a6695913443d7f7b096b6208ce1e27087e16e2faf01167d6"
+  },
+  "city-wreck-kenney-truck-green-burnt": {
+    "id": "city-wreck-kenney-truck-green-burnt",
+    "path": "build/candidates/city-vehicle-wrecks/city-wreck-kenney-truck-green-burnt/city-wreck-kenney-truck-green-burnt.glb",
+    "role": "burned-out-vehicle",
+    "category": "city-vehicle-wreck",
+    "plot_id": "plot-5",
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "floor-surface"
+      }
+    ],
+    "organic": false,
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "local_bounds_z_up": [
+      [
+        -0.43584997782707213,
+        -0.8628849817276001,
+        -0.0001
+      ],
+      [
+        0.43584997782707213,
+        0.8628849817276001,
+        1.056357963180542
+      ]
+    ],
+    "source_bounds_z_up": [
+      [
+        -0.43574997782707214,
+        -0.8627849817276001,
+        0.0
+      ],
+      [
+        0.43574997782707214,
+        0.8627849817276001,
+        1.056257963180542
+      ]
+    ],
+    "source": {
+      "artist": "Kenney",
+      "license": "CC0-1.0",
+      "archive_sha256": "19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca",
+      "mesh_member": "Models/GLB format/truck-green.glb",
+      "mesh_sha256": "a322288e2dbdc56b126751951451cf5d3014f5b04232fa66e84b74d1a941f9f4",
+      "atlas_member": "Models/GLB format/Textures/truck_alien.png",
+      "atlas_sha256": "950f4dcefecb6cd848d3f01ddd08bdef2b4948966c80980a70db71d05e01790c",
+      "runtime_source_id": "truck-green",
+      "source_scale": 1.05,
+      "source_ground_translation_z_m": -0.0,
+      "export_placement_scale": 1.0
+    },
+    "removed_source_glazing_faces": [
+      32,
+      33
+    ],
+    "surface_authoring": "Native source panel UVs transferred with local heat, plume, soot and oxide fields into a 1024 atlas",
+    "sha256": "cd7b384936a690fb68b10a693658601042a32afc6d539fa0aa6b25dc068de86d"
+  },
+  "city-wreck-kenney-truck-grey-burnt": {
+    "id": "city-wreck-kenney-truck-grey-burnt",
+    "path": "build/candidates/city-vehicle-wrecks/city-wreck-kenney-truck-grey-burnt/city-wreck-kenney-truck-grey-burnt.glb",
+    "role": "burned-out-vehicle",
+    "category": "city-vehicle-wreck",
+    "plot_id": "plot-5",
+    "anchors": [
+      {
+        "id": "ground",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tangent": [
+          1,
+          0,
+          0
+        ],
+        "family": "floor-surface"
+      }
+    ],
+    "organic": false,
+    "placement_kind": "snap-component",
+    "isolated_atlas_cells": true,
+    "local_bounds_z_up": [
+      [
+        -0.43584997782707213,
+        -0.8628849817276001,
+        -0.0001
+      ],
+      [
+        0.43584997782707213,
+        0.8628849817276001,
+        1.056357963180542
+      ]
+    ],
+    "source_bounds_z_up": [
+      [
+        -0.43574997782707214,
+        -0.8627849817276001,
+        0.0
+      ],
+      [
+        0.43574997782707214,
+        0.8627849817276001,
+        1.056257963180542
+      ]
+    ],
+    "source": {
+      "artist": "Kenney",
+      "license": "CC0-1.0",
+      "archive_sha256": "19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca",
+      "mesh_member": "Models/GLB format/truck-grey.glb",
+      "mesh_sha256": "873e33b96f5c6509c08df3348164c38a5ed2633c34fd3c461df081d446e48737",
+      "atlas_member": "Models/GLB format/Textures/truck.png",
+      "atlas_sha256": "8723c1749ed288288e3f2e6657a73fae7bc181406ee3734904d3e1ff5483f18e",
+      "runtime_source_id": "truck-grey",
+      "source_scale": 1.05,
+      "source_ground_translation_z_m": -0.0,
+      "export_placement_scale": 1.0
+    },
+    "removed_source_glazing_faces": [
+      32,
+      33
+    ],
+    "surface_authoring": "Native source panel UVs transferred with local heat, plume, soot and oxide fields into a 1024 atlas",
+    "sha256": "4fa6f9a7a4de02bd404ab764433a73863ca8a0988d16f0c71ecbb548378d847d"
+  }
+}

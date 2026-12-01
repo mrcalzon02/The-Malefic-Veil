@@ -5,6 +5,8 @@
 | Image | Asset / view | Review status | Pixels |
 |---|---|---|---|
 | [<img src="images/weapon-refinement/checkpoint-01/overview.png" width="180" alt="checkpoint-01 overview">](images/weapon-refinement/checkpoint-01/overview.png) | checkpoint-01 / overview | OVERVIEW_OR_HISTORICAL_STUDY | 1280Ã—820 |
+| [<img src="images/weapon-refinement/live/gpu-combat-arsenal-ossuary-and-reliquary.png" width="180" alt="live gpu-combat-arsenal-ossuary-and-reliquary">](images/weapon-refinement/live/gpu-combat-arsenal-ossuary-and-reliquary.png) | live / gpu-combat-arsenal-ossuary-and-reliquary | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/weapon-refinement/live/gpu-combat-arsenal-vesper-and-reliquary.png" width="180" alt="live gpu-combat-arsenal-vesper-and-reliquary">](images/weapon-refinement/live/gpu-combat-arsenal-vesper-and-reliquary.png) | live / gpu-combat-arsenal-vesper-and-reliquary | LIVE_RENDER_STUDY | 1280Ã—720 |
 | [<img src="images/weapon-refinement/w01-vesper-finish-r3/clay.png" width="180" alt="w01-vesper-finish-r3 clay">](images/weapon-refinement/w01-vesper-finish-r3/clay.png) | w01-vesper-finish-r3 / clay | ROUGH_STAGE_PASS | 896Ã—640 |
 | [<img src="images/weapon-refinement/w01-vesper-finish-r3/closeup.png" width="180" alt="w01-vesper-finish-r3 closeup">](images/weapon-refinement/w01-vesper-finish-r3/closeup.png) | w01-vesper-finish-r3 / closeup | ROUGH_STAGE_PASS | 896Ã—640 |
 | [<img src="images/weapon-refinement/w01-vesper-finish-r3/front.png" width="180" alt="w01-vesper-finish-r3 front">](images/weapon-refinement/w01-vesper-finish-r3/front.png) | w01-vesper-finish-r3 / front | ROUGH_STAGE_PASS | 896Ã—640 |

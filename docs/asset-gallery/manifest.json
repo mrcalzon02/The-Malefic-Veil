@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "scope": "Authored construction test renders",
-  "image_count": 2106,
-  "total_bytes": 1198982942,
+  "image_count": 2108,
+  "total_bytes": 1200347994,
   "status_counts": {
     "OVERVIEW_OR_HISTORICAL_STUDY": 232,
     "ROUGH_STAGE_PASS": 522,
     "REJECTED": 465,
     "UNREVIEWED": 672,
+    "LIVE_RENDER_STUDY": 8,
     "ART_REVIEW_REQUIRED": 200,
     "GENERATED_LAYOUT_STUDY": 4,
-    "STAGED_LAYOUT_STUDY": 5,
-    "LIVE_RENDER_STUDY": 6
+    "STAGED_LAYOUT_STUDY": 5
   },
   "images": [
     {
@@ -20050,6 +20050,32 @@
       "status": "OVERVIEW_OR_HISTORICAL_STUDY",
       "view": "overview",
       "asset_id": "checkpoint-01"
+    },
+    {
+      "source": "previews/weapon-refinement/live/gpu-combat-arsenal-ossuary-and-reliquary.png",
+      "file": "images/weapon-refinement/live/gpu-combat-arsenal-ossuary-and-reliquary.png",
+      "group": "weapon-refinement",
+      "faction": "shared",
+      "sha256": "1a7e5d9253fbcb23dcde90d7fd92313f021736f63c370d3297f863932574d72a",
+      "bytes": 698755,
+      "width": 1280,
+      "height": 720,
+      "status": "LIVE_RENDER_STUDY",
+      "view": "gpu-combat-arsenal-ossuary-and-reliquary",
+      "asset_id": "live"
+    },
+    {
+      "source": "previews/weapon-refinement/live/gpu-combat-arsenal-vesper-and-reliquary.png",
+      "file": "images/weapon-refinement/live/gpu-combat-arsenal-vesper-and-reliquary.png",
+      "group": "weapon-refinement",
+      "faction": "shared",
+      "sha256": "e490452bbea7feb9e81289270ba114fc4ab0acf970141a381f19ba94b53179d0",
+      "bytes": 666297,
+      "width": 1280,
+      "height": 720,
+      "status": "LIVE_RENDER_STUDY",
+      "view": "gpu-combat-arsenal-vesper-and-reliquary",
+      "asset_id": "live"
     },
     {
       "source": "previews/weapon-refinement/w01-vesper-finish-r3/clay.png",

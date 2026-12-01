@@ -240,7 +240,8 @@ def collect():
             record['status'] = 'GENERATED_LAYOUT_STUDY'
         elif (
             (group == 'city-sections' and (
-                rel.parts[1] == 'runtime-buildings' or rel.parts[1:3] == ('vehicle-cabins', 'live')
+                rel.parts[1] in ('runtime-buildings', 'runtime-interiors', 'runtime-day-night') or
+                rel.parts[1:3] == ('vehicle-cabins', 'live')
             )) or
             (group == 'weapon-refinement' and rel.parts[1] == 'live')
         ):

@@ -856,6 +856,14 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         font.draw(sprites,Integer.toString(value),74,top,27,Align.right,false);
         menu.progress(sprites,111,top-12,51,value/100f);
     }
+    private void drawHudTooltip(String text,float bottom){
+        hudText.setText(font,text);
+        float width=Math.min(renderWidth-32,Math.max(112,hudText.width+24));
+        float left=(renderWidth-width)/2;
+        menu.tooltip(sprites,left,bottom,width,26);
+        font.draw(sprites,text,left+10,bottom+18,0,text.length(),width-20,
+            Align.center,false,"...");
+    }
     private void drawLiveHud(MaleficVeil.GpuFrame frame){
         boolean driving=frame.driverEye()!=null;
         boolean panelOpen=frame.inventory()||frame.skills()||frame.arsenalMenu()||
@@ -891,20 +899,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     "  SCRAP "+frame.scrap(),left+9,367);
                 if(!field.isEmpty())font.draw(sprites,field,left+9,351);
                 menu.marker(sprites,renderWidth/2f-4,HEIGHT/2f-4);
-                if(!frame.interactPrompt().isBlank()){
-                    hudText.setText(font,frame.interactPrompt());
-                    float width=Math.min(renderWidth-16,Math.max(128,hudText.width+22));
-                    float promptLeft=(renderWidth-width)/2;
-                    menu.tooltip(sprites,promptLeft,HEIGHT/2f-39,width,27);
-                    font.draw(sprites,frame.interactPrompt(),promptLeft+9,HEIGHT/2f-20,
-                        0,frame.interactPrompt().length(),width-18,Align.center,false,"...");
-                }
+                if(!frame.interactPrompt().isBlank())
+                    drawHudTooltip(frame.interactPrompt(),HEIGHT/2f-39);
             }
         }
-        if(!frame.notice().isBlank()){
-            menu.tooltip(sprites,8,HEIGHT/2f+29,Math.min(renderWidth-16,450),30);
-            font.draw(sprites,frame.notice(),16,HEIGHT/2f+49);
-        }
+        if(!frame.notice().isBlank())drawHudTooltip(frame.notice(),HEIGHT-93);
         if(!frame.connected()){
             menu.frame(sprites,178,HEIGHT/2f+13,285,39);
             font.draw(sprites,"HOST CONNECTION LOST",194,HEIGHT/2f+38);

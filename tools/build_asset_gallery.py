@@ -238,6 +238,12 @@ def collect():
             record['status'] = 'REJECTED'
         elif group == 'city-sections' and rel.parts[1] in ('runtime', 'runtime-layout'):
             record['status'] = 'GENERATED_LAYOUT_STUDY'
+        elif group == 'city-sections' and rel.parts[1:3] == ('vehicle-cabins', 'live'):
+            record['status'] = 'LIVE_RENDER_STUDY'
+        elif group == 'city-sections' and (
+            rel.parts[1] == 'street-wear-study' or rel.parts[1:3] == ('vehicle-cabins', 'drive-poses')
+        ):
+            record['status'] = 'STAGED_LAYOUT_STUDY'
         records.append(record)
 
     return records
@@ -410,7 +416,7 @@ def write_pages(manifest):
 
             page[4:4] = ['Rejected scale study. The wide facade used a low fence piece. The original images are retained as review history. The corrected building and vehicle studies are in [city sections](city-sections.md).', '']
         if group == 'city-sections':
-            page[4:4] = ['This collection shows Blender previews of city section candidates, the ground plan for the host-generated layout, and 3D views rendered from game placement data. The placement views use seed 20261020. Civic and workshop assemblies share 3 m building bays. The furnished interiors and diner and fuel-stop corner use selected CC0 Beckenburg and Kenney pieces. Staged review holds and rejected source studies remain visible.', '']
+            page[4:4] = ['This collection shows Blender previews of city section candidates, the ground plan for the host-generated layout, and 3D views rendered from game placement data. The placement views use seed 20261020. Civic and workshop assemblies share 3 m building bays. The street wear studies pair original floor decals and physical refuse with variants of the stock vehicles. The furnished interiors and diner and fuel-stop corner use selected CC0 Beckenburg and Kenney pieces. Staged review holds and rejected source studies remain visible.', '']
 
         for r in items:
 

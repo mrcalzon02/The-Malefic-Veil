@@ -2,7 +2,7 @@
   "schema_version": 1,
   "scope": "Authored construction test renders",
   "image_count": 2106,
-  "total_bytes": 1198983701,
+  "total_bytes": 1198982942,
   "status_counts": {
     "OVERVIEW_OR_HISTORICAL_STUDY": 232,
     "ROUGH_STAGE_PASS": 522,
@@ -30498,8 +30498,8 @@
       "file": "images/city-sections/vehicle-cabins/live/gpu-control-footer-on-foot-default.png",
       "group": "city-sections",
       "faction": "shared",
-      "sha256": "f711424fa9607b54a52d13892a29463914da69aa48ef96ba75b8186465865f36",
-      "bytes": 489877,
+      "sha256": "4d7733fca4220f1ac17db31cea208e13068ff3e7ff1405e4ad43135ff33528db",
+      "bytes": 489118,
       "width": 1280,
       "height": 720,
       "status": "LIVE_RENDER_STUDY",
@@ -32777,6 +32777,19 @@
       "asset_id": "city-section-b-flat-window",
       "asset_sha256": "a07179b9b61ba47952ddd5b9f14c8773829723c929f13884d25ad334c394e1e9",
       "render_sha256": "91a38b8640b717456c864ef312aa31bc328f2aac8d93f2c9eb43305b3f29838f"
+    },
+    {
+      "source": "previews/city-sections/vehicle-cabins/live/gpu-control-footer-on-foot-default.png",
+      "file": "images/history/f711424fa9607b54a52d13892a29463914da69aa48ef96ba75b8186465865f36.png",
+      "group": "city-sections",
+      "faction": "shared",
+      "sha256": "f711424fa9607b54a52d13892a29463914da69aa48ef96ba75b8186465865f36",
+      "bytes": 489877,
+      "width": 1280,
+      "height": 720,
+      "status": "SUPERSEDED_LIVE_RENDER_STUDY",
+      "view": "gpu-control-footer-on-foot-default",
+      "asset_id": "live"
     }
   ],
   "review_note": "ROUGH_STAGE_PASS is a hash-matched automated gate and agent art review; it does not mean final user approval. Overviews and earlier studies are not promoted by association."

@@ -246,6 +246,7 @@ jobs:
           jar cfm build/MaleficVeil.jar build/manifest.mf -C build/classes .
           jar uf build/MaleficVeil.jar -C assets/game kenney
           jar uf build/MaleficVeil.jar -C assets/game ggbot
+          jar uf build/MaleficVeil.jar -C assets/game arsenal -C assets/game arsenal-refined-approved data/weapon-refinement-progress.json
           jar tf build/MaleficVeil.jar | grep 'kenney/retro-urban-kit-2.0.zip'
       - name: Validate self-contained runnable JAR model resources
         shell: bash
@@ -253,6 +254,7 @@ jobs:
           cd build
           java -Djava.awt.headless=true -cp MaleficVeil.jar veil.UrbanAssetTest
           java -Djava.awt.headless=true -cp MaleficVeil.jar veil.GGBotCarPackTest
+          java -Djava.awt.headless=true -cp MaleficVeil.jar veil.ArsenalAssetTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:

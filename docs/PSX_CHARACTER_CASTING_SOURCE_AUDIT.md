@@ -3,6 +3,9 @@ Source: connected Google Drive `Characters_psx_1.2.zip`, file ID `1Dd6RWVvV1qUGT
 
 **Distinguish three facts:** the FBX **file exists** (verified against the ZIP), the file **looks right** (NOT YET verified by 3D render), and the file **can legally and technically ship** (NOT YET verified). Nothing in this document claims conversion, rig function, rights clearance, game deployment, or a canonical finished cast.
 
+The [local runtime cast](PSX_CHARACTERS_RUNTIME.md) records the later
+visual integration and conversion of these source models.
+
 ## Source-backed initial casting shortlist
 
 All names below are literal filenames inside `Characters_psx_1.2/Characters_psx_02/Models/No-Rig/`; rigged counterparts are present in the archive category, but must be matched, skeleton-tested and visually rendered before promotion. The assignment is a **provisional casting target**, not a visual approval.

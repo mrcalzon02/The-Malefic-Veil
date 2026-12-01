@@ -19,6 +19,8 @@ public final class PropRenderer {
     private static final double FOV=1.18, TAN=Math.tan(FOV/2);
     private static final int FOLIAGE_SHADE_STEPS=16;
     private static final Map<String,BufferedImage[]> FOLIAGE_IMAGES=new HashMap<>();
+    private static final Set<String> ARSENAL_MODELS=Arrays.stream(ArsenalCatalog.WEAPONS)
+        .map(ArsenalCatalog.Weapon::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private int drawDistance=76, highDetailDistance=32, meshBudget=300;
     private double eyeHeight=1.65, pitch=0;
     public void setCamera(double height,double angle){
@@ -131,6 +133,8 @@ public final class PropRenderer {
             if(mesh==null)continue;
             if(meshCount>=meshBudget)break;
             meshCount++;
+            boolean authoredAtlas=ARSENAL_MODELS.contains(placement.model())||
+                PsxCharacterMeshes.isImported(placement.model());
             double yaw=placement.heading(),cy=Math.cos(yaw),sy=Math.sin(yaw);
             // Preserve every triangle of licensed source meshes, even at a distance.
             int faceStep=1;
@@ -178,9 +182,10 @@ public final class PropRenderer {
                 if(KenneyAssetPack.isFoliageAtlas(surface.texture())){
                     try{atlas=foliageImage(surface.texture(),shade);}
                     catch(IOException e){throw new IllegalStateException("Broken original foliage PNG",e);}
-                }else if(surface.texture()!=null&&surface.texture().startsWith("ggbot-")){
+                }else if(surface.texture()!=null&&
+                    (authoredAtlas||surface.texture().startsWith("ggbot-"))){
                     try{atlas=mesh.textureImage(surface.texture());}
-                    catch(IOException e){throw new IllegalStateException("Broken GGBot PNG atlas",e);}
+                    catch(IOException e){throw new IllegalStateException("Broken model PNG atlas: "+placement.model(),e);}
                 }
                 faces.add(new Face(sx,screenY,(r<<16)|(green<<8)|blue,
                     meanDepth/3,placement.opacity()*surface.opacity(),surface,atlas,shade));

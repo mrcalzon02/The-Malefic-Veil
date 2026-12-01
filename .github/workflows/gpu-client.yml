@@ -10,6 +10,8 @@ on:
       - 'src/main/java/dev/mrcalzon/water/**'
       - 'assets/game/kenney/**'
       - 'assets/game/arsenal/**'
+      - 'assets/game/arsenal-refined-approved/**'
+      - 'data/weapon-refinement-progress.json'
       - 'assets/game/aircraft/**'
       - 'tools/render_item_portraits.py'
       - '.github/workflows/gpu-client.yml'

@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
+import com.badlogic.gdx.math.Matrix3;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Vector3;
 import veil.*;
@@ -74,6 +75,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         uniform float u_weatherRain;
         uniform float u_weatherSnow;
         uniform int u_roofVisibilityAudit;
+        uniform int u_viewModel;
+        uniform mat3 u_viewModelNormal;
         uniform sampler2D u_diffuse;
         uniform int u_textured;
         uniform int u_alphaMode;
@@ -99,6 +102,16 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     vec4(1.0,0.0,0.0,1.0);
                 return;
             }
+            vec3 sourceColor=v_color.rgb*diffuse.rgb;
+            if(u_viewModel!=0){
+                vec3 normal=normalize(u_viewModelNormal*v_normal);
+                float key=max(0.0,dot(normal,normalize(vec3(-.49,.76,.70))));
+                float fill=max(0.0,dot(normal,normalize(vec3(.72,.16,.34))));
+                vec3 light=vec3(.81,.83,.87)+vec3(.60,.52,.43)*key+vec3(.18,.21,.28)*fill;
+                vec3 visible=pow(sourceColor,vec3(.78))*light;
+                fragColor=vec4(min(visible,vec3(1.0)),u_alphaMode==1?1.0:alpha);
+                return;
+            }
             float warm=0.0;
             for(int i=0;i<8;i++){
                 if(i>=u_lightCount)break;
@@ -110,7 +123,6 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             // Ambient daylight and real sourced streetlight pools: no fake
             // emissive cubes, and at most eight lights tested per fragment.
             vec3 brightness=u_dayTint*u_ambient+vec3(1.00,0.73,0.46)*warm;
-            vec3 sourceColor=v_color.rgb*diffuse.rgb;
             // The original host-published weather colors actual licensed 3D
             // material surfaces; a roof triangle ray protects covered props.
             float wet=clamp(u_weatherRain,0.0,1.0)*v_exposure;
@@ -210,7 +222,15 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private World world;
     private UrbanScene scene;
     private ShaderProgram shader;
-    private PerspectiveCamera camera;
+    private PerspectiveCamera camera, weaponCamera;
+    private final Matrix4 weaponProjection=new Matrix4();
+    private final Matrix4 weaponPlacement=new Matrix4();
+    private final Matrix4 weaponPart=new Matrix4();
+    private final Matrix4 posedWeaponPart=new Matrix4();
+    private final Matrix3 weaponNormal=new Matrix3();
+    private final float[] heldPose={0,0,0,1,1,0,0};
+    private int lastWeapon=-1, lastWeaponAction;
+    private long lastWeaponActionAt, weaponMotionStart;
     private FrameBuffer framebuffer;
     private int renderWidth=WIDTH;
     private SpriteBatch sprites;
@@ -408,7 +428,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     /** One uploaded mesh per material, with separate transparent pane planes. */
     private void uploadGeometry(String id,GlbMesh source,int initialCapacity){
         // Uploaded meshes also support editor-authored overlay instances.
-        int capacity=Math.max(2048,initialCapacity+2048);
+        int capacity=initialCapacity==0?1:Math.max(2048,initialCapacity+2048);
 
             Map<MaterialGroup,List<GlbMesh.Surface>> groups=new LinkedHashMap<>();
             for(GlbMesh.Surface surface:source.surfaces())
@@ -536,6 +556,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
         camera=new PerspectiveCamera(72,renderWidth,HEIGHT);
         camera.near=0.08f;camera.far=300f;
+        weaponCamera=new PerspectiveCamera(54,renderWidth,HEIGHT);
+        weaponCamera.near=.04f;
+        weaponCamera.far=5f;
         framebuffer=new FrameBuffer(Pixmap.Format.RGBA8888,renderWidth,HEIGHT,true);
         sprites=new SpriteBatch();
         Pixmap weatherDot=new Pixmap(1,1,Pixmap.Format.RGBA8888);
@@ -748,7 +771,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             for(var instance:observed.dynamic()){
                 double distance=Math.hypot(instance.x()-observed.x(),
                     instance.y()-observed.z());
-                if(instance.model().equals("enemy-walker")&&distance<16)
+                if(PsxCharacterMeshes.isEnemy(instance.model())&&distance<16)
                     danger=true;
                 else if(instance.model().equals("device-field-fire"))
                     fireDistance=Math.min(fireDistance,distance);
@@ -994,28 +1017,50 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             }
         }
     }
-    /** Foreground sourced weapon mesh, drawn as a camera-relative 3D object. */
+    /** The equipped weapon has its own projection and depth buffer range. */
     private void renderLiveWeapon(MaleficVeil.GpuFrame frame){
-        if(frame.dead()||frame.driverEye()!=null||!menu.running())return;
-        String key=ArsenalCatalog.get(frame.weapon()).id();
-        List<GpuModel> weapons=models.get(key);
-        if(weapons==null)throw new IllegalStateException("Missing GPU weapon mesh "+key);
-        double facing=heading;
-        UrbanScene.ModelInstance held=new UrbanScene.ModelInstance(key,
-            x+Math.cos(facing)*.65-Math.sin(facing)*.30,
-            y+Math.sin(facing)*.65+Math.cos(facing)*.30,
-            facing-Math.PI/2,.82,1,cameraHeight-.66);
-        FloatList one=new FloatList();
-        one.append(held,0);
-        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
-        shader.bind();
-        shader.setUniformf("u_fogFar",280f);
-        shader.setUniformf("u_weatherRain",0f);
-        shader.setUniformf("u_weatherSnow",0f);
-        for(GpuModel weapon:weapons){
-            renderMaterial(weapon,one.values,0,one.size);
+        if(frame.dead()||frame.driverEye()!=null||!menu.running()||
+           (gameplayMenu!=null&&!gameplayMenu.active()))return;
+        int weapon=frame.weapon();
+        var state=frame.arsenalState();
+        int action=state==null?0:state.action();
+        long actionAt=state==null?0:state.actionAt();
+        long now=System.nanoTime()/1_000_000;
+        if(lastWeapon!=weapon||lastWeaponAction!=action||lastWeaponActionAt!=actionAt){
+            lastWeapon=weapon;
+            lastWeaponAction=action;
+            lastWeaponActionAt=actionAt;
+            weaponMotionStart=now;
         }
-        shader.setUniformf("u_fogFar",visualDistance);
+        var definition=ArsenalCatalog.get(weapon);
+        long age=action==3?definition.reloadMs()-state.reloadRemaining():now-weaponMotionStart;
+        var motion=ArsenalMeshes.motion(weapon,action,age);
+        RigidGlb source=ArsenalMeshes.authored(weapon);
+        var parts=source.parts();
+        float[][] transforms=source.transforms(motion.clip(),motion.progress());
+        float[] bounds=source.rest().bounds();
+        float scale=Math.min(1.6f,.92f/Math.max(.25f,bounds[5]-bounds[2]));
+        weaponCamera.viewportWidth=renderWidth;
+        weaponCamera.update();
+        weaponPlacement.setToTranslation(.28f,-.24f-bounds[4]*scale*.35f,
+            -.55f+bounds[2]*scale).rotate(Vector3.Y,104).scale(scale,scale,scale);
+
+        // Keep front/back occlusion within the weapon when the world is close.
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDepthMask(true);
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT);
+        shader.bind();
+        shader.setUniformi("u_viewModel",1);
+        for(int part=0;part<parts.size();part++){
+            String key="held:"+definition.id()+":"+part;
+            if(!models.containsKey(key))uploadGeometry(key,parts.get(part),0);
+            posedWeaponPart.set(weaponPlacement).mul(weaponPart.set(transforms[part]));
+            weaponProjection.set(weaponCamera.combined).mul(posedWeaponPart);
+            shader.setUniformMatrix("u_projView",weaponProjection);
+            shader.setUniformMatrix("u_viewModelNormal",weaponNormal.set(posedWeaponPart).inv().transpose());
+            for(GpuModel component:models.get(key))renderMaterial(component,heldPose,0,7);
+        }
+        shader.setUniformi("u_viewModel",0);
     }
     /** Editor models are real licensed GLBs from the shared GPU source loader. */
     private void ensureAuthoringModel(String id){

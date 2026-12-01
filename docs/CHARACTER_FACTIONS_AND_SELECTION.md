@@ -1,5 +1,9 @@
 # Character selection and faction implementation — The Malefic Veil
 
+The [local runtime cast](PSX_CHARACTERS_RUNTIME.md) now uses the selected
+Characters PSX 1.2 models for the Lost and faction NPCs. The appearance
+registry below still describes player selection and authority.
+
 ## Three factions
 
 The world has been driven mad by an eldritch invasion. The living are not clean heroic archetypes: everyone has adapted to horrors beyond reason. Faction identity must be readable at PSX resolution and across varied LOD distances, distinct from combat class or character ownership.

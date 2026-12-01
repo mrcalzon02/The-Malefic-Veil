@@ -8,7 +8,7 @@ import java.util.*;
 
 /**
  * Minimal actual glTF 2.0 GLB triangle reader for static PSX geometry.
- * Coordinates: glTF X,Y(up),Z. Mesh and base-color materials. No skinning or node transforms.
+ * Coordinates: glTF X,Y(up),Z. Static reads expose literal mesh geometry.
  * Rejects malformed/truncated assets; never executes content from a GLB.
  */
 public final class GlbMesh {
@@ -184,33 +184,37 @@ public final class GlbMesh {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String,Object> obj(Object v)throws IOException {
+    static Map<String,Object> obj(Object v)throws IOException {
         if(!(v instanceof Map<?,?> m))throw new IOException("Expected GLB JSON object");
         return (Map<String,Object>)m;
     }
     @SuppressWarnings("unchecked")
-    private static List<Object> list(Object v)throws IOException {
+    static List<Object> list(Object v)throws IOException {
         if(!(v instanceof List<?> l))throw new IOException("Expected GLB JSON array");
         return (List<Object>)l;
     }
-    private static int num(Object v)throws IOException {
+    static int num(Object v)throws IOException {
         if(!(v instanceof Number n))throw new IOException("Expected GLB JSON number");
         return n.intValue();
     }
-    private static float number(Object v)throws IOException{
+    static float number(Object v)throws IOException{
         if(!(v instanceof Number n))throw new IOException("Expected float");
         return n.floatValue();
     }
-    private static Object get(List<Object> list,int index)throws IOException {
+    static Object get(List<Object> list,int index)throws IOException {
         if(index<0||index>=list.size())throw new IOException("Accessor out of bounds");
         return list.get(index);
     }
-    private static int val(Map<String,Object> m,String k,int fallback)throws IOException {
+    static int val(Map<String,Object> m,String k,int fallback)throws IOException {
         return m.containsKey(k)?num(m.get(k)):fallback;
     }
     @FunctionalInterface public interface TextureSource{byte[] open(String name)throws IOException;}
     public static GlbMesh read(byte[] file)throws IOException{return read(file,null);}
     public static GlbMesh read(byte[] file,TextureSource source)throws IOException {
+        return geometry(document(file),source,false).get(0);
+    }
+    record Document(Map<String,Object> root,byte[] bin) {}
+    static Document document(byte[] file)throws IOException {
         if(file.length<28||file.length>100_000_000)throw new IOException("Invalid GLB size");
         ByteBuffer glb=ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN);
         if(glb.getInt()!=0x46546c67||glb.getInt()!=2||glb.getInt()!=file.length)
@@ -224,7 +228,11 @@ public final class GlbMesh {
             else if(type==0x004e4942&&bin==null)bin=body;
         }
         if(glb.hasRemaining()||json==null||bin==null)throw new IOException("Missing JSON/BIN chunk");
-        Map<String,Object> root=obj(new Parser(new String(json,StandardCharsets.UTF_8).trim()).parse());
+        return new Document(obj(new Parser(new String(json,StandardCharsets.UTF_8).trim()).parse()),bin);
+    }
+    static List<GlbMesh> geometry(Document document,TextureSource source,boolean split)throws IOException {
+        var root=document.root();
+        byte[] bin=document.bin();
         List<Object> accessors=list(root.get("accessors"));
         List<Object> views=list(root.get("bufferViews"));
         List<Object> meshes=list(root.get("meshes"));
@@ -234,12 +242,23 @@ public final class GlbMesh {
         Map<String,Integer> palette=new HashMap<>();
         Map<String,java.awt.image.BufferedImage> sourceImages=new HashMap<>();
         Map<String,byte[]> embeddedImages=new HashMap<>();
+        Map<Integer,String> embeddedTextureKeys=new HashMap<>();
         List<Triangle> triangles=new ArrayList<>();
         List<Surface> surfaces=new ArrayList<>();
         float[] bounds={Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,
             Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY};
+        List<GlbMesh> parts=new ArrayList<>();
+        int triangleTotal=0;
         ByteBuffer data=ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN);
         for(Object mesh:meshes){
+            if(split){
+                triangles.clear();
+                surfaces.clear();
+                for(int axis=0;axis<3;axis++){
+                    bounds[axis]=Float.POSITIVE_INFINITY;
+                    bounds[axis+3]=Float.NEGATIVE_INFINITY;
+                }
+            }
             for(Object primitive:list(obj(mesh).get("primitives"))){
                 Map<String,Object> prim=obj(primitive);
                 if(val(prim,"mode",4)!=4)continue; // Only TRIANGLES
@@ -298,7 +317,8 @@ public final class GlbMesh {
                         if(params.containsKey("baseColorTexture")){
                             int texId=num(obj(params.get("baseColorTexture")).get("index"));
                             Map<String,Object> ref=obj(get(textures,texId));
-                            Map<String,Object> image=obj(get(images,val(ref,"source",0)));
+                            int imageIndex=val(ref,"source",0);
+                            Map<String,Object> image=obj(get(images,imageIndex));
                             String uri=String.valueOf(image.getOrDefault("uri",""));
                             if(source!=null&&uri.startsWith("Textures/")&&uri.lastIndexOf('/')==8&&uri.endsWith(".png")){
                                 String tex=uri.substring(9);
@@ -316,14 +336,19 @@ public final class GlbMesh {
                                     sourceImages.put(tex,imageData);
                                 }
                             }else if(image.containsKey("bufferView")&&"image/png".equals(image.get("mimeType"))){
-                                byte[] bytes=readEmbeddedPng(image,views,bin);
-                                String tex=embeddedKey(bytes);
-                                if(!embeddedImages.containsKey(tex)){
-                                    java.awt.image.BufferedImage decoded=javax.imageio.ImageIO.read(new ByteArrayInputStream(bytes));
-                                    if(decoded==null)throw new IOException("Invalid GLB PNG pixels");
-                                    embeddedImages.put(tex,bytes);
-                                    sourceImages.put(tex,decoded);
-                                    palette.put(tex,samplePalette(decoded));
+                                String tex=embeddedTextureKeys.get(imageIndex);
+                                if(tex==null){
+                                    byte[] bytes=readEmbeddedPng(image,views,bin);
+                                    tex=embeddedKey(bytes);
+                                    embeddedTextureKeys.put(imageIndex,tex);
+                                    if(!embeddedImages.containsKey(tex)){
+                                        java.awt.image.BufferedImage decoded=javax.imageio.ImageIO.read(
+                                            new ByteArrayInputStream(bytes));
+                                        if(decoded==null)throw new IOException("Invalid GLB PNG pixels");
+                                        embeddedImages.put(tex,bytes);
+                                        sourceImages.put(tex,decoded);
+                                        palette.put(tex,samplePalette(decoded));
+                                    }
                                 }
                                 rgb=palette.get(tex);faceTexture=tex;
                             }
@@ -404,9 +429,50 @@ public final class GlbMesh {
                         uv==null?0:uv[c][0],uv==null?0:uv[c][1],tint,alphaMode,opacity,alphaCutoff));
                 }
             }
+            if(split){
+                triangleTotal+=triangles.size();
+                parts.add(new GlbMesh(triangles,bounds,surfaces,embeddedImages));
+            }
         }
-        if(triangles.isEmpty()||triangles.size()>500_000)throw new IOException("GLB has no usable triangles");
-        return new GlbMesh(triangles,bounds,surfaces,embeddedImages);
+        if(!split){
+            triangleTotal=triangles.size();
+            parts.add(new GlbMesh(triangles,bounds,surfaces,embeddedImages));
+        }
+        if(triangleTotal==0||triangleTotal>500_000)throw new IOException("GLB has no usable triangles");
+        return List.copyOf(parts);
+    }
+
+    /** Keep each original material and UV while positioning rigid component geometry. */
+    static GlbMesh combineRigid(List<GlbMesh> meshes,float[][] transforms){
+        List<Surface> combined=new ArrayList<>();
+        Map<String,byte[]> images=new HashMap<>();
+        float[] bounds={Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY};
+        for(int i=0;i<meshes.size();i++){
+            GlbMesh mesh=meshes.get(i);
+            images.putAll(mesh.embeddedTextures);
+            float[] m=transforms[i];
+            for(Surface surface:mesh.surfaces){
+                Triangle t=surface.triangle();
+                float[] a=point(m,bounds,t.ax,t.ay,t.az);
+                float[] b=point(m,bounds,t.bx,t.by,t.bz);
+                float[] c=point(m,bounds,t.cx,t.cy,t.cz);
+                Triangle moved=new Triangle(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2],t.rgb);
+                combined.add(new Surface(moved,surface.texture,surface.au,surface.av,surface.bu,
+                    surface.bv,surface.cu,surface.cv,surface.tintRgb,surface.alphaMode,
+                    surface.opacity,surface.alphaCutoff));
+            }
+        }
+        return new GlbMesh(combined.stream().map(Surface::triangle).toList(),bounds,combined,images);
+    }
+    private static float[] point(float[] m,float[] bounds,float x,float y,float z){
+        float[] p=new float[3];
+        for(int axis=0;axis<3;axis++){
+            p[axis]=m[axis]*x+m[axis+4]*y+m[axis+8]*z+m[axis+12];
+            bounds[axis]=Math.min(bounds[axis],p[axis]);
+            bounds[axis+3]=Math.max(bounds[axis+3],p[axis]);
+        }
+        return p;
     }
     private static float alphaValue(Object value)throws IOException {
         float alpha=number(value);
@@ -450,13 +516,13 @@ public final class GlbMesh {
         if(total==0)return 0x7f8084;
         return ((int)(r/total)<<16)|((int)(g/total)<<8)|(int)(b/total);
     }
-    private static int stride(Map<String,Object> accessor,List<Object> views,int width)throws IOException {
+    static int stride(Map<String,Object> accessor,List<Object> views,int width)throws IOException {
         Map<String,Object> view=obj(get(views,num(accessor.get("bufferView"))));
         int value=val(view,"byteStride",width);
         if(value<width||value>1024)throw new IOException("Bad buffer stride");
         return value;
     }
-    private static int offset(Map<String,Object> accessor,List<Object> views,int length,int width)throws IOException {
+    static int offset(Map<String,Object> accessor,List<Object> views,int length,int width)throws IOException {
         Map<String,Object> view=obj(get(views,num(accessor.get("bufferView"))));
         int start=val(view,"byteOffset",0)+val(accessor,"byteOffset",0);
         int step=stride(accessor,views,width);
@@ -467,7 +533,7 @@ public final class GlbMesh {
     }
 
     /** Strict bounded object/array/number/string parser. No external JSON dependency. */
-    private static final class Parser {
+    static final class Parser {
         private final String text;
         private int i;
         Parser(String text){this.text=text;}

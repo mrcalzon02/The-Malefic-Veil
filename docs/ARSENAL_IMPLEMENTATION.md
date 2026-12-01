@@ -1,6 +1,10 @@
 # Functional arsenal and base progression
 
-The approved primitive weapons are the working art. Modest bevels, shared textures and rigid component animation are sufficient for this phase; detailed kitbash replacement is deferred.
+The live client draws the authored GLBs for all 32 weapons. It selects the nine
+refined models by SHA-256 from the tracked review catalog and uses the working
+GLBs for the other slots. OpenGL draws the held weapon in a camera-relative pass
+and samples the GLB's rigid action clips. World drops share the selected models
+at their world scale. The Java2D renderer projects the same authored geometry.
 
 The first **eight** weapons (Vesper through Furnace Organ) may appear as world weapon loot. A player starts with Vesper. The remaining 24 are never random weapon drops: they require a nearby owned, living fabrication bench, its required upgrade tier, a faction recipe and scavenged materials/components. Ammunition and resources are host-owned.
 
@@ -20,8 +24,14 @@ All 32 primary and alternate modes are implemented using bounded hitscan/pellet/
 
 Reload completes after the weapon timer. Switching cancels unfinished reload/charge actions; death cancels them, and active projectiles owned by a dead/disconnected player are removed. Heat limits sustained rotary/beam fire. Cryo applies a short bounded slow. Smoke obscures the local view; vortex fields affect nearby visible projectiles. The current realm snapshot v3 appends the original arsenal account inventory, ammo, research, bench tier and collected loot to the newer cargo-preserving v2 snapshot, while reading older v1/v2 worlds. Permanent faction identity remains in the game's host-owned FactionGroups registry. Solo remains a session game.
 
-Runtime art uses one authored trim texture, modest beveled edges, four rigid clips in each GLB, and matching component poses in Java. The field-core suspension is intentional; conventional attachments retain their blocking mounts. Detailed kitbash replacement, final sound, power-ups and hunger/thirst are outside this run.
+The source GLBs retain their authored textures, component articulation and
+intentional field-core suspension. The live model follows the weapon equipped
+by the host. The first eight weapons retain their existing world-loot rules.
 
-## Faction material pass
+## Earlier component material pass
 
-The original textured component meshes and GLB hierarchy are retained without reshaping. Runtime triangle material variants now use component roles and source luminance rather than flat global color: Unraveled uses patched graphite/oxidized teal/brass; Penitent uses ash charcoal/ceremonial brass/oxblood/ivory; Begotten uses bruised chitin/violet/bioluminescent organ cores. Source GLB binary materials are retained for later export work, and the new Java palette drives both software and GPU world/view meshes.
+The earlier component renderer applied Java palette variants to its triangle
+meshes. Unraveled used patched graphite, oxidized teal and brass. Penitent used
+ash charcoal, ceremonial brass, oxblood and ivory. Begotten used bruised chitin,
+violet and bright organ cores. The current renderer uses the materials embedded
+in each selected GLB.

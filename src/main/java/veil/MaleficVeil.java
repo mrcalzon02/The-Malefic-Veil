@@ -21,8 +21,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private final int[][] groundAlbedo=new int[World.SIZE][World.SIZE];
     private final PropRenderer urbanRenderer=new PropRenderer();
     private final PerformanceSettings performance=new PerformanceSettings();
-    private final GameplayMeshes actorModels=new GameplayMeshes();
-    private final WeaponViewRenderer weaponRenderer=new WeaponViewRenderer();
+    private final java.util.Map<String,GlbMesh> actorModels=loadActorModels();
     private final ArsenalMeshes arsenalMeshes=new ArsenalMeshes();
     private long arsenalSequence;
     private int fieldChoice;
@@ -96,9 +95,15 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private boolean gpuPresentation;
     /** The same World used by LAN messages, combat and CityLayout collision. */
     public World gpuWorld(){return world;}
+    private static java.util.Map<String,GlbMesh> loadActorModels(){
+        var models=new java.util.LinkedHashMap<>(new GameplayMeshes().meshes());
+        models.putAll(PsxCharacterMeshes.models());
+        return java.util.Collections.unmodifiableMap(models);
+    }
+
     /** Authoritative actor, pickup, item, resource and weather model identities. */
     public java.util.Map<String,GlbMesh> gpuDynamicMeshes(){
-        java.util.Map<String,GlbMesh> combined=new java.util.LinkedHashMap<>(actorModels.meshes());
+        java.util.Map<String,GlbMesh> combined=new java.util.LinkedHashMap<>(actorModels);
         for(int i=0;i<32;i++)arsenalMeshes.worldId(i);
         combined.putAll(arsenalMeshes.worldModels());
         for (String truck : java.util.List.of("truck-green", "truck-grey"))
@@ -656,9 +661,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             if(!loot.taken&&loot.type==0)
                 actors.add(new UrbanScene.ModelInstance(arsenalMeshes.worldId(loot.value),
                     loot.x,loot.y,ticks*.018,1.0,1.0,.85));
-        for(World.Npc npc:world.npcs)if(npc.hp>0)
-            actors.add(new UrbanScene.ModelInstance("enemy-walker",npc.x,npc.y,
-                Math.atan2(py-npc.y,px-npc.x)-Math.PI/2,1));
+        appendLostModels(actors,Double.POSITIVE_INFINITY);
         for(World.Pickup pickup:world.pickups)
             if(!pickup.taken&&pickup.kind>=0&&pickup.kind<GameplayMeshes.PICKUP.length)
                 actors.add(new UrbanScene.ModelInstance(GameplayMeshes.PICKUP[pickup.kind],
@@ -673,7 +676,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 var other=entry.getValue();
                 if(other.hp>0)actors.add(new UrbanScene.ModelInstance(
                     actorMesh(entry.getKey(),other.classId),other.x,other.y,
-                    other.angle-Math.PI/2,1,other.opacity));
+                    other.angle+Math.PI/2,1,other.opacity));
             }
             for(var node:net.resourceNodes.values())
                 if(node.remaining()>0&&Math.hypot(node.x()-px,node.y()-py)<180)
@@ -1684,16 +1687,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 if(remote.hp>0&&Math.hypot(remote.x-px,remote.y-py)<21)
                     displays.add(new UrbanScene.ModelInstance(
                         actorMesh(entry.getKey(),remote.classId),
-                        remote.x,remote.y,remote.angle-Math.PI/2,1.0,remote.opacity));
+                        remote.x,remote.y,remote.angle+Math.PI/2,1.0,remote.opacity));
             }
         }
-        for(var npc:world.npcs)if(npc.hp>0&&Math.hypot(npc.x-px,npc.y-py)<21)
-            displays.add(new UrbanScene.ModelInstance("enemy-walker",npc.x,npc.y,
-                Math.atan2(py-npc.y,px-npc.x)-Math.PI/2,1.0));
+        appendLostModels(displays,21);
         java.util.Arrays.fill(depth,65);
         urbanRenderer.draw(g,urban,px,py,angle,depth,RW,RH);
         displays.addAll(fieldVisuals());
-        urbanRenderer.draw(g,actorModels.meshes(),displays,px,py,angle,depth,RW,RH);
+        urbanRenderer.draw(g,actorModels,displays,px,py,angle,depth,RW,RH);
         renderWeatherEffects(g);
         g.setColor(new Color(204,186,157));
         g.fillRect(RW/2-4,RH/2,9,1);g.fillRect(RW/2,RH/2-4,1,9);
@@ -1701,19 +1702,24 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         g.setColor(new Color(229,214,178));g.setFont(new Font(Font.MONOSPACED,Font.BOLD,8));
         g.drawString("CONTINENT  "+(int)px+","+(int)py+"   E INTERACT",5,10);
     }
-    /** Temporary roster-consistent silhouettes until dedicated faction NPC art lands. */
-    private String actorMesh(int actorId,int classId){
-        if(net!=null){
-            var ai=net.aiActors.get(actorId);
-            if(ai!=null){
-                return switch(ai.faction()){
-                    case "THE_BEGOTTEN" -> "enemy-walker";
-                    case "THE_PENITENT" -> GameplayMeshes.HERO[2];
-                    default -> GameplayMeshes.HERO[0];
-                };
-            }
+    private void appendLostModels(java.util.List<UrbanScene.ModelInstance> displays,double range){
+        double rangeSquared=range*range;
+        for(int index=0;index<world.npcs.size();index++){
+            World.Npc npc=world.npcs.get(index);
+            if(npc.hp<=0)continue;
+            double dx=px-npc.x,dy=py-npc.y;
+            if(dx*dx+dy*dy>=rangeSquared)continue;
+            NetLink.NpcRank hosted=net==null?null:net.npcRanks.get(index);
+            String kind=hosted==null?npc.kind:hosted.archetype();
+            displays.add(new UrbanScene.ModelInstance(PsxCharacterMeshes.enemyId(kind),npc.x,npc.y,
+                Math.atan2(dy,dx)+Math.PI/2,1));
         }
-        return GameplayMeshes.HERO[Math.max(0,Math.min(3,classId))];
+    }
+
+    private String actorMesh(int actorId,int classId){
+        NetLink.AiActor ai=net==null?null:net.aiActors.get(actorId);
+        return PsxCharacterMeshes.factionId(ai==null?"THE_UNRAVELED":ai.faction(),
+            actorId,classId);
     }
     private void interactTarget(){
         var t=focusTarget();
@@ -1755,7 +1761,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<UrbanScene.ModelInstance> lightning=new java.util.ArrayList<>();
         weather.emitLightning(lightning);
         if(!lightning.isEmpty())
-            urbanRenderer.draw(g,actorModels.meshes(),lightning,px,py,angle,depth,RW,RH);
+            urbanRenderer.draw(g,actorModels,lightning,px,py,angle,depth,RW,RH);
         weather.paintOverlay(g,RW,RH);
     }
     private void renderScene(Graphics2D g){
@@ -1832,15 +1838,13 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         gameplay.addAll(fieldVisuals());
         for(World.Device d:world.devices)if(d.hp>0&&d.kind>=0&&d.kind<GameplayMeshes.DEVICE.length)
             gameplay.add(new UrbanScene.ModelInstance(GameplayMeshes.DEVICE[d.kind],d.x,d.y,0,1.0));
-        for(World.Npc n:world.npcs)if(n.hp>0)
-            gameplay.add(new UrbanScene.ModelInstance("enemy-walker",n.x,n.y,
-                Math.atan2(py-n.y,px-n.x)-Math.PI/2,1.0));
+        appendLostModels(gameplay,Double.POSITIVE_INFINITY);
         if(net!=null)for(java.util.Map.Entry<Integer,NetLink.Remote> entry:net.others.entrySet()){
             NetLink.Remote p=entry.getValue();
             if(p.hp>0&&net.cars.values().stream().noneMatch(car->car.driverId()==entry.getKey()))
                 gameplay.add(new UrbanScene.ModelInstance(
                     actorMesh(entry.getKey(),p.classId),
-                    p.x,p.y,p.angle-Math.PI/2,1.0,p.opacity));
+                    p.x,p.y,p.angle+Math.PI/2,1.0,p.opacity));
         }
         // Material nodes outside City A remain visible through the ordinary
         // city camera when standing near a real border crossing.
@@ -1857,7 +1861,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     localHarvesting.nodeY(node),0,
                     node.type()==WildernessResources.Type.TIMBER?.39:1.05));
         }
-        urbanRenderer.draw(g,actorModels.meshes(),gameplay,px,py,angle,depth,RW,RH);
+        urbanRenderer.draw(g,actorModels,gameplay,px,py,angle,depth,RW,RH);
         java.util.List<UrbanScene.ModelInstance> arsenalLoot=new java.util.ArrayList<>();
         for(var loot:arsenalVisualHost.arsenal.loot)
             if(!loot.taken&&loot.type==0)
@@ -1970,7 +1974,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         Graphics2D g=(Graphics2D)raw.create();
         Graphics2D low=buffer.createGraphics();
         if(aircraftShowroom)
-            AircraftShowroom.render(low,actorModels.meshes(),
+            AircraftShowroom.render(low,actorModels,
                 aircraftShowroomIndex,aircraftShowroomYaw);
         else renderScene(low);
         low.dispose();

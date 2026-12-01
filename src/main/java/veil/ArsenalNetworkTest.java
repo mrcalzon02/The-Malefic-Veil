@@ -12,15 +12,36 @@ public final class ArsenalNetworkTest {
             until(()->a.arsenal()!=null&&(a.arsenal().owned()&2)!=0,"weapon collected by host");until(()->b.arsenalPicked.contains(index),"weapon removed for other client");
             a.arsenalSelect(1);until(()->a.arsenal().selected()==1,"selection acknowledged");
             h.player(a.id).x=1.5;h.player(a.id).y=1.5;h.player(a.id).angle=0;h.player(b.id).x=4.0;h.player(b.id).y=1.5;
+            // The socket handshake grants arrival protection. This shot tests post-arrival damage.
+            synchronized(h){h.player(b.id).protectedUntil=0;}
             a.arsenalFire(false);until(()->h.player(b.id).hp<100,"new arsenal shot deals authoritative damage");until(()->b.self()!=null&&b.self().health()<100,"damage reaches victim");until(()->!b.arsenalEffects().isEmpty(),"firing effects replicated");
             a.fire(1);until(()->!a.shots.isEmpty(),"compatibility reply");if(a.shots.poll().fired())throw new AssertionError("Legacy command bypassed ownership");
-            // Place the bench using the same host placement checks as the J key.
-            var p=h.player(a.id);p.cash=1000;p.scrap=500;boolean placed=false;
-            for(CityLayout.Plot lot:h.world.city.plots()){
-                if(lot.template().category()!=CityLayout.Category.OPEN||lot.template().variant()!=2)continue;
-                double x=(lot.x()+lot.right())*CityLayout.CELL/2.0+.5,y=(lot.y()+lot.bottom())*CityLayout.CELL/2.0+.5;
-                if(!h.world.canWalk(x-1.1,y))continue;p.x=x-1.1;p.y=y;p.angle=0;p.moveAt=h.time();if(h.reviewBuild(a.id,4).allowed()){placed=true;break;}
-            }if(!placed)throw new AssertionError("No valid bench site");a.build(4);until(()->h.world.devices.stream().anyMatch(d->d.kind==4),"bench built through socket");
+            // Stage the kits, then exercise real camp placement and socket bench deployment.
+            var p=h.player(a.id);
+            p.cash=1000;
+            p.scrap=500;
+            if(!p.survival.acquire(SurvivalCrafting.Item.TENT_KIT,1,false)||
+               !p.survival.acquire(SurvivalCrafting.Item.WORKBENCH,1,false))
+                throw new AssertionError("Cannot stage camp and workbench kits");
+            World.Device camp=null;
+            synchronized(h){
+                for(int x=-144;x<=264&&camp==null;x+=5)for(int y=-144;y<=264&&camp==null;y+=5){
+                    if(h.world.detailedCity(x,y)||!h.world.canWalk(x,y))continue;
+                    p.x=x;p.y=y;p.angle=0;
+                    if(h.build(a.id,ArenaSystems.CAMP_STAKE))
+                        camp=h.world.devices.get(h.world.devices.size()-1);
+                }
+                if(camp==null)throw new AssertionError("No valid wilderness camp site");
+                boolean placed=false;
+                for(double distance=1.4;distance<=3.8&&!placed;distance+=.4){
+                    p.x=camp.x+distance;p.y=camp.y;p.angle=0;
+                    placed=h.reviewBuild(a.id,ArenaSystems.FIELD_BENCH).allowed();
+                }
+                if(!placed)throw new AssertionError("No valid bench site near the camp");
+            }
+            a.build(ArenaSystems.FIELD_BENCH);
+            until(()->h.world.devices.stream().anyMatch(d->d.kind==ArenaSystems.FIELD_BENCH),
+                "bench built through socket");
             var state=ArsenalSystemsTest.state(h);state.materials[1]=100;state.materials[2]=100;state.materials[3]=100;
             a.selectFaction(CharacterRoster.Faction.THE_PENITENT);until(()->a.arsenal().faction()==1,"faction acknowledged");a.arsenalCraft(32);until(()->a.arsenal().materials()[4]>0,"frame component crafted");a.arsenalCraft(33);until(()->a.arsenal().materials()[5]>0,"power cell crafted");a.arsenalCraft(9);
             until(()->(a.arsenal().owned()&(1L<<9))!=0&&a.arsenal().factionLocked(),"specialist weapon fabricated and faction locked");a.arsenalSelect(9);until(()->a.arsenal().selected()==9,"crafted weapon equipped");

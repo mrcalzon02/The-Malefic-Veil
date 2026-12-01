@@ -16,9 +16,10 @@ import javax.imageio.ImageIO;
  * Perspective texturing, per-pixel z buffer, skinned animation: later release gate.
  */
 public final class PropRenderer {
-    private static final double FOV=1.18, TAN=Math.tan(FOV/2);
+    private static final double FOV=1.18, TAN=Math.tan(FOV/2), NEAR=.07;
     private static final int FOLIAGE_SHADE_STEPS=16;
     private static final Map<String,BufferedImage[]> FOLIAGE_IMAGES=new HashMap<>();
+    private static final Map<String,BufferedImage> KENNEY_IMAGES=new HashMap<>();
     private static final Set<String> ARSENAL_MODELS=Arrays.stream(ArsenalCatalog.WEAPONS)
         .map(ArsenalCatalog.Weapon::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private int drawDistance=76, highDetailDistance=32, meshBudget=300;
@@ -26,21 +27,63 @@ public final class PropRenderer {
     public void setCamera(double height,double angle){
         if(!Double.isFinite(height)||!Double.isFinite(angle)||Math.abs(angle)>1.52)
             throw new IllegalArgumentException("Invalid view pose");
-        eyeHeight=height;pitch=angle;
+        eyeHeight=height;
+        // The explicit inspection projection tilts down for a positive pitch.
+        pitch=-angle;
     }
     public void setBudgets(PerformanceSettings settings){
         drawDistance=settings.propDistance;
         highDetailDistance=settings.highDetailDistance;
         meshBudget=settings.meshBudget;
     }
-    private record Face(int[] px,int[] py,int color,double depth,double opacity,
+    private record Face(int[] px,int[] py,int color,double depth,double wallDepth,double opacity,
                         GlbMesh.Surface source,BufferedImage atlas,double shade){}
+    private record ClipVertex(double side,double elevation,double depth,double forward,float u,float v){
+        ClipVertex intersectNear(ClipVertex other){
+            double t=(NEAR-depth)/(other.depth-depth);
+            return new ClipVertex(side+(other.side-side)*t,elevation+(other.elevation-elevation)*t,
+                NEAR,forward+(other.forward-forward)*t,(float)(u+(other.u-u)*t),
+                (float)(v+(other.v-v)*t));
+        }
+    }
+    private static ClipVertex[] clipNear(double[][] view,GlbMesh.Surface uv){
+        var triangle=new ClipVertex[]{
+            vertex(view[0],uv.au(),uv.av()),vertex(view[1],uv.bu(),uv.bv()),
+            vertex(view[2],uv.cu(),uv.cv())};
+        var polygon=new ClipVertex[4];
+        int size=0;
+        ClipVertex previous=triangle[2];
+        for(ClipVertex current:triangle){
+            boolean inside=current.depth()>=NEAR,wasInside=previous.depth()>=NEAR;
+            if(wasInside!=inside)polygon[size++]=previous.intersectNear(current);
+            if(inside)polygon[size++]=current;
+            previous=current;
+        }
+        return Arrays.copyOf(polygon,size);
+    }
+    private static ClipVertex vertex(double[] view,float u,float v){
+        return new ClipVertex(view[0],view[1],view[2],view[3],u,v);
+    }
+    private static void setView(double[] view,ClipVertex vertex){
+        view[0]=vertex.side();
+        view[1]=vertex.elevation();
+        view[2]=vertex.depth();
+        view[3]=vertex.forward();
+    }
+    private static synchronized BufferedImage kenneyImage(String texture)throws IOException{
+        BufferedImage image=KENNEY_IMAGES.get(texture);
+        if(image==null){
+            image=ImageIO.read(new ByteArrayInputStream(KenneyAssetPack.load().texture(texture)));
+            if(image==null)throw new IOException("Invalid original Kenney texture: "+texture);
+            KENNEY_IMAGES.put(texture,image);
+        }
+        return image;
+    }
     private static synchronized BufferedImage foliageImage(String texture,double shade)throws IOException{
         int step=(int)Math.round(shade*FOLIAGE_SHADE_STEPS);
         var variants=FOLIAGE_IMAGES.computeIfAbsent(texture,id->new BufferedImage[FOLIAGE_SHADE_STEPS+1]);
         if(variants[step]!=null)return variants[step];
-        BufferedImage source=ImageIO.read(new ByteArrayInputStream(KenneyAssetPack.load().texture(texture)));
-        if(source==null)throw new IOException("Invalid original foliage texture");
+        BufferedImage source=kenneyImage(texture);
         var cutout=new BufferedImage(source.getWidth(),source.getHeight(),BufferedImage.TYPE_INT_ARGB);
         for (int y=0;y<source.getHeight();y++)for(int x=0;x<source.getWidth();x++){
             int pixel=source.getRGB(x,y);
@@ -98,9 +141,8 @@ public final class PropRenderer {
             width,height,eyeHeight,pitch);
     }
     /**
-     * Real in-engine elevated inspection camera. Default world camera still
-     * uses eye height 1.55 and pitch 0 through the existing overload, so
-     * gameplay wall-depth and weapon behavior remain bit-for-bit unchanged.
+     * Explicit inspection camera. A positive pitch tilts toward the ground.
+     * The gameplay setter converts the live look-up convention before drawing.
      */
     public int draw(Graphics2D g,Map<String,GlbMesh> models,
                     java.util.List<UrbanScene.ModelInstance> instances,
@@ -109,6 +151,8 @@ public final class PropRenderer {
         if(!Double.isFinite(eyeHeight)||!Double.isFinite(pitch)||
            Math.abs(pitch)>1.52)throw new IllegalArgumentException("Invalid camera pitch");
         final double cp=Math.cos(pitch),sp=Math.sin(pitch);
+        final double ch=Math.cos(heading),sh=Math.sin(heading);
+        double[][] view=new double[3][4];
         java.util.List<Face> faces=new ArrayList<>();
         // One depth threshold per column per frame, not one expensive trig call
         // for every column of every Kenney source triangle.
@@ -125,71 +169,98 @@ public final class PropRenderer {
             if(placement.opacity()<=0)continue;
             double dx=placement.x()-playerX,dy=placement.y()-playerY;
             double dist=Math.hypot(dx,dy);
-            if(dist>drawDistance||dist<.12)continue;
-            double right=-Math.sin(heading)*dx+Math.cos(heading)*dy;
-            double forward=Math.cos(heading)*dx+Math.sin(heading)*dy;
-            if(forward<.06||Math.abs(right)>forward*(TAN+0.5)+2)continue;
+            if(dist>drawDistance)continue;
             GlbMesh mesh=models.get(placement.model());
             if(mesh==null)continue;
+            float[] bounds=mesh.bounds();
+            double scale=placement.scale();
+            double radius=Math.hypot(Math.max(Math.abs(bounds[0]),Math.abs(bounds[3])),
+                Math.max(Math.abs(bounds[2]),Math.abs(bounds[5])))*scale;
+            double low=placement.heightOffset()+scale*bounds[1]-eyeHeight;
+            double high=placement.heightOffset()+scale*bounds[4]-eyeHeight;
+            double right=-sh*dx+ch*dy,forward=ch*dx+sh*dy;
+            double farSide=(forward+radius)*cp-Math.min(low*sp,high*sp);
+            if(farSide<NEAR||Math.abs(right)>farSide*TAN+radius)continue;
             if(meshCount>=meshBudget)break;
             meshCount++;
             boolean authoredAtlas=ARSENAL_MODELS.contains(placement.model())||
                 PsxCharacterMeshes.isImported(placement.model());
+            boolean roof=UrbanScene.isRoof(placement);
+            boolean raisedWall=placement.heightOffset()>0&&
+                (placement.model().startsWith("city-wall-")||placement.model().startsWith("city-upper-")||
+                    placement.model().startsWith("wall-"));
+            boolean useGroundMask=!roof&&!raisedWall;
+            boolean deck=CityStructures.isDeck(placement.model());
             double yaw=placement.heading(),cy=Math.cos(yaw),sy=Math.sin(yaw);
-            // Preserve every triangle of licensed source meshes, even at a distance.
-            int faceStep=1;
-            int faceIndex=0;
             for(GlbMesh.Surface surface:mesh.surfaces()){
-                GlbMesh.Triangle f=surface.triangle();
                 if(submittedTriangles>=triangleBudget)break;
-                if(faceIndex++%faceStep!=0)continue;
-                int[] sx=new int[3],screenY=new int[3];
-                double minDepth=Double.POSITIVE_INFINITY,meanDepth=0;
-                boolean near=false;
+                GlbMesh.Triangle f=surface.triangle();
+                int inFront=0;
                 for(int i=0;i<3;i++){
                     float vx=i==0?f.ax():i==1?f.bx():f.cx();
                     float vy=i==0?f.ay():i==1?f.by():f.cy();
                     float vz=i==0?f.az():i==1?f.bz():f.cz();
-                    double ox=(vx*cy-vz*sy)*placement.scale();
-                    double oy=(vx*sy+vz*cy)*placement.scale();
-                    double a=dx+ox,b=dy+oy;
-                    double side=-Math.sin(heading)*a+Math.cos(heading)*b;
-                    double horizontal=Math.cos(heading)*a+Math.sin(heading)*b;
-                    double vertical=vy*placement.scale()+placement.heightOffset()-eyeHeight;
-                    double z=horizontal*cp-vertical*sp;
-                    double elevation=vertical*cp+horizontal*sp;
-                    if(z<.07){near=true;break;}
-                    minDepth=Math.min(z,minDepth);meanDepth+=z;
-                    sx[i]=(int)Math.round(width*.5+side/z*focal);
-                    screenY[i]=(int)Math.round(height*.5-elevation/z*focal);
+                    double a=dx+(vx*cy-vz*sy)*scale,b=dy+(vx*sy+vz*cy)*scale;
+                    double horizontal=ch*a+sh*b;
+                    double vertical=vy*scale+placement.heightOffset()-eyeHeight;
+                    view[i][0]=-sh*a+ch*b;
+                    view[i][1]=vertical*cp+horizontal*sp;
+                    view[i][2]=horizontal*cp-vertical*sp;
+                    view[i][3]=horizontal;
+                    if(view[i][2]>=NEAR)inFront++;
                 }
-                if(near)continue;
-                if(sx[0]==sx[1]&&sx[1]==sx[2])continue;
-                int lo=Math.max(0,Math.min(sx[0],Math.min(sx[1],sx[2])));
-                int hi=Math.min(width-1,Math.max(sx[0],Math.max(sx[1],sx[2])));
-                if(lo>hi)continue;
-                // Do not draw behind walls. Approximate by center depth until per-pixel Z gate.
-                boolean exposed=false;
-                for(int col=lo;col<=hi;col++){
-                    if(minDepth<visibleDepth[col]){exposed=true;break;}
+                if(inFront==0)continue;
+                ClipVertex[] clipped=inFront==3?null:clipNear(view,surface);
+                int count=clipped==null?1:clipped.length-2;
+                for(int triangle=0;triangle<count&&submittedTriangles<triangleBudget;triangle++){
+                    var projected=surface;
+                    if(clipped!=null){
+                        ClipVertex a=clipped[0],b=clipped[triangle+1],c=clipped[triangle+2];
+                        setView(view[0],a);setView(view[1],b);setView(view[2],c);
+                        projected=new GlbMesh.Surface(f,surface.texture(),a.u(),a.v(),b.u(),b.v(),c.u(),c.v(),
+                            surface.tintRgb(),surface.alphaMode(),surface.opacity(),surface.alphaCutoff());
+                    }
+                    int[] sx=new int[3],screenY=new int[3];
+                    double minForward=Double.POSITIVE_INFINITY,meanForward=0,meanDepth=0;
+                    for(int i=0;i<3;i++){
+                        double z=view[i][2],horizontal=view[i][3];
+                        minForward=Math.min(minForward,horizontal);
+                        meanForward+=horizontal;
+                        meanDepth+=z;
+                        sx[i]=(int)Math.round(width*.5+view[i][0]/z*focal);
+                        screenY[i]=(int)Math.round(height*.5-view[i][1]/z*focal);
+                    }
+                    int lo=Math.max(0,Math.min(sx[0],Math.min(sx[1],sx[2])));
+                    int hi=Math.min(width-1,Math.max(sx[0],Math.max(sx[1],sx[2])));
+                    if(lo>hi||(sx[0]==sx[1]&&sx[1]==sx[2])||
+                       Math.max(screenY[0],Math.max(screenY[1],screenY[2]))<0||
+                       Math.min(screenY[0],Math.min(screenY[1],screenY[2]))>=height)continue;
+                    // Ground collision columns have no storey height. Elevated
+                    // architecture is occluded by the actual sorted mesh faces.
+                    boolean exposed=!useGroundMask;
+                    for(int col=lo;!exposed&&col<=hi;col++)
+                        exposed=minForward<visibleDepth[col];
+                    if(!exposed)continue;
+                    int source=f.rgb();
+                    double shade=Math.max(.31,1-dist/27);
+                    int r=(int)(((source>>16)&255)*shade),green=(int)(((source>>8)&255)*shade);
+                    int blue=(int)((source&255)*shade);
+                    BufferedImage atlas=null;
+                    String texture=surface.texture();
+                    try{
+                        if(KenneyAssetPack.isFoliageAtlas(texture))atlas=foliageImage(texture,shade);
+                        else if(texture!=null){
+                            if(deck)atlas=kenneyImage(texture);
+                            else if(authoredAtlas||texture.startsWith("ggbot-"))atlas=mesh.textureImage(texture);
+                        }
+                    }catch(IOException e){
+                        throw new IllegalStateException("Broken model PNG atlas: "+placement.model(),e);
+                    }
+                    faces.add(new Face(sx,screenY,(r<<16)|(green<<8)|blue,meanDepth/3,
+                        useGroundMask?meanForward/3:Double.NEGATIVE_INFINITY,
+                        placement.opacity()*surface.opacity(),projected,atlas,shade));
+                    submittedTriangles++;
                 }
-                if(!exposed)continue;
-                int source=f.rgb();
-                double shade=Math.max(.31,1-dist/27);
-                int r=(int)(((source>>16)&255)*shade),green=(int)(((source>>8)&255)*shade);
-                int blue=(int)((source&255)*shade);
-                BufferedImage atlas=null;
-                if(KenneyAssetPack.isFoliageAtlas(surface.texture())){
-                    try{atlas=foliageImage(surface.texture(),shade);}
-                    catch(IOException e){throw new IllegalStateException("Broken original foliage PNG",e);}
-                }else if(surface.texture()!=null&&
-                    (authoredAtlas||surface.texture().startsWith("ggbot-"))){
-                    try{atlas=mesh.textureImage(surface.texture());}
-                    catch(IOException e){throw new IllegalStateException("Broken model PNG atlas: "+placement.model(),e);}
-                }
-                faces.add(new Face(sx,screenY,(r<<16)|(green<<8)|blue,
-                    meanDepth/3,placement.opacity()*surface.opacity(),surface,atlas,shade));
-                submittedTriangles++;
             }
         }
         faces.sort((a,b)->Double.compare(b.depth(),a.depth()));
@@ -210,7 +281,7 @@ public final class PropRenderer {
             // one java.awt.geom.Area per column was pathological for large cities.
             int run=-1;
             for(int col=min;col<=max+1;col++){
-                boolean visible=col<=max&&face.depth()<visibleDepth[col];
+                boolean visible=col<=max&&face.wallDepth()<visibleDepth[col];
                 if(visible&&run<0)run=col;
                 else if(!visible&&run>=0){
                     g.setClip(run,0,col-run,height);

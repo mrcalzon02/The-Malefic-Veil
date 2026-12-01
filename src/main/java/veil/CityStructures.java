@@ -9,6 +9,7 @@ final class CityStructures {
     static final int BAY = CityLayout.SECTION;
     private static final int[] DX = {0, 1, 0, -1};
     private static final int[] DY = {-1, 0, 1, 0};
+    private static final double DECK_THICKNESS = .21;
     private static final String PANEL_PREFIX = "city-wall-";
     private static final java.util.Map<String, GlbMesh> MESHES = new java.util.HashMap<>();
 
@@ -62,27 +63,108 @@ final class CityStructures {
 
         if (category == CityLayout.Category.OPEN) return;
         int columns = (x1 - x0) / BAY, rows = (y1 - y0) / BAY;
-        long choice = World.mix(city.seed() ^ ((long)x0 << 32) ^ y0);
         int variant = plot.template().variant();
-        boolean safe = category == CityLayout.Category.SAFE;
-        int roofRows = safe ? rows : industrial ? Math.max(1, rows - 1)
-            : variant == 3 ? 0 : Math.max(1, rows / 2);
-        // Roof damage removes a continuous strip, leaving an identifiable covered area.
-        // Lower roof and upper sections use the same grid and meet at exactly 3 m.
-        for (int row = 0; row < roofRows; row++) {
-            for (int col = 0; col < columns; col++) {
-                double x = x0 + (col + .5) * BAY, y = y0 + (row + .5) * BAY;
-                add(result, "city-roof-" + family, x, y, 0, 2.79);
+        long choice = World.mix(city.seed() ^ ((long)x0 << 32) ^ y0);
+        var roadSides = city.frontages(plot);
+        int front = entrances.stream().filter(CityLayout.Entrance::roadFacing)
+            .findFirst().map(door -> door.side().ordinal()).orElseGet(() ->
+                roadSides.isEmpty() ? 0 : roadSides.get(0).side().ordinal());
+        var ground = new Bays(x0, y0, columns, rows);
+        int floors = storeys(plot);
+        boolean yard = industrial && (variant == 0 || variant == 6);
+        boolean damaged = category == CityLayout.Category.HAZARD && (variant == 3 || variant == 6);
+        if (yard || damaged) {
+            // Salvage courts and documented damage keep a covered wing.
+            int depth = Math.max(1, ground.depthFrom(front) / 2);
+            addDecks(result, family, ground.frontWing(front, depth), 1);
+            return;
+        }
+
+        addDecks(result, family, ground, 1);
+        Bays below = ground;
+        for (int level = 1; level < floors; level++) {
+            int depth = below.depthFrom(front);
+            int setback = industrial || depth < 4 ? 1 : 2;
+            Bays wing = below.frontWing(front, Math.max(1, depth - setback));
+            addUpperWalls(result, family, wing, level, front, choice);
+            addDecks(result, family, wing, level + 1);
+            if (level == 1 && !wing.equals(below)) addTerrace(result, family, below, wing, front);
+            below = wing;
+        }
+    }
+
+    /** Roof and upper-storey geometry follows the existing lot archetype. */
+    static int storeys(CityLayout.Plot plot) {
+        int variant = plot.template().variant();
+        boolean larger = plot.template().footprint().width() >= 2 &&
+            plot.template().footprint().height() >= 2;
+        return switch (plot.template().category()) {
+            case OPEN -> 0;
+            case SAFE -> switch (variant) {
+                case 0, 3 -> 1;                           // Guard and garage buildings
+                case 2, 7 -> larger ? 3 : 2;              // Hospital and operations
+                default -> 2;                            // Residences, shops and ranger stations
+            };
+            case RESOURCE -> switch (variant) {
+                case 0, 6 -> 1;                           // Salvage and scrapyards
+                default -> 2;                            // Market, warehouse and industrial lofts
+            };
+            case HAZARD -> switch (variant) {
+                case 0 -> larger ? 3 : 2;                 // Infested tenements
+                case 2, 4, 7 -> 2;                        // Chemical store, clinic and lab
+                default -> 1;
+            };
+        };
+    }
+
+    private record Bays(int x, int y, int columns, int rows) {
+        int depthFrom(int side) { return side % 2 == 0 ? rows : columns; }
+        Bays frontWing(int side, int depth) {
+            return switch (side) {
+                case 0 -> new Bays(x, y, columns, depth);
+                case 1 -> new Bays(x + (columns - depth) * BAY, y, depth, rows);
+                case 2 -> new Bays(x, y + (rows - depth) * BAY, columns, depth);
+                default -> new Bays(x, y, depth, rows);
+            };
+        }
+        double centerX(int col) { return x + (col + .5) * BAY; }
+        double centerY(int row) { return y + (row + .5) * BAY; }
+        boolean contains(double centerX, double centerY) {
+            return centerX >= x && centerX < x + columns * BAY &&
+                centerY >= y && centerY < y + rows * BAY;
+        }
+    }
+
+    private static void addDecks(List<World.UrbanProp> result, String family, Bays floor, int level) {
+        for (int row = 0; row < floor.rows(); row++) for (int col = 0; col < floor.columns(); col++)
+            add(result, "city-roof-" + family, floor.centerX(col), floor.centerY(row), 0,
+                level * BAY - DECK_THICKNESS);
+    }
+
+    private static void addUpperWalls(List<World.UrbanProp> result, String family, Bays floor,
+                                      int level, int front, long choice) {
+        double inset = .015; // Avoid coincident faces between neighboring lots.
+        for (int side = 0; side < 4; side++) {
+            boolean horizontal = side % 2 == 0;
+            int length = horizontal ? floor.columns() : floor.rows();
+            for (int i = 0; i < length; i++) {
+                double x = horizontal ? floor.centerX(i) :
+                    floor.x() + (side == 1 ? floor.columns() * BAY - inset : inset);
+                double y = horizontal ? floor.y() + (side == 2 ? floor.rows() * BAY - inset : inset)
+                    : floor.centerY(i);
+                boolean window = side == front || ((i + side + level + choice) & 1) == 0;
+                String model = window ? "city-upper-" + family + "-window" : PANEL_PREFIX + family + "-7";
+                add(result, model, x, y, side, level * BAY);
             }
         }
-        if (roofRows == 0 || (!safe && !industrial) || (choice & 3) != 0) return;
-        // Upper buildings are whole source cubes on a continuous roof deck. A
-        // neighboring covered bay forms an open terrace supported by that deck.
-        int mass = Math.min(columns - 1, 2);
-        for (int col = 0; col <= mass; col++) {
-            String model = "wall-" + family + (col == mass ? "-open" : "");
-            add(result, model, x0 + (col + .5) * BAY, y0 + 1.5, 0, BAY);
-        }
+    }
+
+    private static void addTerrace(List<World.UrbanProp> result, String family, Bays deck, Bays wing, int front) {
+        // One stock covered section reads as an awning on the exposed lower deck.
+        int col = front == 1 ? 0 : front == 3 ? deck.columns() - 1 : deck.columns() / 2;
+        int row = front == 0 ? deck.rows() - 1 : front == 2 ? 0 : deck.rows() / 2;
+        double x = deck.centerX(col), y = deck.centerY(row);
+        if (!wing.contains(x, y)) add(result, "wall-" + family + "-open", x, y, front, BAY);
     }
 
     private static String panelName(String family, int mask, boolean doorway) {
@@ -93,6 +175,10 @@ final class CityStructures {
 
     static boolean isPanel(String id) {
         return id.matches("city-wall-[ab]-([1-7]|door(-[014])?)");
+    }
+
+    static boolean isUpperWindow(String id) {
+        return id.equals("city-upper-a-window") || id.equals("city-upper-b-window");
     }
 
     static boolean isDeck(String id) {
@@ -109,9 +195,19 @@ final class CityStructures {
     static synchronized GlbMesh mesh(String id) throws IOException {
         GlbMesh cached = MESHES.get(id);
         if (cached != null) return cached;
-        GlbMesh mesh = isDeck(id) ? deck(id.endsWith("-b")) : panel(id);
+        GlbMesh mesh = isDeck(id) ? deck(id.endsWith("-b")) :
+            isUpperWindow(id) ? upperWindow(id) : panel(id);
         MESHES.put(id, mesh);
         return mesh;
+    }
+
+    private static GlbMesh upperWindow(String id) throws IOException {
+        String family = id.equals("city-upper-a-window") ? "a" : "b";
+        GlbMesh window = GlbMesh.asset("wall-" + family + "-flat-window");
+        // The stock pane is an opaque painted quad. Keep the original frame and
+        // exterior atlas, leaving a real opening behind the frame.
+        return GlbMesh.authoredSurfaces(window.surfaces().stream()
+            .filter(surface -> !"windows.png".equals(surface.texture())).toList());
     }
 
     private static GlbMesh deck(boolean industrial) throws IOException {
@@ -121,7 +217,7 @@ final class CityStructures {
             .findFirst().orElseThrow(() -> new IOException("City deck roof texture is unavailable"));
         var slab = source.surfaces().stream().filter(face -> "concrete.png".equals(face.texture()))
             .findFirst().orElse(top);
-        final float r = .5f, h = .07f, inset = .499f;
+        final float r = .5f, h = (float)(DECK_THICKNESS / BAY), inset = .499f;
         final float[][] v = {{-inset,0,-inset},{inset,0,-inset},{inset,0,inset},{-inset,0,inset},
             {-r,h,-r},{r,h,-r},{r,h,r},{-r,h,r}};
         final int[][] quads = {{4,7,6,5},{0,1,2,3},{0,4,5,1},{1,5,6,2},{2,6,7,3},{3,7,4,0}};

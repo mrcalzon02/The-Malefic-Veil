@@ -40,7 +40,7 @@ public final class UrbanScene {
         for (var prop : streetWear.sourceProps()) used.add(prop.model());
         GGBotCarPack cars=GGBotCarPack.available()?GGBotCarPack.required():null;
         for(String id:used){
-            if(CityStructures.isPanel(id)||CityStructures.isDeck(id))
+            if(CityStructures.isPanel(id)||CityStructures.isDeck(id)||CityStructures.isUpperWindow(id))
                 models.put(id,CityStructures.mesh(id));
             else if(pack.modelNames().contains(id+".glb"))
                 models.put(id,GlbMesh.asset(id));
@@ -49,8 +49,17 @@ public final class UrbanScene {
             else throw new IOException("Generated unlicensed/unavailable urban model "+id);
         }
         List<ModelInstance> items=new ArrayList<>();
-        for(World.UrbanProp p:city.urbanProps)
-            items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
+        for(World.UrbanProp p:city.urbanProps){
+            String model=p.model();
+            boolean parkedLoad=p.solid() &&
+                (model.equals("truck-green-cargo")||model.equals("truck-grey-cargo"));
+            String body=parkedLoad?model.substring(0,model.length()-"-cargo".length()):model;
+            items.add(new ModelInstance(body,p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
+            // Keep the seeded hulk and its salvage ID in the host world. The
+            // standalone GLB is only the crate, so draw it on the stock rear deck.
+            if(parkedLoad)items.add(TruckView.mountedCargo(model,p.x(),p.y(),p.heading(),
+                p.scale(),p.heightOffset()));
+        }
         for(World.UrbanProp p:extraScenery)
             items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
         for (var prop : streetWear.sourceProps()) items.add(prop.instance());

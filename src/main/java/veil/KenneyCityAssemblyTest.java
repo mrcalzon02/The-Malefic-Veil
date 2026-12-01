@@ -23,6 +23,7 @@ public final class KenneyCityAssemblyTest {
 
     private record Face(int solidX, int solidY, int side) {}
     private record Bay(double x, double y) {}
+    private record LevelBay(Bay bay, int level) {}
 
     private static void check(boolean ok, String reason) {
         if (!ok) throw new AssertionError(reason);
@@ -48,15 +49,18 @@ public final class KenneyCityAssemblyTest {
         var source = KenneyAssetPack.load().modelNames();
         var vehicles = GGBotCarPack.available() ? GGBotCarPack.required().names() : Set.<String>of();
         Set<Face> exteriorAndInterior = new HashSet<>();
-        Set<Bay> decks = new HashSet<>();
-        Set<Bay> upper = new HashSet<>();
+        Set<LevelBay> decks = new HashSet<>();
+        Set<LevelBay> terraces = new HashSet<>();
+        var upperWalls = new java.util.ArrayList<World.UrbanProp>();
         var macroGround = new HashMap<Long, Integer>();
         var glazingFreeEntrances = new HashSet<Bay>();
-        int roads = 0, rooms = 0, covers = 0, lintels = 0, colliders = 0;
+        int roads = 0, lintels = 0, colliders = 0;
         for (var prop : world.urbanProps) {
             String model = prop.model();
             boolean panel = CityStructures.isPanel(model);
-            check(panel || CityStructures.isDeck(model) || source.contains(model + ".glb") || vehicles.contains(model),
+            boolean window = CityStructures.isUpperWindow(model);
+            check(panel || window || CityStructures.isDeck(model) ||
+                source.contains(model + ".glb") || vehicles.contains(model),
                 "Unverified source geometry: " + model);
             check(!model.equals("wall-type-b"), "A fence was used as a building facade");
             if (prop.radius() > 0) colliders++;
@@ -66,8 +70,13 @@ public final class KenneyCityAssemblyTest {
                 macroGround.merge(key((int)(prop.x() / CityLayout.CELL),
                     (int)(prop.y() / CityLayout.CELL)), 1, Integer::sum);
             }
-            if (panel) {
-                check(prop.scale() == 3 && prop.heightOffset() == 0,
+            if (window || panel && prop.heightOffset() > 0) {
+                check(prop.scale() == CityStructures.BAY && (prop.heightOffset() == 3 || prop.heightOffset() == 6),
+                    "Upper wall must stay on the three-metre assembly grid");
+                upperWalls.add(prop);
+            }
+            if (panel && prop.heightOffset() == 0) {
+                check(prop.scale() == 3,
                     "Wall does not match the 3 m assembly bay");
                 String[] parts = model.split("-");
                 boolean doorway = parts[3].equals("door");
@@ -89,19 +98,53 @@ public final class KenneyCityAssemblyTest {
                 }
             }
             if (CityStructures.isDeck(model)) {
-                check(prop.heightOffset() == 2.79 && prop.scale() == 3, "The roof deck misses the next storey");
-                check(decks.add(new Bay(prop.x(), prop.y())), "Overlaid roof decks");
+                double top = sectionTop(scene, prop);
+                int level = (int)Math.round(top / 3);
+                check(level >= 1 && level <= 3 && Math.abs(top - level * 3) < 1e-6 && prop.scale() == 3,
+                    "The roof deck misses the next storey");
+                check(decks.add(new LevelBay(new Bay(prop.x(), prop.y()), level)), "Overlaid roof decks");
             }
-            if (Set.of("wall-a", "wall-b", "wall-a-open", "wall-b-open").contains(model)) {
+            if (model.equals("wall-a-open") || model.equals("wall-b-open")) {
                 check(prop.heightOffset() == 3 && prop.scale() == 3,
-                    "Source cube must stay whole and sit on the roof grid");
-                check(upper.add(new Bay(prop.x(), prop.y())), "Duplicate whole building sections");
-                if (model.endsWith("-open")) covers++;
-                else rooms++;
+                    "Source terrace must stay whole and sit on its roof");
+                check(terraces.add(new LevelBay(new Bay(prop.x(), prop.y()), 1)), "Duplicate terrace");
             }
         }
-        check(decks.containsAll(upper), "A raised module is unsupported");
+        for (LevelBay deck : decks) if (deck.level() > 1)
+            check(decks.contains(new LevelBay(deck.bay(), deck.level() - 1)), "Upper deck lacks a floor");
+        for (LevelBay terrace : terraces) {
+            check(decks.contains(terrace), "A raised terrace is unsupported");
+            check(!decks.contains(new LevelBay(terrace.bay(), 2)), "Terrace inside enclosed upper floor");
+        }
+        for (var wall : upperWalls) {
+            int side = (int)Math.round(wall.heading() / (Math.PI / 2));
+            var bay = new Bay(Math.floor((wall.x() - DX[side] * .25) / 3) * 3 + 1.5,
+                Math.floor((wall.y() - DY[side] * .25) / 3) * 3 + 1.5);
+            int level = (int)Math.round(wall.heightOffset() / 3);
+            check(decks.contains(new LevelBay(bay, level)) && decks.contains(new LevelBay(bay, level + 1)),
+                "An upper wall has no matching floor or roof: " + wall);
+        }
+        int twoStoreyLots = 0, threeStoreyLots = 0;
         for (var plot : world.city.plots()) {
+            int x0 = plot.x() * CityLayout.CELL, y0 = plot.y() * CityLayout.CELL;
+            int x1 = plot.right() * CityLayout.CELL, y1 = plot.bottom() * CityLayout.CELL;
+            int[] floors = new int[4];
+            for (double x = x0 + 1.5; x < x1; x += 3)
+                for (double y = y0 + 1.5; y < y1; y += 3)
+                    for (int level = 1; level <= 3; level++)
+                        if (decks.contains(new LevelBay(new Bay(x, y), level))) floors[level]++;
+            int actualStoreys = floors[3] > 0 ? 3 : floors[2] > 0 ? 2 : floors[1] > 0 ? 1 : 0;
+            check(actualStoreys == CityStructures.storeys(plot), "Incorrect story count for " + plot);
+            if (actualStoreys >= 2) twoStoreyLots++;
+            if (actualStoreys == 3) threeStoreyLots++;
+            int variant = plot.template().variant();
+            var category = plot.template().category();
+            boolean open = category == CityLayout.Category.OPEN;
+            boolean partial = (category == CityLayout.Category.RESOURCE && (variant == 0 || variant == 6)) ||
+                (category == CityLayout.Category.HAZARD && (variant == 3 || variant == 6));
+            int bayCount = (x1 - x0) * (y1 - y0) / 9;
+            check(open ? floors[1] == 0 : partial ? floors[1] > 0 && floors[1] < bayCount :
+                floors[1] == bayCount, "Roof footprint does not fit the lot use: " + plot);
             for (int x = plot.x(); x < plot.right(); x++)
                 for (int y = plot.y(); y < plot.bottom(); y++)
                     check(macroGround.getOrDefault(key(x, y), 0) == CityLayout.CELL * CityLayout.CELL,
@@ -132,19 +175,28 @@ public final class KenneyCityAssemblyTest {
             check(!coversPoint(mesh, 0, .3) && coversPoint(mesh, 0, .9)
                 && coversPoint(mesh, -.3, .3) && coversPoint(mesh, .3, .3),
                 "Reimported source panel lost the 1 m by 2.1 m clear doorway");
+            var window = CityStructures.mesh("city-upper-" + family + "-window");
+            check(!coversPoint(window, 0, .5) && coversPoint(window, -.39, .5) &&
+                coversPoint(window, 0, .9), "Upper window needs an unobstructed aperture and solid margins");
             var roof = CityStructures.mesh("city-roof-" + family);
             check(roof.triangleCount() == 12 && roof.surfaces().stream().noneMatch(face ->
                 face.texture() == null || face.texture().equals("bars.png")), "Roof deck is a grate");
         }
-        check(roads > 200 && exteriorAndInterior.size() > 100 && !decks.isEmpty() && rooms > 0 && covers > 0,
-            "Generated city lacks roads, walls, roof decks or supported building modules");
+        check(roads > 200 && exteriorAndInterior.size() > 100 && !decks.isEmpty() &&
+            twoStoreyLots > 10 && threeStoreyLots > 0 && !terraces.isEmpty(),
+            "Generated city lacks roads, walls, or enough supported upper storeys");
         check(!frontage || lintels > 0, "Frontage generation omitted usable doors");
         check(colliders >= 4 && colliders <= world.urbanProps.size() / 10, "Unexpected obstacle density");
         check(scene.nearby(1.5, 1.5, 19).size() < world.urbanProps.size() / 2, "Renderer scans the whole city");
         check(world.canWalk(world.spawns[0][0], world.spawns[0][1]), "Player spawn blocked");
-        System.out.printf("PASS KenneyCityAssemblyTest %s: %d wall faces, %d roof bays, %d whole upper sections, "
-            + "%d open terraces, %d frontage lintels%n", world.city.version(), exteriorAndInterior.size(),
-            decks.size(), rooms, covers, lintels);
+        System.out.printf("PASS KenneyCityAssemblyTest %s: %d ground wall faces, %d roof bays, "
+            + "%d multistorey lots (%d three-storey), %d open terraces, %d frontage lintels%n",
+            world.city.version(), exteriorAndInterior.size(), decks.size(), twoStoreyLots, threeStoreyLots,
+            terraces.size(), lintels);
+    }
+
+    private static double sectionTop(UrbanScene scene, World.UrbanProp prop) {
+        return prop.heightOffset() + scene.models().get(prop.model()).bounds()[4] * prop.scale();
     }
 
     private static void verifyStreetWear(World legacy, World world, UrbanScene scene) {
@@ -170,8 +222,10 @@ public final class KenneyCityAssemblyTest {
         check(stageOnlyIds.size() == 9 && selected.size() == 5, "Stage proof omitted a wear family or setting");
         check(scene.instances().stream().noneMatch(prop -> stageOnlyIds.contains(prop.model())),
             "Unreviewed wear entered the live renderer");
-        check(scene.instances().size() == world.urbanProps.size() + wear.sourceProps().size(),
-            "Street wear changed the shared host props");
+        long extraCargoBoxes = world.urbanProps.stream().filter(prop -> prop.solid() &&
+            (prop.model().equals("truck-grey-cargo") || prop.model().equals("truck-green-cargo"))).count();
+        check(scene.instances().size() == world.urbanProps.size() + extraCargoBoxes + wear.sourceProps().size(),
+            "Scene does not match the host props, mounted cargo and street wear");
         for (var plot : world.city.plots()) for (var entrance : world.city.entrances(plot)) {
             for (var prop : wear.sourceProps())
                 check(Math.hypot(entrance.x() - prop.x(), entrance.y() - prop.y()) >= .5 + prop.radius(),
@@ -241,7 +295,8 @@ public final class KenneyCityAssemblyTest {
             out.write("],\"derivedMeshes\":{");
             first = true;
             for (Map.Entry<String, GlbMesh> entry : scene.models().entrySet()) {
-                if (!CityStructures.isPanel(entry.getKey()) && !CityStructures.isDeck(entry.getKey())) continue;
+                if (!CityStructures.isPanel(entry.getKey()) && !CityStructures.isDeck(entry.getKey()) &&
+                    !CityStructures.isUpperWindow(entry.getKey())) continue;
                 first = comma(out, first);
                 out.write("\"" + entry.getKey() + "\":[");
                 boolean firstFace = true;

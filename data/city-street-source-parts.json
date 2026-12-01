@@ -47,13 +47,13 @@
         0.96,
         0.2642
       ],
-      "proposed_uniform_scale": 3,
+      "proposed_uniform_scale": 5.5,
       "proposed_dimensions_m": [
-        0.2586,
-        2.88,
-        0.7926
+        0.4741,
+        5.28,
+        1.4531
       ],
-      "placement": "One-head ground-mounted street light. Arm extends toward source -Z."
+      "placement": "Full-height road pole. The source head extends toward -Z. Use 3.8 scale for a courtyard post."
     },
     {
       "id": "detail-light-double",
@@ -78,13 +78,13 @@
         0.96,
         0.4422
       ],
-      "proposed_uniform_scale": 3,
+      "proposed_uniform_scale": 5.5,
       "proposed_dimensions_m": [
-        0.2586,
-        2.88,
-        1.3266
+        0.4741,
+        5.28,
+        2.4321
       ],
-      "placement": "Two-head ground-mounted street light."
+      "placement": "Full-height road pole with two heads. Use 3.8 scale for a courtyard post."
     },
     {
       "id": "detail-light-traffic",
@@ -109,13 +109,13 @@
         1.04,
         0.584115
       ],
-      "proposed_uniform_scale": 3,
+      "proposed_uniform_scale": 4.8,
       "proposed_dimensions_m": [
-        0.4686,
-        3.12,
-        1.752344
+        0.74976,
+        4.992,
+        2.803752
       ],
-      "placement": "Keep for designated road junctions."
+      "placement": "Full-height traffic fixture for a junction."
     },
     {
       "id": "detail-awning-small",

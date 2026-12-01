@@ -27,8 +27,38 @@ public final class CityVisualRegressionTest {
         new View("08-southern-approach",66,-18,Math.PI/2,-.1)
     };
     private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private static int roofPixels(GlbMesh deck,double offset,double pitch){
+        int width=480,height=300;
+        var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
+        var graphics=image.createGraphics();
+        double[] depth=new double[width];
+        // The short column represents a ground-level obstruction, below this deck.
+        java.util.Arrays.fill(depth,.25);
+        var roof=new UrbanScene.ModelInstance("city-roof-a",offset,0,0,3,1,2.79);
+        var renderer=new PropRenderer();
+        renderer.setCamera(1.65,pitch);
+        renderer.draw(graphics,Map.of(roof.model(),deck),java.util.List.of(roof),
+            0,0,0,depth,width,height);
+        graphics.dispose();
+        int pixels=0;
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            if((image.getRGB(x,y)&0xffffff)!=0)pixels++;
+        return pixels;
+    }
+    private static void roofVisibility()throws Exception{
+        GlbMesh roof=CityStructures.mesh("city-roof-a");
+        int overhead=roofPixels(roof,0,1.52);
+        int behind=roofPixels(roof,0,-1.52);
+        int nearPlane=roofPixels(roof,.65,.20);
+        check(overhead>30_000&&behind==0,
+            "Looking up should show the overhead deck and looking down should clear it");
+        check(nearPlane>1_000,"A deck crossing the near plane was clipped away");
+        System.out.println("PASS SOFTWARE_CITY_ROOF_VISIBILITY overhead="+overhead+
+            " nearPlane="+nearPlane+" oppositeView="+behind);
+    }
     public static void main(String[] args)throws Exception{
         System.setProperty("java.awt.headless","true");
+        roofVisibility();
         final Throwable[] error={null};
         SwingUtilities.invokeAndWait(()->{
             try{

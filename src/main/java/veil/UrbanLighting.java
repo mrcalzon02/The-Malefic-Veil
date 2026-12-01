@@ -6,6 +6,9 @@ import java.util.*;
 public final class UrbanLighting {
     public record Light(double x,double z,double y,double radius,double intensity,String meshId) {}
     private static final int CELL=12;
+    // Centers on the two original GLB arm undersides, measured in source units.
+    private static final double ARM_REACH=.165;
+    private static final double ARM_UNDERSIDE=.9138;
     private final Map<Long,List<Light>> buckets=new HashMap<>();
     private final List<Light> lights;
     private static long key(int x,int y){return ((long)x<<32)|(y&0xffffffffL);}
@@ -13,17 +16,30 @@ public final class UrbanLighting {
         Objects.requireNonNull(world);
         ArrayList<Light> all=new ArrayList<>();
         for(World.UrbanProp p:world.urbanProps){
-            if(p.model().equals("detail-light-single")||p.model().equals("detail-light-double")||
-                p.model().equals("detail-light-traffic")){
-                double height=p.heightOffset()+(p.model().equals("detail-light-double")?2.35:1.9)*p.scale();
-                double radius=p.model().equals("detail-light-traffic")?7.0:10.0;
-                Light fixture=new Light(p.x(),p.y(),height,radius,1.0,p.model());
-                all.add(fixture);
-                int bx=(int)Math.floor(p.x()/CELL),by=(int)Math.floor(p.y()/CELL);
-                buckets.computeIfAbsent(key(bx,by),k->new ArrayList<>()).add(fixture);
+            switch(p.model()){
+                case "detail-light-single" ->
+                    add(all,p,0,ARM_UNDERSIDE,-ARM_REACH,10,1);
+                case "detail-light-double" -> {
+                    add(all,p,0,ARM_UNDERSIDE,-ARM_REACH,10,.5);
+                    add(all,p,0,ARM_UNDERSIDE,ARM_REACH,10,.5);
+                }
+                case "detail-light-traffic" ->
+                    add(all,p,-.060,.931,-.436,7,1);
             }
         }
         lights=List.copyOf(all);
+    }
+
+    private void add(List<Light> all,World.UrbanProp prop,
+                     double localX,double localY,double localZ,double radius,double intensity){
+        double cos=Math.cos(prop.heading()),sin=Math.sin(prop.heading());
+        double x=prop.x()+(localX*cos-localZ*sin)*prop.scale();
+        double z=prop.y()+(localX*sin+localZ*cos)*prop.scale();
+        double y=prop.heightOffset()+localY*prop.scale();
+        Light fixture=new Light(x,z,y,radius,intensity,prop.model());
+        all.add(fixture);
+        int bx=(int)Math.floor(x/CELL),by=(int)Math.floor(z/CELL);
+        buckets.computeIfAbsent(key(bx,by),k->new ArrayList<>()).add(fixture);
     }
     public List<Light> lights(){return lights;}
     /** Nearest eight only: hard bound on fragment shader work. */

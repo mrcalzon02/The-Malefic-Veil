@@ -8,6 +8,29 @@ The source construction pieces for roads, corner pieces, pavements, doors, lower
 
 The scene's spatial grid lists only nearby candidate instances. For view budgeting, the Java2D renderer sorts nearby candidates toward the camera and applies local prop-distance/model-count limits before triangle rasterization.
 
+## Roofs, upper floors and street scale
+
+City sections snap to a 3 m building bay. Whole stock sections keep their
+proportions. Flat Kenney walls define the facades. Every intact enclosed plot
+gets a roof across its ground footprint. Salvage yards and damaged plots use
+a covered wing, and outdoor plots remain open. Shops, markets, depots,
+workshops and residences get two storeys. Large tenements, hospitals and
+operations centers can reach three.
+
+Upper rooms use the lower decks as floors and have matching roof decks above.
+Their Kenney window frames have actual openings. Stock open sections shelter
+setback terraces. OpenGL uses the resulting roof geometry for weather cover.
+The existing ground-floor pathing and doorways still use the seeded collision
+map. The upper rooms and terraces currently have geometry without player
+navigation or stairs.
+
+Road lampposts are 5.28 m high beside the 3 m bays. Courtyard lamps are
+3.65 m and signals 4.99 m. Night light positions derive from the same rotated
+and scaled source fixtures. The road layout and fixed-obstacle footprints
+remain separate from the visual placement. Loaded parked trucks render the
+stock cab and body with the crate mounted on the rear deck. Parked vehicles
+keep the stock dressing scale and their existing collision footprint.
+
 ## Geometry instancing (important distinction)
 
 `UrbanInstanceBatches` makes genuine mesh reuse explicit: one entry per unique *source mesh*, holding one `GlbMesh` reference and a packed six-float transform row per copy (X, Y, yaw, scale, opacity, height offset). All immutable placement buffers are defensive-copy protected. This is the immutable source geometry/instance-attribute contract for future GPU upload: load geometry once, issue `glDrawElementsInstanced` (or another suitable instanced API) per material, mesh and LOD, and move an instance buffer only when that zone's transforms change.

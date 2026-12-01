@@ -50,10 +50,16 @@ public record TruckView(int id, double x, double z, double heading, boolean load
 
     public UrbanScene.ModelInstance cargoInstance() {
         if (!loaded) throw new IllegalStateException("An unloaded truck has no rear cargo box");
-        double rear = CARGO_NATIVE_CENTER_Z * SCALE;
-        return new UrbanScene.ModelInstance(Vehicles.presentationModel(id, true),
-            x - Math.cos(heading) * rear, z - Math.sin(heading) * rear, meshYaw(),
-            SCALE * CARGO_SOURCE_SCALE, 1, SCALE * CARGO_NATIVE_BASE_Y);
+        return mountedCargo(Vehicles.presentationModel(id, true), x, z, meshYaw(), SCALE, 0);
+    }
+
+    /** Mount the standalone Kenney crate on a body, using its exact scene transform. */
+    static UrbanScene.ModelInstance mountedCargo(String model,double x,double z,double yaw,
+                                                double scale,double groundHeight) {
+        double rear = CARGO_NATIVE_CENTER_Z * scale;
+        return new UrbanScene.ModelInstance(model,
+            x - Math.sin(yaw) * rear, z + Math.cos(yaw) * rear, yaw,
+            scale * CARGO_SOURCE_SCALE, 1, groundHeight + scale * CARGO_NATIVE_BASE_Y);
     }
 
     private void add(List<UrbanScene.ModelInstance> instances, String model) {

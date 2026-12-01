@@ -11,6 +11,10 @@ import java.util.*;
 public final class UrbanTileAssembler {
     private UrbanTileAssembler(){}
     private static final int CELL=CityLayout.CELL;
+    // Kenney road lamps are .96 m and the traffic signal is 1.04 m at unit scale.
+    private static final double STREET_LIGHT_SCALE=5.5;
+    private static final double COURTYARD_LIGHT_SCALE=3.8;
+    private static final double TRAFFIC_SIGNAL_SCALE=4.8;
     private static void add(List<World.UrbanProp> out,String id,double x,double y,
                             double rotation,double scale,double radius){
         out.add(new World.UrbanProp(id,x,y,rotation,scale,radius));
@@ -48,14 +52,7 @@ public final class UrbanTileAssembler {
             // never invented emissive cubes. Fixtures are visual while the
             // original road/plot map remains the sole collision authority.
             long street=roll(seed,x,y,238);
-            if((street&3)==0){
-                int sx=(street&8)==0?0:CELL-1;
-                int sy=(street&16)==0?0:CELL-1;
-                double lx=x*CELL+sx+.5,ly=y*CELL+sy+.5;
-                if(clearSpawns(lx,ly,spawns,4))
-                    add(assembled,(street&32)==0?"detail-light-single":"detail-light-double",
-                        lx,ly,((street>>>6)&3)*Math.PI/2,1.35,0);
-            }
+            if((street&3)==0)placeStreetLamp(assembled,road,street,spawns);
             if(Integer.bitCount(bits)>=3&&(street&7)==5){
                 double ax=x*CELL+.5,ay=y*CELL+CELL-1.5;
                 if(clearSpawns(ax,ay,spawns,4))
@@ -134,7 +131,8 @@ public final class UrbanTileAssembler {
                     case OPEN -> from(local,"tree-small","tree-shrub",
                         "detail-bench","tree-pine-small");
                 };
-                double scale=model.contains("light")?3.0:
+                double scale=model.equals("detail-light-traffic")?TRAFFIC_SIGNAL_SCALE:
+                    model.startsWith("detail-light-")?COURTYARD_LIGHT_SCALE:
                     model.contains("tree")?2.1:
                     model.contains("truck")?1.5:
                     model.contains("detail-bench")?3.2:
@@ -149,8 +147,27 @@ public final class UrbanTileAssembler {
         add(assembled,"detail-barrier-type-a",5.2,1.5,0,2.4,.60);
         add(assembled,"detail-bench",4.3,2.5,0,3.2,.74);
         add(assembled,"detail-dumpster-closed",9.1,2.2,0,2.4,.78);
-        add(assembled,"detail-light-single",7.8,2.2,0,3.0,.20);
+        add(assembled,"detail-light-single",7.8,2.2,0,STREET_LIGHT_SCALE,.20);
         return List.copyOf(assembled);
+    }
+    private static void placeStreetLamp(List<World.UrbanProp> result,CityLayout.Road road,
+                                        long selection,double[][] spawns){
+        int preferred=(int)(selection>>>6)&3;
+        int along=1+(int)((selection>>>8)%(CELL-2));
+        boolean doubleArm=(selection&32)!=0;
+        for(int i=0;i<4;i++){
+            int side=(preferred+i)&3;
+            if((road.connections()&(1<<side))!=0)continue;
+            double x=road.x()*CELL+(side==1?CELL-.5:side==3?.5:along+.5);
+            double y=road.y()*CELL+(side==2?CELL-.5:side==0?.5:along+.5);
+            if(!clearSpawns(x,y,spawns,4))continue;
+            // The stock single arm points along local -Z. Double arms run along
+            // the curb so the outward head clears storefront walls above it.
+            int yaw=(side+(doubleArm?1:2))&3;
+            add(result,doubleArm?"detail-light-double":"detail-light-single",
+                x,y,yaw*Math.PI/2,STREET_LIGHT_SCALE,0);
+            return;
+        }
     }
     private static boolean clearSpawns(double x,double y,double[][] spawns,double range){
         for(double[] point:spawns)if(Math.hypot(x-point[0],y-point[1])<range)return false;

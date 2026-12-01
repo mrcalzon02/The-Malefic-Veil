@@ -28,7 +28,7 @@ public final class GpuRoofExposureTest {
         int indoors=0,outdoors=0,tops=0,stacked=0;
         for(var instance:scene.instances()){
             var mesh=scene.models().get(instance.model());
-            if(instance.model().startsWith("city-roof-")){
+            if(instance.model().matches("city-roof-[ab]")){
                 double top=instance.heightOffset()+instance.scale()*mesh.bounds()[4];
                 boolean belowUpper=heights.get(new Bay(instance.x(),instance.y()))-top>.08;
                 check(cover.exposure(instance,mesh)==(belowUpper?0f:1f),

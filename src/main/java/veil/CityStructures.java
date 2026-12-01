@@ -9,7 +9,7 @@ final class CityStructures {
     static final int BAY = CityLayout.SECTION;
     private static final int[] DX = {0, 1, 0, -1};
     private static final int[] DY = {-1, 0, 1, 0};
-    private static final double DECK_THICKNESS = .21;
+    private static final double DECK_THICKNESS = CityTraversal.DECK_THICKNESS;
     private static final String PANEL_PREFIX = "city-wall-";
     private static final java.util.Map<String, GlbMesh> MESHES = new java.util.HashMap<>();
 
@@ -20,7 +20,8 @@ final class CityStructures {
         result.add(new World.UrbanProp(model, x, y, side * Math.PI / 2, BAY, 0, elevation));
     }
 
-    static void place(CityLayout city, CityLayout.Plot plot, List<World.UrbanProp> result) {
+    static void place(CityLayout city, CityLayout.Plot plot, CityTraversal traversal,
+                      List<World.UrbanProp> result) {
         var category = plot.template().category();
         int x0 = plot.x() * CityLayout.CELL, y0 = plot.y() * CityLayout.CELL;
         int x1 = plot.right() * CityLayout.CELL, y1 = plot.bottom() * CityLayout.CELL;
@@ -61,36 +62,27 @@ final class CityStructures {
             }
         }
 
-        if (category == CityLayout.Category.OPEN) return;
-        int columns = (x1 - x0) / BAY, rows = (y1 - y0) / BAY;
-        int variant = plot.template().variant();
+        var rooms = traversal.rooms(plot);
+        var stairs = traversal.stairs(plot);
+        if (rooms.isEmpty()) return;
+        int front = CityTraversal.frontage(city, plot);
         long choice = World.mix(city.seed() ^ ((long)x0 << 32) ^ y0);
-        var roadSides = city.frontages(plot);
-        int front = entrances.stream().filter(CityLayout.Entrance::roadFacing)
-            .findFirst().map(door -> door.side().ordinal()).orElseGet(() ->
-                roadSides.isEmpty() ? 0 : roadSides.get(0).side().ordinal());
-        var ground = new Bays(x0, y0, columns, rows);
-        int floors = storeys(plot);
-        boolean yard = industrial && (variant == 0 || variant == 6);
-        boolean damaged = category == CityLayout.Category.HAZARD && (variant == 3 || variant == 6);
-        if (yard || damaged) {
-            // Salvage courts and documented damage keep a covered wing.
-            int depth = Math.max(1, ground.depthFrom(front) / 2);
-            addDecks(result, family, ground.frontWing(front, depth), 1);
-            return;
+        for (int level = 0; level < rooms.size(); level++) {
+            var room = rooms.get(level);
+            var above = level + 1 < rooms.size() ? rooms.get(level + 1) : null;
+            var flight = level < stairs.size() ? stairs.get(level) : null;
+            Bays floor = bays(room);
+            addDecks(result, family, floor, room.level()+1, above, flight);
+            if (room.level() > 0) addUpperWalls(result, family, floor, room.level(), front, choice);
+            if (room.level() == 0 && above != null && !floor.equals(bays(above)))
+                addTerrace(result, family, floor, bays(above), front);
+            if (flight != null) addStair(result, family, flight);
         }
+    }
 
-        addDecks(result, family, ground, 1);
-        Bays below = ground;
-        for (int level = 1; level < floors; level++) {
-            int depth = below.depthFrom(front);
-            int setback = industrial || depth < 4 ? 1 : 2;
-            Bays wing = below.frontWing(front, Math.max(1, depth - setback));
-            addUpperWalls(result, family, wing, level, front, choice);
-            addDecks(result, family, wing, level + 1);
-            if (level == 1 && !wing.equals(below)) addTerrace(result, family, below, wing, front);
-            below = wing;
-        }
+    private static Bays bays(CityTraversal.Room room) {
+        return new Bays((int)room.minX(), (int)room.minY(),
+            (int)(room.maxX()-room.minX())/BAY, (int)(room.maxY()-room.minY())/BAY);
     }
 
     /** Roof and upper-storey geometry follows the existing lot archetype. */
@@ -118,15 +110,6 @@ final class CityStructures {
     }
 
     private record Bays(int x, int y, int columns, int rows) {
-        int depthFrom(int side) { return side % 2 == 0 ? rows : columns; }
-        Bays frontWing(int side, int depth) {
-            return switch (side) {
-                case 0 -> new Bays(x, y, columns, depth);
-                case 1 -> new Bays(x + (columns - depth) * BAY, y, depth, rows);
-                case 2 -> new Bays(x, y + (rows - depth) * BAY, columns, depth);
-                default -> new Bays(x, y, depth, rows);
-            };
-        }
         double centerX(int col) { return x + (col + .5) * BAY; }
         double centerY(int row) { return y + (row + .5) * BAY; }
         boolean contains(double centerX, double centerY) {
@@ -135,10 +118,38 @@ final class CityStructures {
         }
     }
 
-    private static void addDecks(List<World.UrbanProp> result, String family, Bays floor, int level) {
-        for (int row = 0; row < floor.rows(); row++) for (int col = 0; col < floor.columns(); col++)
-            add(result, "city-roof-" + family, floor.centerX(col), floor.centerY(row), 0,
-                level * BAY - DECK_THICKNESS);
+    private static void addDecks(List<World.UrbanProp> result, String family, Bays floor, int level,
+                                 CityTraversal.Room above, CityTraversal.Stair flight) {
+        for (int row = 0; row < floor.rows(); row++) for (int col = 0; col < floor.columns(); col++) {
+            double x = floor.centerX(col), y = floor.centerY(row);
+            String model = "city-roof-" + family;
+            if (above != null && above.contains(x,y,0)) model += "-floor";
+            if (flight != null) model = deckOpening(model, flight, x, y);
+            add(result, model, x, y, 0, level * BAY - DECK_THICKNESS);
+        }
+    }
+
+    private static String deckOpening(String model, CityTraversal.Stair flight, double x, double y) {
+        double radius = CityTraversal.STAIR_WIDTH / 2;
+        double startX = flight.worldX(CityTraversal.HEADROOM_START,-radius);
+        double startY = flight.worldY(CityTraversal.HEADROOM_START,-radius);
+        double endX = flight.worldX(flight.run(),radius);
+        double endY = flight.worldY(flight.run(),radius);
+        double left = x - BAY / 2.0, top = y - BAY / 2.0;
+        int x0 = cutCoordinate(Math.min(startX,endX)-left);
+        int y0 = cutCoordinate(Math.min(startY,endY)-top);
+        int x1 = cutCoordinate(Math.max(startX,endX)-left);
+        int y1 = cutCoordinate(Math.max(startY,endY)-top);
+        return x0 < x1 && y0 < y1 ? model+"-cut-"+x0+"_"+y0+"_"+x1+"_"+y1 : model;
+    }
+
+    private static int cutCoordinate(double coordinate) {
+        return (int)Math.round(1000*Math.max(0,Math.min(BAY,coordinate)));
+    }
+
+    private static void addStair(List<World.UrbanProp> result, String family, CityTraversal.Stair flight) {
+        String mesh = "city-stair-"+family+"-"+Math.round(flight.run()*1000);
+        result.add(new World.UrbanProp(mesh,flight.x(),flight.y(),flight.heading(),1,0,flight.lowerElevation()));
     }
 
     private static void addUpperWalls(List<World.UrbanProp> result, String family, Bays floor,
@@ -182,7 +193,11 @@ final class CityStructures {
     }
 
     static boolean isDeck(String id) {
-        return id.equals("city-roof-a") || id.equals("city-roof-b");
+        return id.startsWith("city-roof-a") || id.startsWith("city-roof-b");
+    }
+
+    static boolean isStair(String id) {
+        return id.startsWith("city-stair-a-") || id.startsWith("city-stair-b-");
     }
 
     static boolean hasRoof(String model, double elevation) {
@@ -195,7 +210,7 @@ final class CityStructures {
     static synchronized GlbMesh mesh(String id) throws IOException {
         GlbMesh cached = MESHES.get(id);
         if (cached != null) return cached;
-        GlbMesh mesh = isDeck(id) ? deck(id.endsWith("-b")) :
+        GlbMesh mesh = isDeck(id) ? deck(id) : isStair(id) ? stairs(id) :
             isUpperWindow(id) ? upperWindow(id) : panel(id);
         MESHES.put(id, mesh);
         return mesh;
@@ -210,26 +225,106 @@ final class CityStructures {
             .filter(surface -> !"windows.png".equals(surface.texture())).toList());
     }
 
-    private static GlbMesh deck(boolean industrial) throws IOException {
+    private static GlbMesh deck(String id) throws IOException {
+        boolean industrial = id.startsWith("city-roof-b");
         String roofTexture = industrial ? "roof_plates.png" : "roof.png";
         var source = GlbMesh.asset(industrial ? "wall-b-roof" : "wall-a-roof");
         var top = source.surfaces().stream().filter(face -> roofTexture.equals(face.texture()))
             .findFirst().orElseThrow(() -> new IOException("City deck roof texture is unavailable"));
         var slab = source.surfaces().stream().filter(face -> "concrete.png".equals(face.texture()))
             .findFirst().orElse(top);
-        final float r = .5f, h = (float)(DECK_THICKNESS / BAY), inset = .499f;
-        final float[][] v = {{-inset,0,-inset},{inset,0,-inset},{inset,0,inset},{-inset,0,inset},
-            {-r,h,-r},{r,h,-r},{r,h,r},{-r,h,r}};
-        final int[][] quads = {{4,7,6,5},{0,1,2,3},{0,4,5,1},{1,5,6,2},{2,6,7,3},{3,7,4,0}};
+        if (id.contains("-floor")) top = slab;
         var surfaces = new ArrayList<GlbMesh.Surface>();
-        for (int i = 0; i < quads.length; i++) {
-            int[] q = quads[i];
-            var finish = i == 0 ? top : slab;
-            float farV = i < 2 ? .99f : .08f;
-            addDeckFace(surfaces, finish, v[q[0]], v[q[1]], v[q[2]], .01f,.01f,.99f,.01f,.99f,farV);
-            addDeckFace(surfaces, finish, v[q[0]], v[q[2]], v[q[3]], .01f,.01f,.99f,farV,.01f,farV);
+        int cut = id.indexOf("-cut-");
+        if (cut < 0) {
+            slab(surfaces,top,slab,-.5f,-.5f,.5f,.5f);
+        } else {
+            var coords = id.substring(cut+5).split("_");
+            float x0 = parseCut(coords[0]), z0 = parseCut(coords[1]);
+            float x1 = parseCut(coords[2]), z1 = parseCut(coords[3]);
+            slab(surfaces,top,slab,-.5f,-.5f,x0,.5f);
+            slab(surfaces,top,slab,x1,-.5f,.5f,.5f);
+            slab(surfaces,top,slab,x0,-.5f,x1,z0);
+            slab(surfaces,top,slab,x0,z1,x1,.5f);
         }
         return GlbMesh.authoredSurfaces(surfaces);
+    }
+
+    private static float parseCut(String value) {
+        return Integer.parseInt(value) / (1000f * BAY) - .5f;
+    }
+
+    private static final int[][] BOX_QUADS = {{4,7,6,5},{0,1,2,3},{0,4,5,1},{1,5,6,2},{2,6,7,3},{3,7,4,0}};
+
+    private static void slab(List<GlbMesh.Surface> surfaces, GlbMesh.Surface top, GlbMesh.Surface slab,
+                             float x0, float z0, float x1, float z1) {
+        if (x0>=x1 || z0>=z1) return;
+        float h = (float)(DECK_THICKNESS / BAY);
+        float[][] v = {{x0,0,z0},{x1,0,z0},{x1,0,z1},{x0,0,z1},
+            {x0,h,z0},{x1,h,z0},{x1,h,z1},{x0,h,z1}};
+        for (int i = 0; i < BOX_QUADS.length; i++) {
+            int[] q = BOX_QUADS[i];
+            var finish = i == 0 ? top : slab;
+            if (i < 2) {
+                var a = v[q[0]]; var b = v[q[1]]; var c = v[q[2]]; var d = v[q[3]];
+                addDeckFace(surfaces,finish,a,b,c,a[0]+.5f,a[2]+.5f,b[0]+.5f,b[2]+.5f,c[0]+.5f,c[2]+.5f);
+                addDeckFace(surfaces,finish,a,c,d,a[0]+.5f,a[2]+.5f,c[0]+.5f,c[2]+.5f,d[0]+.5f,d[2]+.5f);
+            } else {
+                addDeckFace(surfaces,finish,v[q[0]],v[q[1]],v[q[2]],0,0,1,0,1,.07f);
+                addDeckFace(surfaces,finish,v[q[0]],v[q[2]],v[q[3]],0,0,1,.07f,0,.07f);
+            }
+        }
+    }
+
+    private static GlbMesh stairs(String id) throws IOException {
+        float run = Integer.parseInt(id.substring(id.lastIndexOf('-')+1)) / 1000f;
+        float half = (float)CityTraversal.STAIR_WIDTH / 2;
+        boolean industrial = id.startsWith("city-stair-b");
+        var source = GlbMesh.asset(industrial ? "wall-b-roof" : "wall-a-roof");
+        var concrete = surface(source,"concrete.png");
+        var metal = surface(GlbMesh.asset("wall-b-flat-window"),"metal.png");
+        var treads = industrial ? surface(source,"roof_plates.png") : concrete;
+        var surfaces = new ArrayList<GlbMesh.Surface>();
+        int treadsCount = 16;
+        for (int step = 0; step < treadsCount; step++) {
+            float z0 = run * step / treadsCount, z1 = run * (step+1) / treadsCount;
+            float height = (step+1) * BAY / (float)treadsCount;
+            box(surfaces,treads,concrete,-half,half,z0,z1,0,0,height,height);
+        }
+        for (int side : new int[]{-1,1}) {
+            float x = side * (half + .022f);
+            box(surfaces,metal,metal,x-.028f,x+.028f,0,run,.83f,BAY+.83f,.89f,BAY+.89f);
+            for (float p : new float[]{0, run/3, 2*run/3, run-.06f}) {
+                float height = BAY * p / run;
+                box(surfaces,metal,metal,x-.025f,x+.025f,p,p+.052f,height,height,height+.91f,height+.91f);
+            }
+            float edge = (float)CityTraversal.HEADROOM_START;
+            box(surfaces,metal,metal,x-.026f,x+.026f,edge,run,BAY+.86f,BAY+.86f,BAY+.92f,BAY+.92f);
+            for (float p : new float[]{edge,(edge+run)/2,run-.06f})
+                box(surfaces,metal,metal,x-.025f,x+.025f,p,p+.052f,BAY,BAY,BAY+.92f,BAY+.92f);
+        }
+        float front = (float)CityTraversal.HEADROOM_START;
+        box(surfaces,metal,metal,-half-.07f,half+.07f,front-.026f,front+.026f,
+            BAY+.86f,BAY+.86f,BAY+.92f,BAY+.92f);
+        return GlbMesh.authoredSurfaces(surfaces);
+    }
+
+    private static GlbMesh.Surface surface(GlbMesh mesh, String texture) throws IOException {
+        return mesh.surfaces().stream().filter(face -> texture.equals(face.texture()))
+            .findFirst().orElseThrow(() -> new IOException("Missing city stair material "+texture));
+    }
+
+    private static void box(List<GlbMesh.Surface> surfaces,GlbMesh.Surface top,GlbMesh.Surface side,
+                             float x0,float x1,float z0,float z1,float lo0,float lo1,float hi0,float hi1) {
+        float[][] v = {{x0,lo0,z0},{x1,lo0,z0},{x1,lo1,z1},{x0,lo1,z1},
+            {x0,hi0,z0},{x1,hi0,z0},{x1,hi1,z1},{x0,hi1,z1}};
+        for (int i = 0; i < BOX_QUADS.length; i++) {
+            int[] q = BOX_QUADS[i];
+            var finish = i == 0 ? top : side;
+            float highV = i < 2 ? Math.min(1,z1-z0) : Math.min(1,Math.max(hi0-lo0,hi1-lo1));
+            addDeckFace(surfaces,finish,v[q[0]],v[q[1]],v[q[2]],0,0,1,0,1,highV);
+            addDeckFace(surfaces,finish,v[q[0]],v[q[2]],v[q[3]],0,0,1,highV,0,highV);
+        }
     }
 
     private static void addDeckFace(List<GlbMesh.Surface> surfaces, GlbMesh.Surface finish,

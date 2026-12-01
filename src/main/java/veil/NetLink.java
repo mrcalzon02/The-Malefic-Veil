@@ -10,9 +10,14 @@ public final class NetLink implements AutoCloseable {
     public static final class Remote {
         public volatile double x,y,angle,opacity;
         public volatile int hp,classId;
-        Remote(double x,double y,double a,int hp,double opacity,int classId){
+        public final double elevation;
+        private final int level,stair;
+        Remote(double x,double y,double a,int hp,double opacity,int classId,
+               double elevation,int level,int stair){
             this.x=x;this.y=y;this.angle=a;this.hp=hp;this.opacity=opacity;this.classId=classId;
+            this.elevation=elevation;this.level=level;this.stair=stair;
         }
+        public CityTraversal.Pose walkingPose(){return new CityTraversal.Pose(x,y,elevation,level,stair);}
     }
     public record Rpg(int level,long experience,long next,long aliveMs,double streakBonus,
                       int marksmanship,int athletics,int engineering,int scavenging,int survival,
@@ -22,7 +27,19 @@ public final class NetLink implements AutoCloseable {
                           int buildings,String duty){}
     public record Self(int health,int sanity,int cash,int supplies,int medkits,
         int pistolReserve,int shellReserve,int pistolClip,int shellClip,boolean dead,int frags,
-        double x,double y,double angle,double visibility){}
+        double x,double y,double angle,double visibility,double elevation,int level,int stair){
+        public CityTraversal.Pose walkingPose(){return new CityTraversal.Pose(x,y,elevation,level,stair);}
+    }
+    private static CityTraversal.Pose decodeWalk(String[] packet,int xIndex,int walkIndex){
+        double x=Double.parseDouble(packet[xIndex]),y=Double.parseDouble(packet[xIndex+1]);
+        double height=packet.length==walkIndex?0:Double.parseDouble(packet[walkIndex]);
+        int level=packet.length==walkIndex?0:Integer.parseInt(packet[walkIndex+1]);
+        int stair=packet.length==walkIndex?-1:Integer.parseInt(packet[walkIndex+2]);
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(height)||
+           height<0||height>9||level<0||level>2||stair< -1||stair>=CityLayout.GRID*CityLayout.GRID*3)
+            return null;
+        return new CityTraversal.Pose(x,y,height,level,stair);
+    }
     public record DeviceEvent(int index,int kind,double x,double y,int hp){}
     public record FieldEvent(int id,int blueprint,double x,double y,double height,int hp,long remaining,boolean flying){}
     public record FieldBurst(double x,double y,int faction){}
@@ -114,6 +131,8 @@ public final class NetLink implements AutoCloseable {
     private volatile Self self;
     private volatile String accountKey;
     private volatile boolean connected=true;
+    private volatile boolean cityFloors;
+    public boolean cityFloors(){return cityFloors;}
     private volatile long roundTripMs=-1;
     private final AtomicLong pingIds=new AtomicLong();
     private volatile long waitingPing=-1,pingSentNanos=0;
@@ -159,6 +178,7 @@ public final class NetLink implements AutoCloseable {
         Greeting greeting=greet(socket,host,port,transport==null);
         BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();cityVersion=greeting.cityVersion();
         waterReceiver=new HostWaterWire.Receiver(seed);
+        send("CITY_FLOORS|1");
         Thread t=new Thread(()->{
             String line;
             try{
@@ -170,12 +190,17 @@ public final class NetLink implements AutoCloseable {
                                 var full=waterReceiver.accept(line);
                                 if(full!=null)authoritativeWater=full;
                             }
+                            case "CITY_FLOORS" -> {
+                                if(s.length==2&&s[1].equals("1"))cityFloors=true;
+                            }
                             case "PEER" -> {
-                                if(s.length!=8)continue;
+                                if(s.length!=8&&s.length!=11)continue;
                                 int pid=Integer.parseInt(s[1]);
-                                if(pid!=id)others.put(pid,new Remote(Double.parseDouble(s[2]),
-                                    Double.parseDouble(s[3]),Double.parseDouble(s[4]),Integer.parseInt(s[5]),
-                                    ArenaSystems.opacity(Double.parseDouble(s[6])),Integer.parseInt(s[7])));
+                                CityTraversal.Pose pose=decodeWalk(s,2,8);
+                                if(pid!=id&&pose!=null)others.put(pid,new Remote(pose.x(),pose.y(),
+                                    Double.parseDouble(s[4]),Integer.parseInt(s[5]),
+                                    ArenaSystems.opacity(Double.parseDouble(s[6])),Integer.parseInt(s[7]),
+                                    pose.elevation(),pose.level(),pose.stair()));
                             }
                             case "LEFT" -> {
                                 if(s.length==2){
@@ -506,12 +531,15 @@ public final class NetLink implements AutoCloseable {
                                 if(s.length==3)respawnResults.add(s[2]);
                             }
                             case "SELF" -> {
-                                if(s.length==16)self=new Self(Integer.parseInt(s[1]),Integer.parseInt(s[2]),
+                                if(s.length!=16&&s.length!=19)continue;
+                                CityTraversal.Pose pose=decodeWalk(s,12,16);
+                                if(pose!=null)self=new Self(Integer.parseInt(s[1]),Integer.parseInt(s[2]),
                                     Integer.parseInt(s[3]),Integer.parseInt(s[4]),Integer.parseInt(s[5]),
                                     Integer.parseInt(s[6]),Integer.parseInt(s[7]),Integer.parseInt(s[8]),
                                     Integer.parseInt(s[9]),Integer.parseInt(s[10])!=0,Integer.parseInt(s[11]),
-                                    Double.parseDouble(s[12]),Double.parseDouble(s[13]),Double.parseDouble(s[14]),
-                                    ArenaSystems.opacity(Double.parseDouble(s[15])));
+                                    pose.x(),pose.y(),Double.parseDouble(s[14]),
+                                    ArenaSystems.opacity(Double.parseDouble(s[15])),
+                                    pose.elevation(),pose.level(),pose.stair());
                             }
                             default -> {}
                         }

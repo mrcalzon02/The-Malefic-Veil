@@ -135,7 +135,7 @@ public final class VeilWeather implements AutoCloseable {
             sampleRgb=sample.getMethod("rgb");
             audio=module.getMethod("audio").invoke(weather);
             meshes=graphicsAndAudio?loadMeshes(root):Collections.emptyMap();
-            module.getMethod("setDayLength",double.class).invoke(weather,1500d);
+            module.getMethod("setDayLength",double.class).invoke(weather,WorldDayNight.DAY_MS/1000d);
             setAutoWeather.invoke(weather,true,240d,.55,65d);
             setPreset("OVERCAST",0);
             // Java Sound is genuinely optional; a dedicated server or headless

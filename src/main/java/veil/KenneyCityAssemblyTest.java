@@ -59,7 +59,7 @@ public final class KenneyCityAssemblyTest {
             String model = prop.model();
             boolean panel = CityStructures.isPanel(model);
             boolean window = CityStructures.isUpperWindow(model);
-            check(panel || window || CityStructures.isDeck(model) ||
+            check(panel || window || CityStructures.isDeck(model) || CityStructures.isStair(model) ||
                 source.contains(model + ".glb") || vehicles.contains(model),
                 "Unverified source geometry: " + model);
             check(!model.equals("wall-type-b"), "A fence was used as a building facade");
@@ -134,7 +134,7 @@ public final class KenneyCityAssemblyTest {
                     for (int level = 1; level <= 3; level++)
                         if (decks.contains(new LevelBay(new Bay(x, y), level))) floors[level]++;
             int actualStoreys = floors[3] > 0 ? 3 : floors[2] > 0 ? 2 : floors[1] > 0 ? 1 : 0;
-            check(actualStoreys == CityStructures.storeys(plot), "Incorrect story count for " + plot);
+            check(actualStoreys == world.cityTraversal.rooms(plot).size(), "Incorrect story count for " + plot);
             if (actualStoreys >= 2) twoStoreyLots++;
             if (actualStoreys == 3) threeStoreyLots++;
             int variant = plot.template().variant();
@@ -224,7 +224,7 @@ public final class KenneyCityAssemblyTest {
             "Unreviewed wear entered the live renderer");
         long extraCargoBoxes = world.urbanProps.stream().filter(prop -> prop.solid() &&
             (prop.model().equals("truck-grey-cargo") || prop.model().equals("truck-green-cargo"))).count();
-        check(scene.instances().size() == world.urbanProps.size() + extraCargoBoxes + wear.sourceProps().size(),
+        check(scene.instances().size() == world.urbanProps.size() + extraCargoBoxes + wear.sourceProps().size() + scene.instances().stream().filter(i -> i.model().equals(UrbanLighting.ROOM_FIXTURE)).count(),
             "Scene does not match the host props, mounted cargo and street wear");
         for (var plot : world.city.plots()) for (var entrance : world.city.entrances(plot)) {
             for (var prop : wear.sourceProps())

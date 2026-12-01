@@ -22,6 +22,7 @@ public final class UrbanScene {
     private final Map<String,GlbMesh> models=new LinkedHashMap<>();
     private final List<ModelInstance> positions;
     private final CityStreetWear.Plan streetWear;
+    private final UrbanLighting lighting;
     private final UrbanInstanceBatches instanceBatches;
     private static final int BUCKET=12;
     private final Map<Long,List<ModelInstance>> spatial=new HashMap<>();
@@ -33,6 +34,7 @@ public final class UrbanScene {
     public UrbanScene(World city,List<World.UrbanProp> extraScenery)throws IOException{
         Objects.requireNonNull(extraScenery);
         streetWear = CityStreetWear.generate(city);
+        lighting = new UrbanLighting(city);
         KenneyAssetPack pack=KenneyAssetPack.load();
         Set<String> used=new LinkedHashSet<>(Arrays.asList(IDS));
         for(World.UrbanProp p:city.urbanProps)used.add(p.model());
@@ -40,7 +42,8 @@ public final class UrbanScene {
         for (var prop : streetWear.sourceProps()) used.add(prop.model());
         GGBotCarPack cars=GGBotCarPack.available()?GGBotCarPack.required():null;
         for(String id:used){
-            if(CityStructures.isPanel(id)||CityStructures.isDeck(id)||CityStructures.isUpperWindow(id))
+            if(CityStructures.isPanel(id)||CityStructures.isDeck(id)||CityStructures.isUpperWindow(id)||
+                CityStructures.isStair(id))
                 models.put(id,CityStructures.mesh(id));
             else if(pack.modelNames().contains(id+".glb"))
                 models.put(id,GlbMesh.asset(id));
@@ -48,6 +51,8 @@ public final class UrbanScene {
                 models.put(id,cars.model(id));
             else throw new IOException("Generated unlicensed/unavailable urban model "+id);
         }
+        if(!lighting.roomFixtures().isEmpty())
+            models.put(UrbanLighting.ROOM_FIXTURE,UrbanLighting.roomFixtureMesh());
         List<ModelInstance> items=new ArrayList<>();
         for(World.UrbanProp p:city.urbanProps){
             String model=p.model();
@@ -63,6 +68,7 @@ public final class UrbanScene {
         for(World.UrbanProp p:extraScenery)
             items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
         for (var prop : streetWear.sourceProps()) items.add(prop.instance());
+        items.addAll(lighting.roomFixtures());
         positions=List.copyOf(items);
         instanceBatches=new UrbanInstanceBatches(models,positions);
         for(ModelInstance item:positions){
@@ -73,6 +79,7 @@ public final class UrbanScene {
     public Map<String,GlbMesh> models(){return Collections.unmodifiableMap(models);}
     public List<ModelInstance> instances(){return positions;}
     public CityStreetWear.Plan streetWear(){return streetWear;}
+    public UrbanLighting lighting(){return lighting;}
     public static boolean isRoof(ModelInstance instance){
         return CityStructures.hasRoof(instance.model(), instance.heightOffset());
     }

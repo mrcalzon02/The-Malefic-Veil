@@ -24,6 +24,13 @@ public final class PropRenderer {
         .map(ArsenalCatalog.Weapon::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private int drawDistance=76, highDetailDistance=32, meshBudget=300;
     private double eyeHeight=1.65, pitch=0;
+    private UrbanLighting lighting;
+    private WorldDayNight.Conditions time;
+
+    public void setLighting(UrbanLighting lighting,WorldDayNight.Conditions time){
+        this.lighting=Objects.requireNonNull(lighting);
+        this.time=Objects.requireNonNull(time);
+    }
     public void setCamera(double height,double angle){
         if(!Double.isFinite(height)||!Double.isFinite(angle)||Math.abs(angle)>1.52)
             throw new IllegalArgumentException("Invalid view pose");
@@ -152,6 +159,10 @@ public final class PropRenderer {
            Math.abs(pitch)>1.52)throw new IllegalArgumentException("Invalid camera pitch");
         final double cp=Math.cos(pitch),sp=Math.sin(pitch);
         final double ch=Math.cos(heading),sh=Math.sin(heading);
+        java.util.List<UrbanLighting.Light> nearby=lighting==null?java.util.List.of():
+            lighting.nearby(playerX,eyeHeight,playerY,8);
+        double ambient=time==null?1:.19+.81*time.daylight();
+        double streetStrength=time==null?0:time.lampStrength();
         double[][] view=new double[3][4];
         java.util.List<Face> faces=new ArrayList<>();
         // One depth threshold per column per frame, not one expensive trig call
@@ -184,12 +195,13 @@ public final class PropRenderer {
             if(meshCount>=meshBudget)break;
             meshCount++;
             boolean authoredAtlas=ARSENAL_MODELS.contains(placement.model())||
-                PsxCharacterMeshes.isImported(placement.model());
+                PsxCharacterMeshes.isImported(placement.model())||
+                UrbanLighting.ROOM_FIXTURE.equals(placement.model());
             boolean roof=UrbanScene.isRoof(placement);
             boolean raisedWall=placement.heightOffset()>0&&
                 (placement.model().startsWith("city-wall-")||placement.model().startsWith("city-upper-")||
                     placement.model().startsWith("wall-"));
-            boolean useGroundMask=!roof&&!raisedWall;
+            boolean useGroundMask=!roof&&!raisedWall&&!UrbanLighting.ROOM_FIXTURE.equals(placement.model());
             boolean deck=CityStructures.isDeck(placement.model());
             double yaw=placement.heading(),cy=Math.cos(yaw),sy=Math.sin(yaw);
             for(GlbMesh.Surface surface:mesh.surfaces()){
@@ -242,11 +254,34 @@ public final class PropRenderer {
                         exposed=minForward<visibleDepth[col];
                     if(!exposed)continue;
                     int source=f.rgb();
-                    double shade=Math.max(.31,1-dist/27);
-                    int r=(int)(((source>>16)&255)*shade),green=(int)(((source>>8)&255)*shade);
+                    double rangeFade=Math.max(.31,1-dist/27);
+                    double brightness=0;
+                    if(!nearby.isEmpty()){
+                        double vx=(f.ax()+f.bx()+f.cx())*scale/3;
+                        double vz=(f.az()+f.bz()+f.cz())*scale/3;
+                        double vxWorld=placement.x()+vx*cy-vz*sy;
+                        double vzWorld=placement.y()+vx*sy+vz*cy;
+                        double vyWorld=placement.heightOffset()+(f.ay()+f.by()+f.cy())*scale/3;
+                        brightness=lighting.brightnessAt(nearby,vxWorld,vyWorld,vzWorld,streetStrength);
+                    }
+                    double shade=Math.min(1,rangeFade*(ambient+brightness));
+                    int r=(int)(((source>>16)&255)*Math.min(1,rangeFade*(ambient*.75+brightness)));
+                    int green=(int)(((source>>8)&255)*Math.min(1,rangeFade*(ambient*.88+brightness)));
                     int blue=(int)((source&255)*shade);
+                    if(time==null||time.daylight()>.99){
+                        r=(int)(((source>>16)&255)*shade);
+                        green=(int)(((source>>8)&255)*shade);
+                    }
                     BufferedImage atlas=null;
                     String texture=surface.texture();
+                    int lens=UrbanLighting.lensType(placement.model(),f);
+                    if(lens==2||(lens==1&&streetStrength>.04)){
+                        double emission=lens==2?1:streetStrength;
+                        r=Math.max(r,(int)(250*emission));
+                        green=Math.max(green,(int)(212*emission));
+                        blue=Math.max(blue,(int)(153*emission));
+                        texture=null;
+                    }
                     try{
                         if(KenneyAssetPack.isFoliageAtlas(texture))atlas=foliageImage(texture,shade);
                         else if(texture!=null){

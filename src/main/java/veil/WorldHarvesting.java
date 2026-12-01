@@ -48,11 +48,12 @@ public final class WorldHarvesting {
         return InteractionFocus.pick(p.x,p.y,p.angle,candidates,world::lineClear);
     }
     public synchronized InteractionFocus.Target focusFor(ArenaSystems.Player player){
-        return player==null||player.dead?null:focus(player);
+        return player==null||player.dead||!player.onGround()?null:focus(player);
     }
     /** Host-owned actor pose, inventory and depletion; requests supply ONLY node ID. */
     public synchronized Harvest harvest(ArenaSystems.Player player,int nodeId){
         if(player==null||player.dead)return new Harvest(false,"DEAD",null,null);
+        if(!player.onGround())return new Harvest(false,"NOT_AT_GROUND",null,null);
         if(nodeId<0)return new Harvest(false,"UNKNOWN_RESOURCE",null,null);
         if(clock-lastHarvest.getOrDefault(player.id,-10_000L)<800)
             return new Harvest(false,"COOLDOWN",null,null);

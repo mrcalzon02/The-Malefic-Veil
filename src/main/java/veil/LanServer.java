@@ -39,6 +39,7 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
+        volatile boolean cityFloors;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
@@ -120,7 +121,7 @@ public final class LanServer implements AutoCloseable {
                 for(Peer p:connections.values()){
                     ArenaSystems.Player self=match.player(p.id);
                     if(self!=null){
-                        p.send(selfPacket(self));
+                        p.send(selfPacket(self,p.cityFloors));
                         // Hunger, hydration and life-streak XP change over time,
                         // even with no new player command. Keep UI status live.
                         if(match.time()%2000==0)p.send(progressionPacket(self));
@@ -136,8 +137,12 @@ public final class LanServer implements AutoCloseable {
                         }
                     }
                 }
-                broadcast(ArsenalWire.effects(match.arsenal.effects()),-1);
-                for(ArenaSystems.Player p:match.roster())broadcast(peerPacket(p),p.id);
+                var effects=match.arsenal.effects();
+                String currentEffects=ArsenalWire.effects(effects);
+                String legacyEffects=effects.stream().anyMatch(effect->effect.elevation()>0)?
+                    ArsenalWire.effects(effects,false):currentEffects;
+                for(Peer peer:connections.values())peer.send(peer.cityFloors?currentEffects:legacyEffects);
+                for(ArenaSystems.Player p:match.roster())broadcastPlayer(p);
                 if(match.time()%2000==0)
                     for(var bot:ai.views())broadcast(aiPacket(bot),-1);
                 for(Vehicles.State car:match.vehicles.states())broadcast(carPacket(car),-1);
@@ -251,8 +256,19 @@ public final class LanServer implements AutoCloseable {
         return "NPC|"+index+"|"+npc.x+"|"+npc.y+"|"+npc.hp+
             "|"+npc.attackPhase+"|"+npc.attackTargetId;
     }
-    private static String peerPacket(ArenaSystems.Player p){
-        return "PEER|"+p.id+"|"+p.x+"|"+p.y+"|"+p.angle+"|"+p.hp+"|"+p.visibility+"|"+p.classId;
+    private static String walkingSuffix(CityTraversal.Pose pose,boolean cityFloors){
+        return cityFloors?"|"+pose.elevation()+"|"+pose.level()+"|"+pose.stair():"";
+    }
+    private static String peerPacket(ArenaSystems.Player p,boolean cityFloors){
+        CityTraversal.Pose pose=p.walkingPose();
+        double visibility=cityFloors||p.onGround()?p.visibility:0;
+        return "PEER|"+p.id+"|"+pose.x()+"|"+pose.y()+"|"+p.angle+"|"+p.hp+
+            "|"+visibility+"|"+p.classId+walkingSuffix(pose,cityFloors);
+    }
+    private void broadcastPlayer(ArenaSystems.Player actor){
+        String legacy=peerPacket(actor,false),current=peerPacket(actor,true);
+        for(Peer peer:connections.values())if(peer.id!=actor.id)
+            peer.send(peer.cityFloors?current:legacy);
     }
     private static String carPacket(Vehicles.State car){
         return "CAR|"+car.id()+"|"+car.x()+"|"+car.y()+"|"+car.heading()+"|"+
@@ -310,13 +326,15 @@ public final class LanServer implements AutoCloseable {
     private void factionStateTo(ArenaSystems.Player actor,Peer peer){
         peer.send(factionPacket(actor.accountKey));
     }
-    private static String selfPacket(ArenaSystems.Player p){
+    private static String selfPacket(ArenaSystems.Player p,boolean cityFloors){
+        CityTraversal.Pose pose=p.walkingPose();
         return "SELF|"+p.hp+"|"+p.sanity+"|"+p.cash+"|"+p.scrap+"|"+p.medkits+
             "|"+p.pistolReserve+"|"+p.shellReserve+"|"+p.pistolClip+"|"+p.shellClip+
-            "|"+(p.dead?1:0)+"|"+p.frags+"|"+p.x+"|"+p.y+"|"+p.angle+"|"+p.visibility;
+            "|"+(p.dead?1:0)+"|"+p.frags+"|"+pose.x()+"|"+pose.y()+"|"+p.angle+"|"+p.visibility+
+            walkingSuffix(pose,cityFloors);
     }
     private void sendWorld(Peer peer){
-        for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)peer.send(peerPacket(other));
+        for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)peer.send(peerPacket(other,peer.cityFloors));
         for(var bot:ai.views())peer.send(aiPacket(bot));
         for(int i=0;i<match.arsenal.loot.size();i++)
             if(match.arsenal.loot.get(i).taken)peer.send("ARS_PICKED|"+i);
@@ -374,7 +392,7 @@ public final class LanServer implements AutoCloseable {
             for(String waterFrame:HostWaterWire.lines(authoredWater.snapshot().document()))
                 peer.send(waterFrame);
             connections.put(peer.id,peer);
-            sendWorld(peer);peer.send(selfPacket(actor));syncResources(peer,actor);
+            sendWorld(peer);peer.send(selfPacket(actor,peer.cityFloors));syncResources(peer,actor);
             for(var c:loot.containers())
                 peer.send("SCAVENGE_NODE|"+c.id()+"|"+c.source()+"|"+c.x()+"|"+c.y()+"|"+loot.looted(c.id()));
             for(var g:loot.ground(System.currentTimeMillis()))
@@ -383,7 +401,7 @@ public final class LanServer implements AutoCloseable {
             peer.send(campStockPacket(actor.id));
             peer.send(ArsenalWire.state(match.arsenal.view(actor.id),match.time()));
             factionStateTo(actor,peer);
-            broadcast(peerPacket(actor),peer.id);
+            broadcastPlayer(actor);
             String line;
             while((line=hbnet.Lines.read(in,4096))!=null){
                 if(line.length()>256)break;
@@ -552,7 +570,7 @@ public final class LanServer implements AutoCloseable {
                             if(s.length!=2)continue;
                             var p=match.player(peer.id);
                             int id=Integer.parseInt(s[1]);
-                            boolean ok=p!=null&&!p.dead&&loot.scavenge(id,p.x,p.y,p.survival);
+                            boolean ok=p!=null&&!p.dead&&p.onGround()&&loot.scavenge(id,p.x,p.y,p.survival);
                             peer.send("SCAVENGE_RESULT|"+id+"|"+(ok?"OK":"DENIED"));
                             if(ok){
                                 peer.send(inventoryPacket(p));
@@ -575,7 +593,7 @@ public final class LanServer implements AutoCloseable {
                             if(s.length!=3)continue;
                             var p=match.player(peer.id);
                             var item=SurvivalCrafting.Item.valueOf(s[1]);
-                            boolean ok=p!=null&&!p.dead&&loot.drop(p.survival,item,
+                            boolean ok=p!=null&&!p.dead&&p.onGround()&&loot.drop(p.survival,item,
                                 Integer.parseInt(s[2]),p.x,p.y,System.currentTimeMillis());
                             peer.send("DROP_RESULT|"+(ok?"OK":"DENIED"));
                             if(ok){
@@ -589,7 +607,7 @@ public final class LanServer implements AutoCloseable {
                             if(s.length!=2)continue;
                             var p=match.player(peer.id);
                             long id=Long.parseLong(s[1]);
-                            boolean ok=p!=null&&!p.dead&&loot.pickup(id,p.survival,
+                            boolean ok=p!=null&&!p.dead&&p.onGround()&&loot.pickup(id,p.survival,
                                 p.x,p.y,System.currentTimeMillis());
                             peer.send("GET_DROP_RESULT|"+id+"|"+(ok?"OK":"DENIED"));
                             if(ok){peer.send(inventoryPacket(p));broadcast("GROUND_TAKEN|"+id,-1);}
@@ -601,7 +619,7 @@ public final class LanServer implements AutoCloseable {
                             var receiver=match.player(to);
                             var item=SurvivalCrafting.Item.valueOf(s[2]);
                             boolean ok=giver!=null&&receiver!=null&&!giver.dead&&!receiver.dead&&
-                                connections.containsKey(to)&&loot.trade(giver.survival,
+                                giver.onGround()&&receiver.onGround()&&connections.containsKey(to)&&loot.trade(giver.survival,
                                 receiver.survival,item,Integer.parseInt(s[3]),
                                 giver.x,giver.y,giver.angle,receiver.x,receiver.y);
                             peer.send("TRADE_RESULT|"+to+"|"+(ok?"OK":"DENIED"));
@@ -614,10 +632,17 @@ public final class LanServer implements AutoCloseable {
                                 }
                             }
                         }
+                        case "CITY_FLOORS" -> {
+                            if(s.length!=2||!s[1].equals("1")||peer.cityFloors)continue;
+                            peer.cityFloors=true;
+                            peer.send("CITY_FLOORS|1");
+                            changed=true;
+                        }
                         case "STATE" -> {
                             if(s.length!=5)continue;
                             changed=match.move(peer.id,Double.parseDouble(s[1]),
-                                Double.parseDouble(s[2]),Double.parseDouble(s[3]),Integer.parseInt(s[4]));
+                                Double.parseDouble(s[2]),Double.parseDouble(s[3]),Integer.parseInt(s[4]),
+                                peer.cityFloors);
                         }
                         case "CHOOSE" -> {
                             if(s.length!=2)continue;
@@ -907,8 +932,8 @@ public final class LanServer implements AutoCloseable {
                     if(changed){
                         ArenaSystems.Player updated=match.player(peer.id);
                         if(updated!=null){
-                            peer.send(selfPacket(updated));
-                            broadcast(peerPacket(updated),peer.id);
+                            peer.send(selfPacket(updated,peer.cityFloors));
+                            broadcastPlayer(updated);
                         }
                     }
                 }catch(IllegalArgumentException ignored){/* malformed client command rejected */}

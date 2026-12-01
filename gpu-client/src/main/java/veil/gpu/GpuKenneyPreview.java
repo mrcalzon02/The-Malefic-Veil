@@ -86,6 +86,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         uniform float u_lampStrength;
         uniform int u_lightCount;
         uniform vec4 u_pointLights[8];
+        uniform vec4 u_lightBounds[8];
+        uniform vec2 u_lightPower[8];
+        uniform int u_lens;
         uniform vec3 u_haze;
         uniform vec3 u_dayTint;
         out vec4 fragColor;
@@ -112,17 +115,29 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 fragColor=vec4(min(visible,vec3(1.0)),u_alphaMode==1?1.0:alpha);
                 return;
             }
-            float warm=0.0;
+            vec3 illumination=vec3(0.0);
             for(int i=0;i<8;i++){
                 if(i>=u_lightCount)break;
                 vec4 lamp=u_pointLights[i];
-                float distance=length(v_world.xz-lamp.xy);
-                float falloff=max(0.0,1.0-distance/lamp.z);
-                warm+=falloff*falloff*lamp.w*u_lampStrength;
+                vec2 power=u_lightPower[i];
+                bool room=power.y>=0.0;
+                if(room){
+                    vec4 area=u_lightBounds[i];
+                    if(any(lessThan(v_world.xz,area.xy))||any(greaterThan(v_world.xz,area.zw))||
+                       v_world.y<power.y-.035||v_world.y>power.y+2.81)continue;
+                }else if(v_exposure<.5||v_world.y>lamp.y+.18)continue;
+                vec3 offset=lamp.xyz-v_world;
+                float separation=length(offset);
+                if(separation>=lamp.w)continue;
+                float falloff=1.0-smoothstep(lamp.w*.5,lamp.w,separation);
+                float facing=.28+.72*abs(dot(v_normal,offset/max(.001,separation)));
+                float intensity=falloff*facing*power.x/(1.0+.055*separation*separation);
+                vec3 color=room?vec3(1.00,.84,.61):vec3(1.00,.78,.51);
+                illumination+=color*intensity*(room?1.65:u_lampStrength*2.6);
             }
-            // Ambient daylight and real sourced streetlight pools: no fake
-            // emissive cubes, and at most eight lights tested per fragment.
-            vec3 brightness=u_dayTint*u_ambient+vec3(1.00,0.73,0.46)*warm;
+            // Roof cover cuts diffuse daylight. Point lights remain local to the
+            // fixtures and ceiling levels that are actually placed in the city.
+            vec3 brightness=u_dayTint*u_ambient*mix(.53,1.0,v_exposure)+illumination;
             // The original host-published weather colors actual licensed 3D
             // material surfaces; a roof triangle ray protects covered props.
             float wet=clamp(u_weatherRain,0.0,1.0)*v_exposure;
@@ -130,7 +145,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 pow(max(0.0,v_normal.y),2.0);
             sourceColor*=1.0-0.32*wet;
             sourceColor=mix(sourceColor,vec3(.86,.90,.94),.73*snow);
-            vec3 shaded=sourceColor*min(brightness,vec3(1.65));
+            vec3 shaded=sourceColor*min(brightness,vec3(1.85));
+            if(u_lens!=0){
+                vec3 glow=u_lens==2?vec3(.98,.84,.60):vec3(1.00,.85,.63)*u_lampStrength;
+                shaded=max(shaded,glow);
+            }
             float fog=smoothstep(u_fogFar*.35,u_fogFar,v_distance);
             fragColor=vec4(mix(shaded,u_haze,fog),u_alphaMode==1?1.0:alpha);
         }
@@ -152,7 +171,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
     }
     private record LocalPlane(int x,int y,int z,int normalDistance) {}
-    private record MaterialGroup(String texture,GlbMesh.AlphaMode mode,float cutoff,LocalPlane plane) {}
+    private record MaterialGroup(String texture,GlbMesh.AlphaMode mode,float cutoff,LocalPlane plane,int lens) {}
     private record BlendedDraw(GpuModel model,FloatList transforms,int at,double depth) {}
     private static final Set<String> LEGACY_ALPHA_TEXTURES=Set.of("bars.png","signs.png");
     private static final class FloatList {
@@ -258,6 +277,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private int activeLights,maxLights=8,timeSpeed=1;
     private long worldTimeMs=WorldDayNight.DAY_MS/2;
     private final float[] lightUniforms=new float[8*4];
+    private final float[] lightBounds=new float[8*4];
+    private final float[] lightPower=new float[8*2];
     private WorldDayNight.Conditions environment=WorldDayNight.atHour(12);
     private boolean shownFailure;
     private boolean showGpuPerf;
@@ -411,18 +432,19 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             (int)Math.round(nz*10000),(int)Math.round(distance*10000));
     }
 
-    private static MaterialGroup materialGroup(GlbMesh.Surface surface) {
+    private static MaterialGroup materialGroup(String model,GlbMesh.Surface surface) {
         GlbMesh.AlphaMode mode=surface.alphaMode();
         // Foliage cards require cutout depth, whereas truck panes use a
         // separate back-to-front blend pass with depth writes disabled.
         if(KenneyAssetPack.isFoliageAtlas(surface.texture()))
             return new MaterialGroup(surface.texture(),GlbMesh.AlphaMode.MASK,
-                KenneyAssetPack.FOLIAGE_ALPHA_CUTOFF,null);
+                KenneyAssetPack.FOLIAGE_ALPHA_CUTOFF,null,0);
         if(surface.texture()!=null&&LEGACY_ALPHA_TEXTURES.contains(surface.texture()))
             mode=GlbMesh.AlphaMode.OPAQUE;
         return new MaterialGroup(surface.texture(),mode,
             mode==GlbMesh.AlphaMode.MASK?surface.alphaCutoff():0,
-            mode==GlbMesh.AlphaMode.BLEND?plane(surface.triangle()):null);
+            mode==GlbMesh.AlphaMode.BLEND?plane(surface.triangle()):null,
+            UrbanLighting.lensType(model,surface.triangle()));
     }
 
     /** One uploaded mesh per material, with separate transparent pane planes. */
@@ -432,7 +454,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
 
             Map<MaterialGroup,List<GlbMesh.Surface>> groups=new LinkedHashMap<>();
             for(GlbMesh.Surface surface:source.surfaces())
-                groups.computeIfAbsent(materialGroup(surface),k->new ArrayList<>()).add(surface);
+                groups.computeIfAbsent(materialGroup(id,surface),k->new ArrayList<>()).add(surface);
             List<GpuModel> geometry=new ArrayList<>();
             for(var group:groups.entrySet()){
                 int count=group.getValue().size()*3;
@@ -537,7 +559,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 ocean.syncAuthored(host);
             }
         }else if(editorProject!=null)ocean.syncAuthored(editorProject.waterDocument());
-        lighting=new UrbanLighting(world);
+        lighting=scene.lighting();
         roofExposure=new GpuRoofExposure(scene);
         if(playSmoke&&weatherMaterialProof)chooseWeatherSceneRoads();
         shader=new ShaderProgram(VERTEX_SHADER,FRAGMENT_SHADER);
@@ -868,7 +890,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             }
             audioLastStepX=frame.x();audioLastStepZ=frame.z();
             x=frame.x();y=frame.z();heading=frame.yaw();
-            cameraPitch=frame.pitch();cameraHeight=1.65;
+            cameraPitch=frame.pitch();cameraHeight=1.65+frame.footElevation();
             worldTimeMs=(long)(WorldDayNight.DAY_MS*frame.hour()/24.0);
         }
     }
@@ -1168,6 +1190,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         shader.setUniformi("u_diffuse",0);
         shader.setUniformi("u_alphaMode",model.material.mode().ordinal());
         shader.setUniformf("u_alphaCutoff",model.material.cutoff());
+        shader.setUniformi("u_lens",model.material.lens());
         if(model.texture!=null)model.texture.bind(0);
         model.mesh.render(shader,GL20.GL_TRIANGLES,0,model.vertexCount);
     }
@@ -1210,7 +1233,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         MaleficVeil.GpuFrame liveFrame=gameplay==null?null:gameplay.gpuFrame();
         if(liveFrame!=null){
             x=liveFrame.x();y=liveFrame.z();heading=liveFrame.yaw();cameraPitch=liveFrame.pitch();
-            cameraHeight=1.65;
+            cameraHeight=1.65+liveFrame.footElevation();
             TruckView.Eye driver=liveFrame.driverEye();
             if(driver!=null){
                 x=driver.x();y=driver.z();heading=driver.yaw();cameraPitch=driver.pitch();
@@ -1242,8 +1265,6 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         environment=WorldDayNight.atElapsedMs(worldTimeMs);
         Gdx.gl.glClearColor(environment.hazeRed(),environment.hazeGreen(),environment.hazeBlue(),1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
-        skybox.render(environment);
-        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
         camera.position.set((float)x,(float)cameraHeight,(float)y);
         double plane=Math.cos(cameraPitch);
         camera.direction.set((float)(Math.cos(heading)*plane),
@@ -1255,6 +1276,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         camera.far=(float)Math.max(visualDistance+12,
             Math.hypot(cameraHeight,visualDistance)+28);
         camera.update();
+        skybox.render(environment,camera);
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
         int visibleTerrain=terrain.render(camera,environment,visualDistance+10);
         visibleTerrainPatches=visibleTerrain;
         visibleTerrainTriangles=terrain.visibleTriangles();
@@ -1313,18 +1336,29 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         shader.setUniformf("u_weatherRain",hostWeather==null?0f:(float)hostWeather.rain());
         shader.setUniformf("u_weatherSnow",hostWeather==null?0f:(float)hostWeather.snow());
         shader.setUniformi("u_roofVisibilityAudit",0);
-        java.util.Arrays.fill(lightUniforms,0);
-        var nearest=lighting.nearby(x,y,maxLights);
+        var nearest=lighting.nearby(x,cameraHeight,y,maxLights);
         activeLights=nearest.size();
         for(int i=0;i<nearest.size();i++){
             UrbanLighting.Light light=nearest.get(i);
             lightUniforms[4*i]=(float)light.x();
-            lightUniforms[4*i+1]=(float)light.z();
-            lightUniforms[4*i+2]=(float)light.radius();
-            lightUniforms[4*i+3]=(float)light.intensity();
+            lightUniforms[4*i+1]=(float)light.y();
+            lightUniforms[4*i+2]=(float)light.z();
+            lightUniforms[4*i+3]=(float)light.radius();
+            lightPower[2*i]=(float)light.intensity();
+            lightPower[2*i+1]=-1;
+            var room=light.room();
+            if(room!=null){
+                lightPower[2*i+1]=(float)room.elevation();
+                lightBounds[4*i]=(float)(room.minX()-.035);
+                lightBounds[4*i+1]=(float)(room.minY()-.035);
+                lightBounds[4*i+2]=(float)(room.maxX()+.035);
+                lightBounds[4*i+3]=(float)(room.maxY()+.035);
+            }
         }
         shader.setUniformi("u_lightCount",activeLights);
         shader.setUniform4fv("u_pointLights[0]",lightUniforms,0,lightUniforms.length);
+        shader.setUniform4fv("u_lightBounds[0]",lightBounds,0,lightBounds.length);
+        shader.setUniform2fv("u_lightPower[0]",lightPower,0,lightPower.length);
         List<BlendedDraw> transparent=new ArrayList<>();
         for(var entry:visible.entrySet()){
             List<GpuModel> geometry=models.get(entry.getKey());

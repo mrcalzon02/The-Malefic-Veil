@@ -9,6 +9,7 @@ on:
       - 'src/main/java/veil/**'
       - 'src/main/java/dev/mrcalzon/water/**'
       - 'assets/game/kenney/**'
+      - 'assets/game/beckenburg/level_light_bare_bulb_worn.glb'
       - 'assets/game/arsenal/**'
       - 'assets/game/arsenal-refined-approved/**'
       - 'data/weapon-refinement-progress.json'

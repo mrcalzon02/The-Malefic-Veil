@@ -19,9 +19,9 @@ The pack’s original **Ribbon bitmap font and atlas** render menu, game and GPU
 
 ## GPU night, sky and streets acceptance
 
-- `WorldDayNight` defines 24-hour daylight, dusk, sky colors, ambient light and lamp intensity over a configurable reference day of 24 real minutes; clock currently runs in the local GPU preview, not yet synced to the multiplayer host.
-- `GpuSkybox` performs one GPU fullscreen draw with retro gradient sky, procedural stars and sun/moon glow.
-- `UrbanLighting` indexes **actual Kenney light fixtures** from seeded city tiles; the GPU material shader uses up to eight nearest lamp sources with bounded distance attenuation and ambient daylight. This is real point-light *shading* without shadow maps; light halos/shadows are future quality gates.
+- `WorldDayNight` defines daylight, twilight and dark-blue ambient lighting over a full 25-minute game day. Live multiplayer reads the host weather clock. The free-camera preview uses the same cycle.
+- `GpuSkybox` projects the sun, moon disc and stars from world directions. Stars fade into dawn, and the moon follows the opposite arc from the sun.
+- `UrbanLighting` pairs the stock Kenney lamp-head surfaces with 3D point lights. Shops, warehouses and safe buildings mount Beckenburg bare-bulb fixtures under real ceilings, including upstairs rooms. The room and floor bounds keep that light on the served storey. OpenGL uses up to eight nearby sources.
 - `UrbanTileAssembler` now surfaces streets from one-unit asphalt/pavement tiles with intersection-aware shoulders and street lamps. SAFE, RESOURCE, HAZARD and OPEN plots have coherent, plot-wide ground material rules and differentiated intact/collapsed roofs; prop families are composed by plot category. Colliders remain from authoritative tile topology, and newly introduced decorative objects are not yet fully collidable.
 - Automated CI captures `gpu-kenney-city.png`, `gpu-kenney-night.png` and `gpu-psx-menu.png` from an actual OpenGL/Mesa context; these are render proofs, not aesthetic or high-concurrency acceptance.
 

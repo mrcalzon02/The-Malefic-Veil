@@ -18,15 +18,22 @@ workshops and residences get two storeys. Large tenements, hospitals and
 operations centers can reach three.
 
 Upper rooms use the lower decks as floors and have matching roof decks above.
-Their Kenney window frames have actual openings. Stock open sections shelter
-setback terraces. OpenGL uses the resulting roof geometry for weather cover.
-The existing ground-floor pathing and doorways still use the seeded collision
-map. The upper rooms and terraces currently have geometry without player
-navigation or stairs.
+Their Kenney window frames have actual openings. Seeded stairs connect floors
+where there is clearance for the flight and both landings. The assembly cuts
+the stair opening into the deck and places guardrails. The city traversal plan
+owns stair height, the usable floor footprint, the shaft edge and upper walls.
+The existing ground-floor pathing and doorways use the seeded collision map.
+
+The host resolves elevation from horizontal movement and sends the result to
+clients that support city floors. Ground objects stay at their own level.
+Legacy clients use ground-level play. Saved characters on a stair or upper
+floor resume at a supported ground position.
 
 Road lampposts are 5.28 m high beside the 3 m bays. Courtyard lamps are
-3.65 m and signals 4.99 m. Night light positions derive from the same rotated
-and scaled source fixtures. The road layout and fixed-obstacle footprints
+3.65 m and signals 4.99 m. Actual emitter positions derive from the same
+rotated and scaled source fixtures. Selected interiors get source ceiling
+fixtures that light their own floor. The world clock drives daylight, amber
+twilight, blue night ambient and the celestial sky. The road layout and fixed-obstacle footprints
 remain separate from the visual placement. Loaded parked trucks render the
 stock cab and body with the crate mounted on the rear deck. Parked vehicles
 keep the stock dressing scale and their existing collision footprint.

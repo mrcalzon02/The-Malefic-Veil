@@ -11,7 +11,8 @@ public final class UrbanLightingTest {
     }
 
     private static void verify(World world)throws Exception{
-        UrbanLighting lighting=new UrbanLighting(world);
+        var scene=new UrbanScene(world);
+        UrbanLighting lighting=scene.lighting();
         check(lighting.lights().size()>12,"Insufficient real streetlight coverage");
         int placed=0,headIndex=0,streetPosts=0;
         for(World.UrbanProp prop:world.urbanProps){
@@ -52,7 +53,43 @@ public final class UrbanLightingTest {
             }
             check(Math.abs(totalIntensity-1)<1e-6,"Double fixture changed total brightness");
         }
-        check(headIndex==lighting.lights().size(),"An emissive point lacks a real fixture");
+        var interior=lighting.lights().subList(headIndex,lighting.lights().size());
+        check(interior.size()==lighting.roomFixtures().size()&&interior.size()>20,
+            "Ceiling emitters and real room fixtures disagree");
+        var bulb=scene.models().get(UrbanLighting.ROOM_FIXTURE);
+        check(bulb!=null&&bulb.surfaces().stream().anyMatch(face->
+            UrbanLighting.lensType(UrbanLighting.ROOM_FIXTURE,face.triangle())==2),
+            "Approved bulb geometry or its glass did not load");
+        var stock=scene.models().get("detail-light-single");
+        check(stock.surfaces().stream().anyMatch(face->
+            UrbanLighting.lensType("detail-light-single",face.triangle())==1),
+            "Stock streetlamp lens did not resolve");
+        var visible=new HashSet<>(scene.instances());
+        boolean litUpper=false;
+        for(int i=0;i<interior.size();i++){
+            var light=interior.get(i);
+            var fixture=lighting.roomFixtures().get(i);
+            var room=light.room();
+            check(visible.contains(fixture)&&fixture.model().equals(light.meshId())&&
+                light.x()==fixture.x()&&light.z()==fixture.y()&&fixture.heightOffset()==room.ceiling(),
+                "Interior emitter lost the mounted scene fixture");
+            check(light.y()>fixture.heightOffset()+bulb.bounds()[1]&&
+                light.y()<fixture.heightOffset()-.469,"Emitter missed the bulb glass");
+            check(light.reachesRoom(light.x(),room.elevation(),light.z())&&
+                !light.reachesRoom(light.x(),room.elevation()-.36,light.z())&&
+                !light.reachesRoom(room.maxX()+.1,light.y(),light.z()),
+                "Room light escaped its floor or exterior walls");
+            for(var stair:world.cityTraversal.stairs(room.plot()))
+                check(stair.lowerLevel()!=room.level()||
+                    !stair.openingContains(light.x(),light.z(),.25),"Fixture mounted over stair opening");
+            if(room.level()>0){
+                litUpper=true;
+                check(lighting.nearby(light.x(),room.elevation()+1.65,light.z(),8).contains(light),
+                    "Ceiling light was excluded from its own floor's render budget");
+            }
+        }
+        check(litUpper,"No upper room fixture");
+
         check(streetPosts>12,"Too few full-size street fixtures");
         for(int x=1;x<World.SIZE;x+=7)for(int y=1;y<World.SIZE;y+=7){
             var near=lighting.nearby(x,y,8);
@@ -69,7 +106,8 @@ public final class UrbanLightingTest {
         try{lighting.nearby(1,1,100);throw new AssertionError("Unbounded lights");}
         catch(IllegalArgumentException expected){}
         System.out.println("PASS UrbanLightingTest "+world.city.version()+": "+placed+
-            " Kenney fixtures, "+streetPosts+" full-size street posts, and "+headIndex+" aligned lamp heads");
+            " Kenney fixtures, "+streetPosts+" full-size street posts, "+headIndex+
+            " aligned lamp heads, and "+interior.size()+" mounted room fixtures");
     }
 
     private static void checkStreetCurb(World world,World.UrbanProp prop,boolean doubleArm){

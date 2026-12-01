@@ -12,6 +12,24 @@ public final class WorldDayNightTest {
         check(midnight.lampStrength()>noon.lampStrength(),"Night lights must be stronger");
         check(dawn.dusk()>.25&&dusk.dusk()>.25,"Dawn and dusk palette transitions");
         check(noon.skyBlue()>midnight.skyBlue(),"Sky must brighten");
+        check(midnight.sunBlue()>midnight.sunGreen()&&midnight.sunGreen()>midnight.sunRed(),
+            "Night ambient must be dark blue");
+        var sun=WorldDayNight.sunDirection(12);
+        var hiddenSun=WorldDayNight.sunDirection(0);
+        check(sun.y()>.8f&&hiddenSun.y()<-.8f&&
+            Math.abs(sun.y()+hiddenSun.y())<1e-5f,"Sun and moon do not cross the sky");
+        check(Math.abs(WorldDayNight.sunDirection(6).y())<1e-5&&
+            Math.abs(WorldDayNight.sunDirection(18).y())<1e-5,"Dawn or dusk misses its horizon");
+        check(WorldDayNight.sunDirection(0).equals(WorldDayNight.sunDirection(24)),
+            "Celestial direction jumps across midnight");
+        int bright=0,dark=0,transitional=0;
+        for(long time=0;time<WorldDayNight.DAY_MS;time+=1000){
+            double daylight=WorldDayNight.atElapsedMs(time).daylight();
+            if(daylight>.98)bright++;
+            else if(daylight<.02)dark++;
+            else transitional++;
+        }
+        check(bright>300&&dark>300&&transitional>100,"Clock lost a phase of its full cycle");
         check(WorldDayNight.atHour(24).equals(midnight),"Clock wraps to midnight");
         check(WorldDayNight.atElapsedMs(WorldDayNight.DAY_MS).equals(midnight),"Elapsed clock wraps");
         check(WorldDayNight.atHour(-12).equals(noon),"Negative hour wraps");

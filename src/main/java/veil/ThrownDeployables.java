@@ -134,6 +134,7 @@ public final class ThrownDeployables {
             ArenaSystems.Player p=host.player(playerId);
             Blueprint b=selected(playerId,role);
             if(b==null)return new Result(false,"FACTION_REQUIRED");
+            if(!p.onGround())return new Result(false,"NOT_AT_GROUND");
             if(host.vehicles.carDrivenBy(playerId)>=0)return new Result(false,"IN_VEHICLE");
             if(entities.size()>=MAX_ACTIVE)return new Result(false,"FIELD_CAP");
             long owned=entities.values().stream().filter(e->e.ownerKey.equals(p.accountKey)).count();
@@ -204,6 +205,7 @@ public final class ThrownDeployables {
     }
     public double moveFactor(ArenaSystems.Player p){
         synchronized(host){
+            if(!p.onGround())return 1;
             double factor=1;
             for(Entity e:entities.values())
                 if(e.hp>0&&!e.flying&&!ally(e,p)&&
@@ -215,6 +217,7 @@ public final class ThrownDeployables {
     }
     public double visibilityFactor(ArenaSystems.Player p){
         synchronized(host){
+            if(!p.onGround())return 1;
             for(Entity e:entities.values())
                 if(e.hp>0&&!e.flying&&!ally(e,p)&&e.blueprint.role()==Role.MIASMA&&
                    e.blueprint.faction()==Faction.UNRAVELED&&Math.hypot(e.x-p.x,e.y-p.y)<3)
@@ -224,7 +227,7 @@ public final class ThrownDeployables {
     }
     public int absorb(ArenaSystems.Player p,int incoming){
         synchronized(host){
-            if(incoming<=0)return 0;
+            if(incoming<=0||!p.onGround())return 0;
             for(Entity e:entities.values()){
                 if(e.hp<=0||e.flying||e.blueprint.role()!=Role.SHIELD||!ally(e,p)||
                    Math.hypot(e.x-p.x,e.y-p.y)>2.4)continue;
@@ -249,7 +252,7 @@ public final class ThrownDeployables {
     private void tickEffect(Entity e){
         Blueprint b=e.blueprint;
         for(ArenaSystems.Player p:host.roster()){
-            if(p.dead||Math.hypot(p.x-e.x,p.y-e.y)>
+            if(p.dead||!p.onGround()||Math.hypot(p.x-e.x,p.y-e.y)>
                (b.role()==Role.MIASMA?3.0:b.role()==Role.SHIELD?2.4:2.2))continue;
             boolean friendly=ally(e,p);
             switch(b.role()){
@@ -295,7 +298,7 @@ public final class ThrownDeployables {
         if(b.role()==Role.TURRET){
             ArenaSystems.Player victim=null;World.Npc npc=null;double nearest=7.5;
             for(ArenaSystems.Player p:host.roster()){
-                if(p.dead||ally(e,p))continue;
+                if(p.dead||!p.onGround()||ally(e,p))continue;
                 double range=Math.hypot(p.x-e.x,p.y-e.y);
                 if(range<nearest&&host.clear(e.x,e.y,p.x,p.y)){nearest=range;victim=p;npc=null;}
             }

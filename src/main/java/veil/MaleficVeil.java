@@ -43,6 +43,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private int health=100,sanity=100,cash=150,scrap=4,medkits=2,pistolReserve=48,shellReserve=18,pistolClip=12,shellClip=6;
     private int gun=0,spawn=0,frags=0,previousMouse=-1,previousMouseY=-1;
     private double cameraPitch=0;
+    private double footElevation;
+    private int cityLevel, cityStair=-1;
     private double cabGlance, cabPitch;
     private int cabLookTruck = -1;
     /** Active movement stamina; only Shift+movement consumes it. */
@@ -78,7 +80,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<GpuVehicleAudio> audioVehicles,
         java.util.List<GpuFieldAudio> audioFields,
         java.util.List<GpuFieldBurstAudio> audioBursts, TruckView.Eye driverEye,
-        GpuDrivingHud drivingHud) {}
+        GpuDrivingHud drivingHud, double footElevation) {}
     public record GpuDrivingHud(double speed, double fuel, boolean loaded) {}
     /** One-shot authoritative harmless burst, never client-inferred damage. */
     public record GpuFieldBurstAudio(long id,double x,double y,int faction) {}
@@ -676,7 +678,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 var other=entry.getValue();
                 if(other.hp>0)actors.add(new UrbanScene.ModelInstance(
                     actorMesh(entry.getKey(),other.classId),other.x,other.y,
-                    other.angle+Math.PI/2,1,other.opacity));
+                    other.angle+Math.PI/2,1,other.opacity,other.elevation));
             }
             for(var node:net.resourceNodes.values())
                 if(node.remaining()>0&&Math.hypot(node.x()-px,node.y()-py)<180)
@@ -760,7 +762,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             java.util.List.copyOf(audioMachines),
             java.util.List.copyOf(audioVehicles),
             java.util.List.copyOf(audioFields),
-            java.util.List.copyOf(audioBursts), driverEye, drivingHud);
+            java.util.List.copyOf(audioBursts), driverEye, drivingHud, footElevation);
     }
 
     private String gpuInteractionPrompt(){
@@ -1187,10 +1189,44 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(archetype==2&&abilitySeconds>0)v-=.72;
         return Math.max(.02,Math.min(1,v));
     }
-    /** The same movement and world collision work on either side of city limits. */
-    private void slide(double dx,double dy){
-        if(world.canWalk(px+dx,py))px+=dx;
-        if(world.canWalk(px,py+dy))py+=dy;
+    private CityTraversal.Pose walkingPose(){
+        return new CityTraversal.Pose(px,py,footElevation,cityLevel,cityStair);
+    }
+
+    private void applyWalkingPose(CityTraversal.Pose pose){
+        px=pose.x();py=pose.y();footElevation=pose.elevation();
+        cityLevel=pose.level();cityStair=pose.stair();
+    }
+
+    private void resetGroundPose(double x,double z){
+        applyWalkingPose(new CityTraversal.Pose(x,z,0,0,-1));
+        if(localHost!=null){
+            var player=localHost.player(1);
+            player.x=x;player.y=z;player.resetWalkingPose();
+        }
+    }
+
+    private boolean atGroundLevel(){
+        return cityLevel==0&&cityStair<0;
+    }
+
+    private void slide(double dx,double dy,int flags){
+        if(dx!=0)walkTo(px+dx,py,flags);
+        if(dy!=0)walkTo(px,py+dy,flags);
+    }
+
+    private void walkTo(double x,double z,int flags){
+        if(net==null){
+            if(localHost.move(1,x,z,angle,flags))
+                applyWalkingPose(localHost.player(1).walkingPose());
+            return;
+        }
+        if(!net.cityFloors()){
+            if(world.canWalk(x,z))applyWalkingPose(new CityTraversal.Pose(x,z,0,0,-1));
+            return;
+        }
+        var next=world.cityTraversal.step(walkingPose(),x,z);
+        if(next!=null&&(next.elevation()>.001||world.canWalk(x,z)))applyWalkingPose(next);
     }
     @Override public void actionPerformed(ActionEvent unused){
         ticks++;
@@ -1281,14 +1317,23 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             NetLink.Self s=net.self();
             if(s!=null){
                 if(s.dead()&&!dead){respawnPending=false;toast("YOU HAVE FALLEN — SELECT A RESPAWN POINT");}
-                if(dead&&!s.dead()){respawnPending=false;px=s.x();py=s.y();toast("RETURNED FROM THE VEIL");}
+                if(dead&&!s.dead()){
+                    respawnPending=false;applyWalkingPose(s.walkingPose());toast("RETURNED FROM THE VEIL");
+                }
                 dead=s.dead();
                 health=s.health();sanity=s.sanity();cash=s.cash();scrap=s.supplies();
                 medkits=s.medkits();pistolReserve=s.pistolReserve();shellReserve=s.shellReserve();
                 pistolClip=s.pistolClip();shellClip=s.shellClip();frags=s.frags();
-                if(net.drivenCar()>=0||Math.hypot(px-s.x(),py-s.y())>1.0){
-                    px=s.x();py=s.y();
-                    if(net.drivenCar()>=0)angle=s.angle();
+                var observedPose=s.walkingPose();
+                boolean driving=net.drivenCar()>=0;
+                boolean nearStairs=cityStair>=0||observedPose.stair()>=0||
+                    cityLevel!=0||observedPose.level()!=0;
+                boolean levelChanged=cityLevel!=observedPose.level()||cityStair!=observedPose.stair()||
+                    Math.abs(footElevation-observedPose.elevation())>.01;
+                if(driving||Math.hypot(px-s.x(),py-s.y())>(nearStairs?.52:1.0)||
+                   !walking&&levelChanged){
+                    applyWalkingPose(observedPose);
+                    if(driving)angle=s.angle();
                 }
             }
             String rideReply;
@@ -1375,7 +1420,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 forward/=m;sideways/=m;
                 double speed=down(KeyEvent.VK_C)?1.1:sprinting?4.2:2.8;
                 slide((Math.cos(angle)*forward-Math.sin(angle)*sideways)*speed*step,
-                    (Math.sin(angle)*forward+Math.cos(angle)*sideways)*speed*step);
+                    (Math.sin(angle)*forward+Math.cos(angle)*sideways)*speed*step,
+                    (down(KeyEvent.VK_C)?1:0)|(sprinting?2:0));
             }
             }
             if(net==null){
@@ -1383,7 +1429,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             for(World.Device d:world.devices) {
                 if(d.hp<=0)continue;
                 d.cooldown=Math.max(0,d.cooldown-step);
-                if(d.kind==1&&Math.hypot(d.x-px,d.y-py)<1.8&&ticks%20==0){
+                if(d.kind==1&&atGroundLevel()&&Math.hypot(d.x-px,d.y-py)<1.8&&ticks%20==0){
                     health=Math.min(100,health+2);sanity=Math.min(100,sanity+1);
                 }
                 if(d.kind==0&&d.cooldown==0){
@@ -1402,10 +1448,11 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(!gpuPresentation&&(performance.frameCap>=30 || ticks%2==0))repaint();
     }
     private void simulateNpc(double dt){
+        boolean reachable=atGroundLevel();
         for(World.Npc n:world.npcs) {
             if(n.hp<=0)continue;
             double dx=px-n.x,dy=py-n.y,d=Math.hypot(dx,dy);
-            if(d<11&&visibility()>.13&&world.lineClear(n.x,n.y,px,py)&&d>.7){
+            if(reachable&&d<11&&visibility()>.13&&world.lineClear(n.x,n.y,px,py)&&d>.7){
                 double speed=.72*dt;
                 double nx=n.x+dx/d*speed,ny=n.y+dy/d*speed;
                 if(world.canWalk(nx,n.y))n.x=nx;
@@ -1416,9 +1463,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 if(world.canWalk(nx,ny)){n.x=nx;n.y=ny;}
             }
             n.cooldown=Math.max(0,n.cooldown-dt);
-            if(d<1.05&&n.cooldown<=0){
+            if(reachable&&d<1.05&&n.cooldown<=0){
                 hurt(8,9);n.cooldown=1.15;
-            }else if(d<3&&ticks%45==0)sanity=Math.max(0,sanity-1);
+            }else if(reachable&&d<3&&ticks%45==0)sanity=Math.max(0,sanity-1);
         }
     }
     private void hurt(int h,int s){
@@ -1446,7 +1493,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             toast(shot.reason().replace('_',' '));
     }
     private void legacyShoot(){
-        if(dead||fireCooldown>0)return;
+        if(dead||fireCooldown>0||!atGroundLevel())return;
         int clip=gun==0?pistolClip:shellClip;
         if(clip<=0){toast("EMPTY — R TO RELOAD");return;}
         if(gun==0)pistolClip--;else shellClip--;
@@ -1515,7 +1562,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             case 2 -> {abilitySeconds=7;toast("SHADE ACTIVE — LOW VISIBILITY");}
             case 3 -> {
                 sanity=Math.min(100,sanity+45);
-                for(World.Npc n:world.npcs)if(n.hp>0&&Math.hypot(n.x-px,n.y-py)<4)n.hp-=38;
+                if(atGroundLevel())for(World.Npc n:world.npcs)if(n.hp>0&&Math.hypot(n.x-px,n.y-py)<4)n.hp-=38;
                 toast("PSYCHIC REPULSE");
             }
         }
@@ -1531,7 +1578,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             respawnPending=true;respawnRequestAt=System.nanoTime();
             net.respawn(index);toast("RESPAWN REQUESTED");return;
         }
-        spawn=index;px=world.spawns[index][0];py=world.spawns[index][1];
+        spawn=index;resetGroundPose(world.spawns[index][0],world.spawns[index][1]);
         health=100;sanity=75;dead=false;pistolClip=12;shellClip=6;
         pistolReserve=Math.max(24,pistolReserve);shellReserve=Math.max(12,shellReserve);
         if(net!=null)net.respawn(index);
@@ -1565,7 +1612,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         return list;
     }
     private InteractionFocus.Target focusTarget(){
-        if(dead)return null;
+        if(dead||!atGroundLevel())return null;
         java.util.List<InteractionFocus.Candidate> objects=new java.util.ArrayList<>();
         for(int i=0;i<world.pickups.size();i++){
             var p=world.pickups.get(i);
@@ -1607,7 +1654,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         for(int row=start;row<RH;row+=3){
             double downward=Math.atan((row+1.5-RH*.5)/focal)-cameraPitch;
             if(downward<=0)continue;
-            double distance=Math.min(170,1.65/Math.tan(downward));
+            double distance=Math.min(170,(1.65+footElevation)/Math.tan(downward));
             for(int col=0;col<RW;col+=3){
                 double offset=Math.atan(((col+1.5)/RW-.5)*2*Math.tan(FOV/2));
                 double d=distance/Math.cos(offset),ray=angle+offset;
@@ -1636,6 +1683,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         int horizon=horizon();
         g.setColor(new Color(38,37,62));g.fillRect(0,0,RW,Math.max(0,Math.min(RH,horizon)));
         weather.paintSky(g,RW,RH);
+        urbanRenderer.setLighting(urban.lighting(),WorldDayNight.atHour(weather.timeOfDay()*24));
         urbanRenderer.setCamera(1.65,cameraPitch);
         ContinentLayout terrain=world.continent();
         double tangent=Math.tan(FOV/2);
@@ -1687,7 +1735,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 if(remote.hp>0&&Math.hypot(remote.x-px,remote.y-py)<21)
                     displays.add(new UrbanScene.ModelInstance(
                         actorMesh(entry.getKey(),remote.classId),
-                        remote.x,remote.y,remote.angle+Math.PI/2,1.0,remote.opacity));
+                        remote.x,remote.y,remote.angle+Math.PI/2,1.0,remote.opacity,remote.elevation));
             }
         }
         appendLostModels(displays,21);
@@ -1771,7 +1819,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         g.fillRect(0,0,RW,Math.max(0,Math.min(RH,horizon)));
         weather.paintSky(g,RW,RH);
         drawPerspectiveGround(g);
-        urbanRenderer.setCamera(1.65,cameraPitch);
+        urbanRenderer.setLighting(urban.lighting(),WorldDayNight.atHour(weather.timeOfDay()*24));
+        urbanRenderer.setCamera(1.65+footElevation,cameraPitch);
+        if(atGroundLevel())drawGroundWalls(g,horizon);
+        else java.util.Arrays.fill(depth,110);
+        drawCityObjects(g);
+    }
+
+    private void drawGroundWalls(Graphics2D g,int horizon){
         for(int i=0;i<RW;i++){
             double offset=Math.atan(((i+.5)/RW-.5)*2*Math.tan(FOV/2));
             double ray=angle+offset,rx=Math.cos(ray),ry=Math.sin(ray);
@@ -1794,6 +1849,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             g.setColor(new Color(r,gg,b));g.drawLine(i,Math.max(0,top),i,Math.min(RH,top+h));
             if((tx+ty)%5==0){g.setColor(new Color(r/2,gg/2,b/2));g.drawLine(i,Math.max(0,top+h/2),i,Math.min(RH,top+h/2));}
         }
+    }
+
+    private void drawCityObjects(Graphics2D g){
         urbanRenderer.draw(g,urban,px,py,angle,depth,RW,RH);
         java.util.List<UrbanScene.ModelInstance> cars=new java.util.ArrayList<>();
         if(net!=null){
@@ -1844,7 +1902,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             if(p.hp>0&&net.cars.values().stream().noneMatch(car->car.driverId()==entry.getKey()))
                 gameplay.add(new UrbanScene.ModelInstance(
                     actorMesh(entry.getKey(),p.classId),
-                    p.x,p.y,p.angle+Math.PI/2,1.0,p.opacity));
+                    p.x,p.y,p.angle+Math.PI/2,1.0,p.opacity,p.elevation));
         }
         // Material nodes outside City A remain visible through the ordinary
         // city camera when standing near a real border crossing.
@@ -1869,7 +1927,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     arsenalMeshes.worldId(loot.value),loot.x,loot.y,ticks*.018,1.0));
         urbanRenderer.draw(g,arsenalMeshes.worldModels(),arsenalLoot,px,py,angle,depth,RW,RH);
         ArsenalEffects.draw(g,net==null?localHost.arsenal.effects():net.arsenalEffects(),
-            world,px,py,angle,RW,RH);
+            world,walkingPose(),angle,RW,RH);
         renderWeatherEffects(g);
         drawMonsterThreats(g);
         g.setColor(new Color(187,176,149));
@@ -1893,6 +1951,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     }
     /** Server-ranked creature danger at a glance; never trusts client-authored levels. */
     private void drawMonsterThreats(Graphics2D g){
+        if(!atGroundLevel())return;
         int playerLevel=net!=null&&net.rpg()!=null?net.rpg().level():1;
         int drawn=0;
         Font original=g.getFont();
@@ -2594,6 +2653,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             id,JOptionPane.INFORMATION_MESSAGE);
     }
     private void toggleCar(){
+        if(!atGroundLevel()){toast("VEHICLES ARE AT STREET LEVEL");return;}
         if(net!=null){
             if(net.drivenCar()>=0){net.exitCar();return;}
             int chosen=-1;double best=2.0;
@@ -2606,7 +2666,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             if(localVehicles.carDrivenBy(1)>=0){
                 double[] exited=localVehicles.exit(1);
                 if(exited==null)toast("STOP AND CLEAR THE DOOR");
-                else{px=exited[0];py=exited[1];toast("EXITED VEHICLE");}
+                else{resetGroundPose(exited[0],exited[1]);toast("EXITED VEHICLE");}
                 return;
             }
             int chosen=-1;double best=2.0;

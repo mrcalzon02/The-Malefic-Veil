@@ -245,7 +245,7 @@ jobs:
           echo 'Main-Class: veil.MaleficVeil' > build/manifest.mf
           jar cfm build/MaleficVeil.jar build/manifest.mf -C build/classes .
           jar uf build/MaleficVeil.jar -C assets/game kenney
-          jar uf build/MaleficVeil.jar -C assets/game ggbot
+          jar uf build/MaleficVeil.jar -C assets/game ggbot -C assets/game beckenburg/level_light_bare_bulb_worn.glb
           jar uf build/MaleficVeil.jar -C assets/game arsenal -C assets/game arsenal-refined-approved data/weapon-refinement-progress.json
           jar tf build/MaleficVeil.jar | grep 'kenney/retro-urban-kit-2.0.zip'
       - name: Validate self-contained runnable JAR model resources

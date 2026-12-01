@@ -11,6 +11,7 @@ public final class World {
     public final long seed;
     private final byte[][] walls = new byte[SIZE][SIZE];
     public final CityLayout city;
+    public final CityTraversal cityTraversal;
     private volatile ContinentLayout continent;
     public final List<Npc> npcs = new ArrayList<>();
     public final LostSpawnSites lostSites;
@@ -89,7 +90,9 @@ public final class World {
             for(int x=Math.max(1,sx-1);x<=Math.min(SIZE-2,sx+1);x++)
                 for(int y=Math.max(1,sy-1);y<=Math.min(SIZE-2,sy+1);y++) walls[x][y]=0;
         }
-        generateUrbanProps();
+        var fixedDressing=UrbanDressing.generate(seed,city,spawns);
+        cityTraversal=new CityTraversal(city,fixedDressing);
+        generateUrbanProps(fixedDressing);
         Random r=new Random(seed^0x4D414C45464943L);
         for(int i=0;i<170;i++) {
             int kind=i%7;
@@ -102,12 +105,12 @@ public final class World {
         // Site-local caps, persistent slot identity and cooldowns govern respawns.
         lostSites=new LostSpawnSites(this);
     }
-    private void generateUrbanProps() {
+    private void generateUrbanProps(List<UrbanProp> fixedDressing) {
         // Kenney's original modular assets are the physical city construction grammar.
         // The CityLayout map continues to own all solid collision and LOS rules.
-        urbanProps.addAll(UrbanTileAssembler.assemble(seed,city,spawns));
+        urbanProps.addAll(UrbanTileAssembler.assemble(seed,city,spawns,cityTraversal));
         // Trees, shrubs and derelict source-kit trucks have real, shared collision footprints.
-        urbanProps.addAll(UrbanDressing.generate(seed,city,spawns));
+        urbanProps.addAll(fixedDressing);
         for(UrbanProp p:urbanProps)if(p.solid())physicalProps.add(p);
     }
     public static long mix(long a) {

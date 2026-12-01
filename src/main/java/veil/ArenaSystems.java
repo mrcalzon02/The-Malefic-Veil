@@ -76,7 +76,8 @@ public final class ArenaSystems {
         double x,double y,double angle){}
     private static Profile savePlayer(Player p){
         return new Profile(p.hp,p.sanity,p.cash,p.scrap,p.medkits,p.pistolReserve,
-            p.shellReserve,p.pistolClip,p.shellClip,p.classId,p.frags,p.dead,p.x,p.y,p.angle);
+            p.shellReserve,p.pistolClip,p.shellClip,p.classId,p.frags,p.dead,
+            p.onGround()?p.x:p.groundX,p.onGround()?p.y:p.groundY,p.angle);
     }
     public static boolean validProfile(Profile p){
         return p!=null&&p.hp>=0&&p.hp<=100&&p.sanity>=0&&p.sanity<=100&&
@@ -100,6 +101,7 @@ public final class ArenaSystems {
         }else{
             p.x=world.spawns[0][0];p.y=world.spawns[0][1];
         }
+        p.resetWalkingPose();
         p.moveAt=clock;refreshVisibility(p);
     }
     /** Bound, validated physical inventory and bodily needs for authenticated
@@ -190,6 +192,19 @@ public final class ArenaSystems {
         public long joinedAt,loadingDeadline,reloadAt=-100000,craftReadyAt;
         public double distanceTowardAthletics;
         public double x,y,angle,visibility;
+        private double floorHeight,groundX,groundY;
+        private int floorLevel,stairId=-1;
+
+        public double elevation(){return floorHeight;}
+        public boolean onGround(){return floorLevel==0&&stairId<0;}
+        public CityTraversal.Pose walkingPose(){
+            return new CityTraversal.Pose(x,y,floorHeight,floorLevel,stairId);
+        }
+        /** Vehicle seats, respawns and legacy profiles use the ground plane. */
+        public void resetWalkingPose(){
+            floorHeight=0;floorLevel=0;stairId=-1;groundX=x;groundY=y;
+        }
+
         public int hp=100,sanity=100,cash=150,scrap=4,medkits=2;
         public int pistolReserve=48,shellReserve=18,pistolClip=12,shellClip=6;
         public int classId,frags,flags;
@@ -208,6 +223,7 @@ public final class ArenaSystems {
         public double spawnX,spawnY;
         Player(int id,double x,double y,long now){
             this.id=id;this.x=x;this.y=y;moveAt=now;
+            resetWalkingPose();
             accountKey="guest_"+id;
             joinedAt=now;
             loadingDeadline=now; // protection is armed by the actual network handshake
@@ -336,22 +352,40 @@ public final class ArenaSystems {
         }
         return !thrown.blocksLine(x,y,tx,ty);
     }
+    /** The ground map and upper footprint have independent solid boundaries. */
+    boolean clearOnLevel(int level,double x,double y,double tx,double ty){
+        return level==0?clear(x,y,tx,ty):world.cityTraversal.clearOnLevel(level,x,y,tx,ty);
+    }
     /** Crouch/sprint are intents; host caps actual movement to reject teleport attempts. */
     public synchronized boolean move(int id,double x,double y,double angle,int flags){
+        return move(id,x,y,angle,flags,id>=0);
+    }
+
+    synchronized boolean move(int id,double x,double y,double angle,int flags,boolean cityFloors){
         Player p=player(id);
-        if(p==null||p.dead||vehicles.carDrivenBy(id)>=0||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(angle)||!free(x,y))return false;
+        if(p==null||p.dead||vehicles.carDrivenBy(id)>=0||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(angle))return false;
         long elapsed=Math.max(0,clock-p.moveAt);
         double max=((flags&1)!=0?1.20:(flags&2)!=0?4.30:2.85)*p.progression.movementMultiplier()*arsenal.speed(p);
         double permitted=.33+Math.min(elapsed,500)*max*thrown.moveFactor(p)/1000;
         double distance=Math.hypot(x-p.x,y-p.y);
         if(distance>permitted)return false;
-        int steps=Math.max(1,(int)Math.ceil(distance/.18));
+        int steps=Math.max(1,(int)Math.ceil(distance/(cityFloors?.09:.18)));
+        CityTraversal.Pose pose=p.walkingPose();
+        double groundX=p.onGround()?p.x:p.groundX,groundY=p.onGround()?p.y:p.groundY;
         for(int step=1;step<=steps;step++){
             double q=step/(double)steps;
-            if(!free(p.x+(x-p.x)*q,p.y+(y-p.y)*q))return false;
+            double nx=p.x+(x-p.x)*q,ny=p.y+(y-p.y)*q;
+            CityTraversal.Pose next=cityFloors?world.cityTraversal.step(pose,nx,ny):
+                new CityTraversal.Pose(nx,ny,0,0,-1);
+            if(next==null)return false;
+            if(next.level()==0&&(next.stair()<0||next.elevation()<.50)&&!free(nx,ny))return false;
+            if(next.level()==0&&next.stair()<0){groundX=nx;groundY=ny;}
+            pose=next;
         }
-        double travelled=Math.hypot(x-p.x,y-p.y);
+        double travelled=distance;
         p.x=x;p.y=y;p.angle=angle;p.flags=flags&3;p.moveAt=clock;
+        p.floorHeight=pose.elevation();p.floorLevel=pose.level();p.stairId=pose.stair();
+        p.groundX=groundX;p.groundY=groundY;
         // Athletics XP needs actual distance walked, not idle movement packet spam.
         p.distanceTowardAthletics=Math.min(30,p.distanceTowardAthletics+travelled);
         if(p.distanceTowardAthletics>=25&&
@@ -451,7 +485,7 @@ public final class ArenaSystems {
     }
     public synchronized boolean pickup(int id,int itemIndex){
         Player p=player(id);
-        if(p==null||p.dead||itemIndex<0||itemIndex>=world.pickups.size())return false;
+        if(p==null||p.dead||!p.onGround()||itemIndex<0||itemIndex>=world.pickups.size())return false;
         World.Pickup item=world.pickups.get(itemIndex);
         if(item.taken||Math.hypot(item.x-p.x,item.y-p.y)>InteractionFocus.PICKUP_REACH)return false;
         item.taken=true;
@@ -472,7 +506,7 @@ public final class ArenaSystems {
     /** The city pickup packet must match the object under the actual host-owned aim. */
     public synchronized boolean interactPickup(int playerId,int index){
         Player p=players.get(playerId);
-        if(p==null||p.dead||index<0||index>=world.pickups.size())return false;
+        if(p==null||p.dead||!p.onGround()||index<0||index>=world.pickups.size())return false;
         List<InteractionFocus.Candidate> candidates=new ArrayList<>();
         for(int i=0;i<world.pickups.size();i++){
             World.Pickup item=world.pickups.get(i);
@@ -520,7 +554,8 @@ public final class ArenaSystems {
             case 2 -> p.shadeUntil=clock+7000;
             case 3 -> {
                 p.sanity=Math.min(100,p.sanity+45);
-                for(World.Npc n:world.npcs)if(n.hp>0&&Math.hypot(n.x-p.x,n.y-p.y)<4)n.hp-=38;
+                if(p.onGround())for(World.Npc n:world.npcs)
+                    if(n.hp>0&&Math.hypot(n.x-p.x,n.y-p.y)<4)n.hp-=38;
             }
             default -> throw new IllegalStateException("class outside roster");
         }
@@ -592,7 +627,8 @@ public final class ArenaSystems {
         for(Player other:players.values()){
             if(other.id==p.id||other.dead)continue;
             double range=Math.hypot(other.x-p.x,other.y-p.y);
-            if(range>=nearest||range<.01||!clear(p.x,p.y,other.x,other.y))continue;
+            if(range>=nearest||range<.01||Math.abs(p.elevation()-other.elevation())>=.75||
+               !clearOnLevel(p.floorLevel,p.x,p.y,other.x,other.y))continue;
             double diff=Math.atan2(Math.sin(Math.atan2(other.y-p.y,other.x-p.x)-p.angle),
                                     Math.cos(Math.atan2(other.y-p.y,other.x-p.x)-p.angle));
             if(Math.abs(diff)<=Math.atan2(.4,range)){nearest=range;target=other;}
@@ -602,7 +638,7 @@ public final class ArenaSystems {
             if(n.hp<=0||factions.faction(p.accountKey)==
                 CharacterRoster.Faction.THE_BEGOTTEN)continue;
             double range=Math.hypot(n.x-p.x,n.y-p.y);
-            if(range>=nearest||range<.01||!clear(p.x,p.y,n.x,n.y))continue;
+            if(!p.onGround()||range>=nearest||range<.01||!clear(p.x,p.y,n.x,n.y))continue;
             double diff=Math.atan2(Math.sin(Math.atan2(n.y-p.y,n.x-p.x)-p.angle),
                                     Math.cos(Math.atan2(n.y-p.y,n.x-p.x)-p.angle));
             if(Math.abs(diff)<=Math.atan2(.4,range)){nearest=range;target=n;}
@@ -620,7 +656,7 @@ public final class ArenaSystems {
         for(Vehicles.State car:vehicles.states()){
             if(car.hp()<=0)continue;
             double range=Math.hypot(car.x()-p.x,car.y()-p.y);
-            if(range>=nearest||range<.2||!clear(p.x,p.y,car.x(),car.y()))continue;
+            if(!p.onGround()||range>=nearest||range<.2||!clear(p.x,p.y,car.x(),car.y()))continue;
             double diff=Math.atan2(Math.sin(Math.atan2(car.y()-p.y,car.x()-p.x)-p.angle),
                                    Math.cos(Math.atan2(car.y()-p.y,car.x()-p.x)-p.angle));
             if(Math.abs(diff)<=Math.atan2(.65,range)){nearest=range;target=car;}
@@ -881,6 +917,7 @@ public final class ArenaSystems {
     public synchronized BuildReview reviewBuild(int id,int kind){
         Player p=player(id);
         if(p==null||p.dead)return new BuildReview(false,"DEAD_OR_MISSING",0,0,0,0);
+        if(!p.onGround())return new BuildReview(false,"NOT_AT_GROUND",0,0,p.x,p.y);
         if(vehicles.carDrivenBy(id)>=0)return new BuildReview(false,"IN_VEHICLE",0,0,0,0);
         if(kind<0||kind>MONUMENT_GRAVEYARD)return new BuildReview(false,"UNKNOWN_STRUCTURE",0,0,0,0);
         int price=kind>=FIELD_FIRE?0:
@@ -1910,6 +1947,7 @@ public final class ArenaSystems {
         if(p==null||!p.dead||spawn<0||spawn>=world.spawns.length||clock-p.respawnAt<1200)return false;
         if(!free(world.spawns[spawn][0],world.spawns[spawn][1]))return false;
         p.x=world.spawns[spawn][0];p.y=world.spawns[spawn][1];
+        p.resetWalkingPose();
         p.lastSpawnIndex=spawn;p.lastSpawnAt=clock;
         p.spawnX=p.x;p.spawnY=p.y;
         p.protectedUntil=clock+5000+respawnRandom.nextInt(3001);
@@ -1922,9 +1960,10 @@ public final class ArenaSystems {
     /** Seat changes are authoritative and never accept client coordinates. */
     public synchronized boolean enterVehicle(int id,int carIndex){
         Player p=players.get(id);
-        if(p==null||p.dead||!vehicles.enter(id,p.x,p.y,carIndex))return false;
+        if(p==null||p.dead||!p.onGround()||!vehicles.enter(id,p.x,p.y,carIndex))return false;
         Vehicles.State car=vehicles.state(carIndex);
         p.x=car.x();p.y=car.y();p.angle=car.heading();
+        p.resetWalkingPose();
         p.moveAt=clock;breakGrace(p);return true;
     }
     public synchronized boolean exitVehicle(int id){
@@ -1932,7 +1971,7 @@ public final class ArenaSystems {
         if(p==null)return false;
         double[] at=vehicles.exit(id);
         if(at==null)return false;
-        p.x=at[0];p.y=at[1];p.moveAt=clock;refreshVisibility(p);
+        p.x=at[0];p.y=at[1];p.resetWalkingPose();p.moveAt=clock;refreshVisibility(p);
         return true;
     }
     public synchronized boolean driveVehicle(int id,double throttle,double steering){
@@ -1942,19 +1981,19 @@ public final class ArenaSystems {
     /** Players must leave the cab and physically visit a fixed resource yard. */
     public synchronized boolean loadTruck(int playerId,int carId,int yardId){
         Player player=players.get(playerId);
-        return player!=null&&!player.dead&&
+        return player!=null&&!player.dead&&player.onGround()&&
             cargo.load(playerId,player.x,player.y,carId,yardId);
     }
     public synchronized boolean recoverTruckLoad(int playerId,int carId,int droppedId){
         Player player=players.get(playerId);
-        return player!=null&&!player.dead&&
+        return player!=null&&!player.dead&&player.onGround()&&
             cargo.recover(playerId,player.x,player.y,carId,droppedId);
     }
     /** Only a live authenticated owner beside their wilderness camp
      * may unload into carried staging stock. No city or remote transfer. */
     public synchronized boolean unloadTruck(int playerId,int carId){
         Player p=players.get(playerId);
-        if(p==null||p.dead||p.accountKey==null||
+        if(p==null||p.dead||!p.onGround()||p.accountKey==null||
            !p.accountKey.matches("acct_[a-f0-9]{64}")||
            vehicles.carDrivenBy(playerId)>=0)return false;
         for(World.Device camp:world.devices){
@@ -1984,7 +2023,7 @@ public final class ArenaSystems {
     public synchronized boolean damageTruck(int attackerId,int carId,int amount){
         Player attacker=players.get(attackerId);
         Vehicles.State car=vehicles.state(carId);
-        if(attacker==null||attacker.dead||car==null||amount<1||amount>100||
+        if(attacker==null||attacker.dead||!attacker.onGround()||car==null||amount<1||amount>100||
            vehicles.carDrivenBy(attackerId)>=0||
            Math.hypot(attacker.x-car.x(),attacker.y-car.y())>8||
            !world.lineClear(attacker.x,attacker.y,car.x(),car.y()))return false;
@@ -1995,7 +2034,7 @@ public final class ArenaSystems {
     /** A FIRE recipe requires an adjacent, living and allied physical workstation. */
     public synchronized boolean craftStation(int id,String recipe){
         Player p=players.get(id);
-        if(p==null||p.dead||recipe==null||clock<p.craftReadyAt||
+        if(p==null||p.dead||!p.onGround()||recipe==null||clock<p.craftReadyAt||
            vehicles.carDrivenBy(id)>=0)return false;
         SurvivalCrafting.Recipe record=SurvivalCrafting.recipes().get(recipe);
         if(record==null||record.station()!=SurvivalCrafting.Station.FIRE)return false;
@@ -2050,7 +2089,7 @@ public final class ArenaSystems {
     /** HAND recipes only: server verifies item costs, cooldown and authenticated player inventory. */
     public synchronized boolean craftHand(int id,String recipe){
         Player p=players.get(id);
-        if(p==null||p.dead||recipe==null||clock<p.craftReadyAt||
+        if(p==null||p.dead||!p.onGround()||recipe==null||clock<p.craftReadyAt||
            vehicles.carDrivenBy(id)>=0)return false;
         SurvivalCrafting.Recipe record=SurvivalCrafting.recipes().get(recipe);
         if(record==null||record.station()!=SurvivalCrafting.Station.HAND||
@@ -2117,19 +2156,19 @@ public final class ArenaSystems {
             if(d.hp<=0)continue;
             d.cooldown=Math.max(0,d.cooldown-ms/1000.0);
             if(d.kind==HEALTH_STATION&&clock%500<ms)for(Player p:players.values()){
-                if(!p.dead&&Math.hypot(p.x-d.x,p.y-d.y)<2){
+                if(!p.dead&&p.onGround()&&Math.hypot(p.x-d.x,p.y-d.y)<2){
                     p.hp=Math.min(100,p.hp+3);p.sanity=Math.min(100,p.sanity+2);
                 }
             }
             if(d.kind==REVIVE_STATION)for(Player p:players.values()){
-                if(p.dead&&clock-p.respawnAt>=3000&&Math.hypot(p.x-d.x,p.y-d.y)<2){
+                if(p.dead&&p.onGround()&&clock-p.respawnAt>=3000&&Math.hypot(p.x-d.x,p.y-d.y)<2){
                     p.hp=35;p.sanity=40;p.dead=false;p.moveAt=clock;refreshVisibility(p);
                 }
             }
             if(d.kind==TURRET&&d.cooldown<=0){
                 Player opponent=null;double nearest=6;
                 for(Player p:players.values()){
-                    if(p.dead||p.id==d.ownerId||p.accountKey.equals(d.ownerKey)||
+                    if(p.dead||!p.onGround()||p.id==d.ownerId||p.accountKey.equals(d.ownerKey)||
                        factions.allied(p.accountKey,d.ownerKey)||
                         Math.hypot(p.x-d.x,p.y-d.y)>=nearest||!clear(d.x,d.y,p.x,p.y))continue;
                     // Prototype turret is a public hazard; future build owner/team should be recorded.
@@ -2153,7 +2192,7 @@ public final class ArenaSystems {
             Player nearest=null;double best=10;
             for(Player p:players.values()){
                 double dist=Math.hypot(p.x-n.x,p.y-n.y);
-                if(!p.dead&&factions.faction(p.accountKey)!=CharacterRoster.Faction.THE_BEGOTTEN&&
+                if(!p.dead&&p.onGround()&&factions.faction(p.accountKey)!=CharacterRoster.Faction.THE_BEGOTTEN&&
                    p.visibility>.10&&dist<best&&clear(n.x,n.y,p.x,p.y)){
                     nearest=p;best=dist;
                 }

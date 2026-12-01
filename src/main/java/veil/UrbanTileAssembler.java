@@ -27,6 +27,10 @@ public final class UrbanTileAssembler {
         return ids[(int)Math.floorMod(n,ids.length)];
     }
     public static List<World.UrbanProp> assemble(long seed,CityLayout city,double[][] spawns){
+        return assemble(seed,city,spawns,new CityTraversal(city));
+    }
+    static List<World.UrbanProp> assemble(long seed,CityLayout city,double[][] spawns,
+                                        CityTraversal traversal){
         Objects.requireNonNull(city);
         List<World.UrbanProp> assembled=new ArrayList<>();
         // The connected road graph is represented by the actual asphalt LEGO tiles,
@@ -86,7 +90,7 @@ public final class UrbanTileAssembler {
                         add(assembled,ground,tx+.5,ty+.5,0,1,0);
                     }
                 }
-            CityStructures.place(city, plot, assembled);
+            CityStructures.place(city, plot, traversal, assembled);
             // Lot dressing respects the existing authored plot categorization, rather
             // than randomly scattering contradictory geometry across city roads.
             double ix=(plot.x()+plot.right())*CELL/2.0,
@@ -121,6 +125,8 @@ public final class UrbanTileAssembler {
                 double oy=minY+Math.floorMod(local>>>17,dy)+.5;
                 if(city.tile((int)ox,(int)oy)!=0||!clearSpawns(ox,oy,spawns,3.0))continue;
                 if(city.intersectsEntryApproach(plot,ox,oy,1.4))continue;
+                if(traversal.stairs(plot).stream().anyMatch(stair -> stair.lowerLevel()==0 &&
+                    stair.clearanceContains(ox,oy,.5)))continue;
                 String model=piece==0?detail:switch(category){
                     case HAZARD -> from(local,"detail-bricks-type-a","planks",
                         "detail-cables-type-b","detail-barrier-strong-damaged");

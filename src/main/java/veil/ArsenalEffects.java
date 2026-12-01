@@ -5,13 +5,41 @@ import java.util.List;
 /** Readable prototype traces, electric arcs, projectiles, blast/puddle/smoke volumes. */
 public final class ArsenalEffects {
     static Point project(double x,double y,double up,double px,double py,double a,int w,int h){double dx=x-px,dy=y-py,front=Math.cos(a)*dx+Math.sin(a)*dy,right=-Math.sin(a)*dx+Math.cos(a)*dy;if(front<.1)return null;return new Point((int)(w*.5+right/front*w*.746),(int)(h*.5-up/front*w*.746));}
-    public static void draw(Graphics2D g,List<ArsenalSystems.Effect> list,World world,double px,double py,double a,int w,int h){
-        for(var e:list){double distance=Math.hypot(e.x()-px,e.y()-py);if(distance>30||!world.lineClear(px,py,e.x(),e.y()))continue;
-            boolean line=e.kind().equals("BEAM")||e.kind().equals("TRACE")||e.kind().equals("ARC");Point p=distance<.5?new Point(w/2,h/2):project(e.x(),e.y(),.2,px,py,a,w,h);if(p==null)continue;
-            Color c=new Color(e.color());g.setColor(new Color(c.getRed(),c.getGreen(),c.getBlue(),line?220:135));
-            if(line){Point end=project(e.tx(),e.ty(),.2,px,py,a,w,h);if(end==null)continue;if(e.kind().equals("ARC")){int mx=(p.x+end.x)/2+((e.id()%7)-3)*2,my=(p.y+end.y)/2-4;g.drawLine(p.x,p.y,mx,my);g.drawLine(mx,my,end.x,end.y);}else g.drawLine(p.x,p.y,end.x,end.y);}
-            else if(e.kind().equals("SMOKE")&&distance<e.size()){g.setColor(new Color(100,105,114,155));g.fillRect(0,0,w,h);}
-            else{int r=(int)Math.max(2,Math.min(70,e.size()/Math.max(.5,distance)*w*.45));g.fillOval(p.x-r,p.y-r,r*2,r*2);}
+    public static void draw(Graphics2D g,List<ArsenalSystems.Effect> list,World world,
+                            CityTraversal.Pose viewer,double heading,int width,int height){
+        double px=viewer.x(),py=viewer.y();
+        int level=viewer.level();
+        for(var effect:list){
+            double distance=Math.hypot(effect.x()-px,effect.y()-py);
+            double relativeHeight=effect.elevation()-viewer.elevation();
+            if(distance>30||Math.abs(relativeHeight)>1.5)continue;
+            boolean clear=level==0?world.lineClear(px,py,effect.x(),effect.y()):
+                world.cityTraversal.clearOnLevel(level,px,py,effect.x(),effect.y());
+            if(!clear)continue;
+            boolean line=effect.kind().equals("BEAM")||effect.kind().equals("TRACE")||
+                effect.kind().equals("ARC");
+            double heightAboveEye=.2+relativeHeight;
+            Point start=distance<.5?new Point(width/2,height/2):
+                project(effect.x(),effect.y(),heightAboveEye,px,py,heading,width,height);
+            if(start==null)continue;
+            Color color=new Color(effect.color());
+            g.setColor(new Color(color.getRed(),color.getGreen(),color.getBlue(),line?220:135));
+            if(line){
+                Point end=project(effect.tx(),effect.ty(),heightAboveEye,px,py,heading,width,height);
+                if(end==null)continue;
+                if(effect.kind().equals("ARC")){
+                    int middleX=(start.x+end.x)/2+((effect.id()%7)-3)*2;
+                    int middleY=(start.y+end.y)/2-4;
+                    g.drawLine(start.x,start.y,middleX,middleY);
+                    g.drawLine(middleX,middleY,end.x,end.y);
+                }else g.drawLine(start.x,start.y,end.x,end.y);
+            }else if(effect.kind().equals("SMOKE")&&distance<effect.size()){
+                g.setColor(new Color(100,105,114,155));
+                g.fillRect(0,0,width,height);
+            }else{
+                int r=(int)Math.max(2,Math.min(70,effect.size()/Math.max(.5,distance)*width*.45));
+                g.fillOval(start.x-r,start.y-r,r*2,r*2);
+            }
         }
     }
 }

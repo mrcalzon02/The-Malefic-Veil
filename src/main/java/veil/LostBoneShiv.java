@@ -24,7 +24,7 @@ public final class LostBoneShiv {
                 ArenaSystems.Player victim=host.player(npc.attackTargetId);
                 // Evaluate actual current position and LOS at impact, not
                 // the original client target or a stale aim packet.
-                if(victim!=null&&!victim.dead&&
+                if(victim!=null&&!victim.dead&&victim.onGround()&&
                    host.factions.faction(victim.accountKey)!=
                        CharacterRoster.Faction.THE_BEGOTTEN&&
                    Math.hypot(victim.x-npc.x,victim.y-npc.y)<=SHIV.reach()&&
@@ -43,7 +43,7 @@ public final class LostBoneShiv {
             if(npc.attackMs==0)npc.attackPhase=IDLE;
             return true;
         }
-        if(target==null||target.dead||
+        if(target==null||target.dead||!target.onGround()||
            host.factions.faction(target.accountKey)==
                CharacterRoster.Faction.THE_BEGOTTEN||
            Math.hypot(target.x-npc.x,target.y-npc.y)>SHIV.reach()||

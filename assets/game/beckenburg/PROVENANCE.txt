@@ -14,4 +14,11 @@ not required. No warranty is provided. This dedication applies only to the
 files enumerated in this library's manifest. Purchased/source-pack game assets
 are not included in these original libraries.
 
-Imported individually from mrcalzon02/The-Beckenburg-Project main assets/libraries/enclosures/models. Tree models only. Source SHA: 48bd169162c94739f6257983242b74e008918a02, 7ccc3e1a62e1b54124bbc9263650628aa40015b4
+The two trees come from mrcalzon02/The-Beckenburg-Project main assets/libraries/enclosures/models.
+Source commits 48bd169162c94739f6257983242b74e008918a02 and
+7ccc3e1a62e1b54124bbc9263650628aa40015b4.
+
+The ceiling fixture is level_light_bare_bulb_worn.glb from
+assets/libraries/household/models, commit c1c0f0b70. Its exact source is
+listed in the household manifest. SHA-256
+667f0cea625077c360859656e4a574f4e8a330f738e76153c0419ef18ded3d23.

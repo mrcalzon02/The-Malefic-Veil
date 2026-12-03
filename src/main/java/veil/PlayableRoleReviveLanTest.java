@@ -155,6 +155,16 @@ public final class PlayableRoleReviveLanTest {
         }
         await(() -> observes(shooter, actor, loadout, 100), "living appearance " + expected.roleId(), shooter, actor);
 
+        boolean carrying=expected.roleId().equals("unraveled-warden");
+        if(carrying){
+            var container=host.cityLoot.containers().stream().filter(c->host.world.canWalk(c.x()+1,c.y())&&
+                host.world.lineClear(c.x()+1,c.y(),c.x(),c.y())).findFirst().orElseThrow();
+            synchronized(host){place(host.player(actor.id),container.x()+1,container.y());}
+            actor.scavenge(container.id());
+            await(() -> actor.itemResults.contains("SCAVENGE_RESULT|"+container.id()+"|OK")&&
+                actor.survivalInventory.equals(Map.of(container.item().name(),container.quantity())),
+                "real salvage before death",shooter,actor);
+        }
         double targetX = lane.x() + TARGET_DISTANCE;
         synchronized (host) {
             place(host.player(actor.id), targetX, lane.z() - .125);
@@ -174,6 +184,7 @@ public final class PlayableRoleReviveLanTest {
         fire(shooter, actor);
         await(() -> actor.self().dead() && observes(shooter, actor, loadout, 0),
             "shared death and appearance", shooter, actor);
+        if(carrying)await(() -> actor.survivalInventory.isEmpty(),"carried stock cleared on the same connection",shooter,actor);
         actor.respawn(0);
         await(() -> actor.respawnResults.contains("WAIT"), "server death lockout", shooter, actor);
         check(actor.self().dead() && actor.self().shellClip() == 0 && actor.self().pistolClip() == 0,
@@ -184,6 +195,7 @@ public final class PlayableRoleReviveLanTest {
             "shared station revive and unchanged appearance", shooter, actor);
         check(actor.self().x() == targetX && actor.self().y() == lane.z() && actor.self().shellClip() == 0
             && actor.self().pistolClip() == 0, "Station revival displaced the player or gave free ammunition");
+        check(actor.survivalInventory.isEmpty(),"Station revival restored lost carried stock");
         System.out.println("PASS ROLE_STATION_REVIVAL role=" + expected.roleId() + " mesh=" + loadout.stockMesh());
     }
 

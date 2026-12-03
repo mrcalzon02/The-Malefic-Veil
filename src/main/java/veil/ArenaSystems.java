@@ -10,6 +10,8 @@ import java.security.NoSuchAlgorithmException;
  * Millisecond game clock is explicitly advanced by host tick, so tests are deterministic.
  */
 public final class ArenaSystems {
+    private static final long RESPAWN_DELAY_MS=1200;
+    private static final long STATION_REVIVE_DELAY_MS=3000;
     public final World world;
     public final Vehicles vehicles;
     public final CargoHaulage cargo;
@@ -22,6 +24,8 @@ public final class ArenaSystems {
     public final RaidProtection raidProtection=new RaidProtection(Long.getLong("veil.offlineGraceMinutes",30L));
     private final Map<Integer,Player> players=new LinkedHashMap<>();
     private final Map<String,Profile> accountProfiles=new LinkedHashMap<>();
+    /** Death ticks are meaningful only within this running simulation. */
+    private final Map<String,Long> disconnectedDeathTicks=new HashMap<>();
     private final Map<String,CharacterProgression.Snapshot> accountSkills=new LinkedHashMap<>();
     private final Map<String,SurvivalCrafting.Status> accountSurvival=new LinkedHashMap<>();
     private final Map<String,SelectedRole> accountRoles=new LinkedHashMap<>();
@@ -115,7 +119,11 @@ public final class ArenaSystems {
         p.pistolReserve=profile.pistolReserve();p.shellReserve=profile.shellReserve();
         p.pistolClip=profile.pistolClip();p.shellClip=profile.shellClip();
         p.classId=profile.classId();p.frags=profile.frags();
-        p.dead=profile.dead();p.respawnAt=clock-1200;
+        p.dead=profile.dead();
+        Long previousDeath=disconnectedDeathTicks.remove(p.accountKey);
+        // The durable profile has no trusted death time. After a host restart,
+        // start the usual bounded waits at the first authenticated downed rejoin.
+        p.respawnAt=p.dead?(previousDeath==null?clock:previousDeath):clock-RESPAWN_DELAY_MS;
         if(free(profile.x(),profile.y())){
             p.x=profile.x();p.y=profile.y();p.angle=profile.angle();
         }else{
@@ -178,6 +186,7 @@ public final class ArenaSystems {
             validated.put(entry.getKey(),entry.getValue());
         }
         accountProfiles.clear();accountProfiles.putAll(validated);
+        disconnectedDeathTicks.clear();
     }
 
     static boolean validRoleProfile(RoleProfile role,CharacterRoster.Faction faction){
@@ -317,12 +326,13 @@ public final class ArenaSystems {
         vehicles.disconnect(id);
         Player departing=players.remove(id);
         if(departing!=null){
-            if(departing.accountKey.startsWith("acct_"))
+            if(departing.accountKey.startsWith("acct_")){
                 accountProfiles.put(departing.accountKey,savePlayer(departing));
-            if(departing.accountKey.startsWith("acct_"))
                 accountSkills.put(departing.accountKey,departing.progression.snapshot());
-            if(departing.accountKey.startsWith("acct_"))
                 accountSurvival.put(departing.accountKey,departing.survival.status());
+                if(departing.dead)disconnectedDeathTicks.put(departing.accountKey,departing.respawnAt);
+                else disconnectedDeathTicks.remove(departing.accountKey);
+            }
             raidProtection.logout(departing.accountKey,System.currentTimeMillis());
         }
         lastShotSequence.remove(id);
@@ -2192,11 +2202,11 @@ public final class ArenaSystems {
     public synchronized long respawnRemainingMs(int id){
         Player p=player(id);
         if(p==null||!p.dead)return 0;
-        return Math.max(0,1200-(clock-p.respawnAt));
+        return Math.max(0,RESPAWN_DELAY_MS-(clock-p.respawnAt));
     }
     public synchronized boolean respawn(int id,int spawn){
         Player p=player(id);
-        if(p==null||!p.dead||spawn<0||spawn>=world.spawns.length||clock-p.respawnAt<1200)return false;
+        if(p==null||!p.dead||spawn<0||spawn>=world.spawns.length||clock-p.respawnAt<RESPAWN_DELAY_MS)return false;
         if(!free(world.spawns[spawn][0],world.spawns[spawn][1]))return false;
         p.x=world.spawns[spawn][0];p.y=world.spawns[spawn][1];
         p.resetWalkingPose();
@@ -2486,7 +2496,7 @@ public final class ArenaSystems {
                 }
             }
             if(d.kind==REVIVE_STATION)for(Player p:players.values()){
-                if(p.dead&&p.onGround()&&clock-p.respawnAt>=3000&&Math.hypot(p.x-d.x,p.y-d.y)<2){
+                if(p.dead&&p.onGround()&&clock-p.respawnAt>=STATION_REVIVE_DELAY_MS&&Math.hypot(p.x-d.x,p.y-d.y)<2){
                     p.hp=35;p.sanity=40;p.dead=false;p.moveAt=clock;refreshVisibility(p);
                 }
             }

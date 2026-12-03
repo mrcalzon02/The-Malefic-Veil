@@ -47,6 +47,7 @@ public final class LanServer implements AutoCloseable {
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
+        String lastInventoryDeathId="";
         void send(String message){
             // Only this peer's own socket worker may wait for snapshot capacity.
             // Host simulation ticks and broadcasts remain nonblocking.
@@ -159,9 +160,18 @@ public final class LanServer implements AutoCloseable {
                 if(match.time()%2000==0)broadcast(weatherPacket(),-1);
                 boolean sampleFearScent = fearScentSampleDue();
                 for(Peer p:connections.values()){
-                    ArenaSystems.Player self=match.player(p.id);
+                    ArenaSystems.Player self;
+                    synchronized(match){
+                        self=match.player(p.id);
+                        if(self!=null){
+                            if(!self.lastDeathEventId.equals(p.lastInventoryDeathId)){
+                                p.send(inventoryPacket(self));
+                                p.lastInventoryDeathId=self.lastDeathEventId;
+                            }
+                            p.send(selfPacket(self,p.cityFloors));
+                        }
+                    }
                     if(self!=null){
-                        p.send(selfPacket(self,p.cityFloors));
                         if (sampleFearScent && p.fearScent && match.selectedRoleId(p.id) != null) {
                             FearScent scent = match.fearScent(p.id);
                             p.send("FEAR_SCENT|" + (scent == null ? "NONE" : scent.name()));

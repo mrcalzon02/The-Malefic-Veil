@@ -27,8 +27,8 @@ Baked transforms place the feet at the renderer's ground level and orient the
 characters forward. Seven of the selected source files have weighted rigs
 with two identical source keys. The Harrower, Devourer and Wailer have no
 skeleton in the source's Rig folder. The exact Drive archive's SHA-256 matches
-the conversion manifest. The Warden and Confessor now have authored idle and
-walk clips on their existing weighted rigs.
+the conversion manifest. The Warden, Stitcher and Confessor now have authored
+idle and walk clips on their existing weighted rigs.
 
 | Faction | Selected role | Exact model under `Models/No-Rig/` |
 | --- | --- | --- |
@@ -58,23 +58,31 @@ source geometry.
 
 ## Local weighted motion
 
-The two converted bodies continue to use their original geometry, UVs and
-512 × 512 textures. Their optional motion files are
-`psx-unraveled-warden-motion.glb` and `psx-penitent-confessor-motion.glb`.
+The converted bodies use the original geometry, UVs and 512 × 512 textures.
+Their optional motion files are `psx-unraveled-warden-motion.glb`,
+`psx-unraveled-medic-motion.glb` and `psx-penitent-confessor-motion.glb`.
 Put a reviewed file beside its static model in the same cast directory.
 A client that has the static body alone still displays that selected body.
 The game checks the bind geometry and atlas before loading the motion file.
 
 The [motion authoring tool](../tools/prepare_psx_character_motion.py) creates
 the editable Blender file, GLB, and local inspection outputs under
-`build/candidates/psx-warden-motion` and `build/candidates/psx-confessor-motion`.
-Run it in Blender 5 from the checkout. The default character is Warden. Pass
-`-- --character confessor` for Confessor and add `--inspect` after the separator
-to reimport the exact export and render the inspection views.
+`build/candidates/psx-warden-motion`, `build/candidates/psx-stitcher-motion` and
+`build/candidates/psx-confessor-motion`. Run it in Blender 5 from the checkout.
+The default character is Warden. Pass `-- --character stitcher` or
+`-- --character confessor` to select either additional role. Add `--inspect`
+after the separator to reimport the exact export and render the inspection
+views. For local verification, copy the reviewed Stitcher output
+`psx-unraveled-medic.glb` beside the static model under the name
+`psx-unraveled-medic-motion.glb`.
 
 The host supplies an idle phase or a walk phase based on accepted travel.
 OpenGL and Java2D use the same sampled pose meshes. The packaged game retains
 its existing fallback if the local cast is absent.
+
+The Hollow study remains on the selected static body. Its first walking export
+fell below the runtime pose envelope. A more upright attempt exceeded the
+source rig's right leg reach and stopped before export.
 
 ## Local Harrower rig
 

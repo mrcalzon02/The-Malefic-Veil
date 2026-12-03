@@ -2,7 +2,7 @@
 
 Run Blender 5 in background from the checkout:
   blender -b --factory-startup --python tools/prepare_psx_character_motion.py
-  blender -b --factory-startup --python tools/prepare_psx_character_motion.py -- --character confessor
+  blender -b --factory-startup --python tools/prepare_psx_character_motion.py -- --character stitcher
 Pass --inspect after -- to inspect and render the already exported character.
 The packed source, converted GLB, and reimported previews stay in separate
 private build/candidates folders. This script contains no source art.
@@ -43,10 +43,17 @@ class Character:
     atlas_label: str
     vertices: int
     triangles: int
+    walk_spine_pitch: float = -.022
+    walk_arm_swing: float = .29
+    walk_elbow_flex: float = .06
+    arm_adduction: float = 0.
 
 
 CHARACTERS = {
     "warden": Character("psx-unraveled-warden", "Police17_SelectedRig", "Police 17 original atlas", 451, 896),
+    "stitcher": Character(
+        "psx-unraveled-medic", "Doctor23_SelectedRig", "Doctor 23 original atlas", 604, 1208,
+        walk_spine_pitch=-.035, walk_arm_swing=.20, walk_elbow_flex=.09, arm_adduction=.28),
     "confessor": Character("psx-penitent-confessor", "Killer03_SelectedRig", "Killer 03 original atlas", 480, 956),
 }
 
@@ -156,8 +163,9 @@ def retain_atlas(mesh, atlas_path, selected):
 
 
 class MotionRig:
-    def __init__(self, arm):
+    def __init__(self, arm, character):
         self.arm = arm
+        self.character = character
         self.inverse = arm.matrix_world.inverted()
         self.joints = {b.name.removeprefix(BONE_PREFIX): b for b in arm.pose.bones}
         self.ref = {name: self.world(name) for name in self.joints}
@@ -222,13 +230,16 @@ class MotionRig:
             hip.x -= .014 * math.sin(angle)
         hip_turn = .037 * math.cos(angle) if walking else .008 * math.sin(angle)
         self.set_world("Hips", Quaternion((0, 0, 1), hip_turn) @ self.ref["Hips"].to_quaternion(), hip)
-        self.turn("Spine1", (1, 0, 0), -.022 if walking else .012 * math.sin(angle))
+        self.turn("Spine1", (1, 0, 0), self.character.walk_spine_pitch if walking else .012 * math.sin(angle))
         self.turn("Spine2", (0, 0, 1), -.081 * math.cos(angle) if walking else .009 * math.sin(angle))
         self.turn("Head", (0, 0, 1), .038 * math.cos(angle) if walking else -.016 * math.sin(angle))
         for side, sign in (("Left", -1), ("Right", 1)):
-            swing = sign * .29 * math.cos(angle) if walking else sign * .016 * math.sin(angle)
+            if self.character.arm_adduction:
+                self.turn(side + "Arm", (0, 1, 0), sign * self.character.arm_adduction)
+            swing = sign * self.character.walk_arm_swing * math.cos(angle) if walking else sign * .016 * math.sin(angle)
             self.turn(side + "Arm", (1, 0, 0), swing)
-            self.turn(side + "ForeArm", (1, 0, 0), .06 + max(0., swing) * .22 if walking else -.009 * math.sin(angle))
+            elbow = self.character.walk_elbow_flex + max(0., swing) * .22 if walking else -.009 * math.sin(angle)
+            self.turn(side + "ForeArm", (1, 0, 0), elbow)
             ankle = self.ref[side + "Foot"].translation.copy()
             toe_pitch = 0.
             if walking:
@@ -246,8 +257,8 @@ class MotionRig:
             self.place_foot(side, ankle, toe_pitch, walking)
 
 
-def animate(arm):
-    rig = MotionRig(arm)
+def animate(arm, character):
+    rig = MotionRig(arm, character)
     animation = arm.animation_data_create()
     for clip, duration in CLIPS.items():
         action = bpy.data.actions.new(clip)
@@ -341,7 +352,7 @@ def author(archive_path, output, selected):
         scene.render.fps = FPS
         scene.frame_start = 1
         scene.frame_end = max(CLIPS.values()) + 1
-        animation = animate(arm)
+        animation = animate(arm, selected)
         provenance["four_weight_comparison"] = compare_four_weights(arm, mesh)
         for track in animation.nla_tracks:
             track.mute = track.name != "idle"

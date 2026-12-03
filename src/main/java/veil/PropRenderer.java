@@ -194,9 +194,12 @@ public final class PropRenderer {
             if(farSide<NEAR||Math.abs(right)>farSide*TAN+radius)continue;
             if(meshCount>=meshBudget)break;
             meshCount++;
-            boolean authoredAtlas=ARSENAL_MODELS.contains(placement.model())||
-                PsxCharacterMeshes.isImported(placement.model())||
-                placement.model().startsWith(MaleficVeil.WARDEN_POSE_PREFIX + "-")||
+            String modelId=placement.model();
+            if(modelId.endsWith(MaleficVeil.DOWNED_ACTOR_SUFFIX))
+                modelId=modelId.substring(0,modelId.length()-MaleficVeil.DOWNED_ACTOR_SUFFIX.length());
+            boolean authoredAtlas=ARSENAL_MODELS.contains(modelId)||
+                PsxCharacterMeshes.isImported(modelId)||
+                modelId.startsWith(MaleficVeil.WARDEN_POSE_PREFIX + "-")||
                 UrbanLighting.ROOM_FIXTURE.equals(placement.model());
             boolean roof=UrbanScene.isRoof(placement);
             boolean raisedWall=placement.heightOffset()>0&&

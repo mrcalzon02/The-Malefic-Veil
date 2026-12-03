@@ -1046,12 +1046,10 @@ public final class ArenaSystems {
             materials.put(SurvivalCrafting.Item.valueOf(item.getKey()),item.getValue());
         return materials;
     }
-    /** A building is not considered a dependency merely because its catalog
-     * descriptor exists. E2 and support structures require real nearby,
-     * living, same-owner installed structures. Older E1 installs are retained
-     * for backwards compatibility with realms created before this gate. */
+    /** New placement requires live, nearby, same-owner prerequisites for every
+     * registered facility. Existing facilities load and operate independently
+     * of placement validation. */
     private boolean hasRealFacilityDependencies(Player player,int kind,double x,double y){
-        if(kind<CLAIM_HEART)return true;
         var spec=CraftingEraRegistry.facility(factionFacility(kind));
         if(spec==null)return false;
         for(String required:spec.requires()){

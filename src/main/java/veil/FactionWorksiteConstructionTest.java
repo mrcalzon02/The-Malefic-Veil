@@ -23,15 +23,40 @@ public final class FactionWorksiteConstructionTest {
                     return host.world.devices.get(host.world.devices.size()-1);
             }
         }else{
-            for(double delta=1.3;delta<=4.1;delta+=.25)
-                for(int sign:new int[]{1,-1}){
-                    p.x=anchor.x+delta*sign;p.y=anchor.y;p.angle=0;
+            for(double radius=1.4;radius<=4.6;radius+=.4)
+                for(int heading=0;heading<16;heading++){
+                    p.angle=heading*Math.PI/8;
+                    p.x=anchor.x+(radius-1.1)*Math.cos(p.angle);
+                    p.y=anchor.y+(radius-1.1)*Math.sin(p.angle);
                     if(host.reviewBuild(p.id,kind).allowed()&&host.build(p.id,kind))
                         return host.world.devices.get(host.world.devices.size()-1);
                 }
         }
         throw new AssertionError("Cannot physically construct site kind "+kind);
     }
+    private static void fund(ArenaSystems host,ArenaSystems.Player owner,World.Device crate,
+                                    Map<String,Integer> cost){
+        owner.x=crate.x+1.2;
+        owner.y=crate.y;
+        for(var entry:cost.entrySet()){
+            var item=SurvivalCrafting.Item.valueOf(entry.getKey());
+            check(owner.survival.acquire(item,entry.getValue(),false),"Cannot acquire support construction stock");
+            check(host.transferCampStock(owner.id,false,item,entry.getValue()),
+                "Cannot deposit support construction stock "+entry.getKey());
+        }
+    }
+
+    private static void buildPrerequisite(ArenaSystems host,ArenaSystems.Player owner,World.Device crate,
+                                           String id,Set<String> installed){
+        if(installed.contains(id))return;
+        var facility=CraftingEraRegistry.facility(id);
+        for(String previous:facility.requires())
+            buildPrerequisite(host,owner,crate,previous,installed);
+        fund(host,owner,crate,facility.materials());
+        build(host,owner,ArenaSystems.kindForFacility(id),crate);
+        installed.add(id);
+    }
+
     static void exercise(long seed,CharacterRoster.Faction faction,int kind)throws Exception{
         String key="acct_"+("a".repeat(63))+(kind-8);
         ArenaSystems host=new ArenaSystems(seed);
@@ -68,6 +93,21 @@ public final class FactionWorksiteConstructionTest {
         ArenaSystems.Player guest=host.join(2);
         guest.x=p.x;guest.y=p.y;
         check(!host.build(2,kind),"Unauthenticated guest placed faction site");
+        var stockBefore=crate.storage.snapshot();
+        int countBefore=host.world.devices.size();
+        p.x=crate.x+1.2;
+        p.y=crate.y;
+        p.angle=0;
+        var denied=host.buildOutcome(1,kind);
+        check(!denied.built()&&denied.review().reason().equals("MISSING_PHYSICAL_PREREQUISITE"),
+            "Fully funded "+facility+" bypassed physical dependencies: "+denied.review().reason());
+        check(crate.storage.snapshot().equals(stockBefore)&&host.world.devices.size()==countBefore,
+            "Rejected first factory consumed stock or placed a world device");
+        var installed=new HashSet<String>();
+        for(String id:registered.requires())
+            buildPrerequisite(host,p,crate,id,installed);
+        check(crate.storage.snapshot().equals(stockBefore),
+            "Paid physical prerequisites changed the reserved first factory materials");
         World.Device workshop=build(host,p,kind,crate);
         check(workshop.kind==kind&&key.equals(workshop.ownerKey)&&workshop.hp==100,
             "Constructed worksite not a correctly owned physical world device");

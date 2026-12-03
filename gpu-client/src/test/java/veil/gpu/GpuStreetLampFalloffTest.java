@@ -58,7 +58,8 @@ public final class GpuStreetLampFalloffTest {
             shader.setUniformi("u_alphaMode", 0);
             shader.setUniformi("u_lens", 0);
             shader.setUniformf("u_weatherRain", 0);
-            shader.setUniformf("u_weatherSnow", 0);
+            // The vertical wall cannot accumulate snow. Mesa may remove the snow uniform.
+            // A freshly linked shader already has zero snowfall if the uniform remains active.
             shader.setUniformf("u_testExposure", exposure);
             shader.setUniformf("u_ambient", .10f);
             shader.setUniformf("u_dayTint", 1, 1, 1);

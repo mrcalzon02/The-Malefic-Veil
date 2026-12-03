@@ -23,6 +23,7 @@ public final class LanServer implements AutoCloseable {
     private final long startup=System.currentTimeMillis();
     private final ConcurrentMap<Integer,Peer> connections=new ConcurrentHashMap<>();
     public final ArenaSystems match;
+    private final CityOpeningHostLease openingHostLease;
     private final HostCitySceneSelection cityScene;
     private final String citySceneOffer;
     /** Read-only world-water geometry, loaded from this host's saved world directory. */
@@ -84,37 +85,50 @@ public final class LanServer implements AutoCloseable {
         if(creation==null&&saveDir!=null&&Files.exists(
             saveDir.resolve(HostCitySceneSelection.FILE_NAME),LinkOption.NOFOLLOW_LINKS))
             throw new IOException("A selected City A scene requires a named saved world");
-        cityScene=creation==null?null:HostCitySceneSelection.load(creation);
-        World world=new World(seed,cityVersion);
-        if(cityScene!=null){
-            cityScene.validate(creation,world);
-            world=new World(seed,cityVersion,cityScene.edit());
+        openingHostLease=CityOpeningHostLease.required(creation)?CityOpeningHostLease.acquire(saveDir):null;
+        VeilWeather openedWeather=null;
+        ServerSocket boundListener=null;
+        try{
+            cityScene=creation==null?null:HostCitySceneSelection.load(creation);
+            World world=new World(seed,cityVersion);
+            if(cityScene!=null)world=cityScene.resolve(creation,world);
+            citySceneOffer=cityScene==null?null:CitySceneWire.offer(cityScene);
+            connectionSlots=new Semaphore(playerLimit);
+            // Bot accounts/groups/claims are durable identities. Changing roster
+            // numbers or factions at restart requires an explicit migration.
+            HostAiSettings.Rules boundAI=HostAiSettings.bind(saveDir,aiSettings);
+            boolean active=HostRules.bind(saveDir,hardcore);
+            moderation=saveDir==null?null:new HostModeration(saveDir);
+            match=new ArenaSystems(world,active);
+            authoredWater=new HostWorldWater(saveDir,seed);
+            ContinentLayout continent=match.world.continent();
+            continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
+            harvesting=new WorldHarvesting(match.world);
+            loot=new CityLootEconomy(match.world);
+            // One atmospheric simulation per connected world, NOT per player or
+            // separate city/wilderness scene. Dedicated hosts do not load GLBs/audio.
+            weather=openedWeather=new VeilWeather(seed,Path.of("."),false);
+            if(saveDir!=null){
+                HostCheckpoint.load(match,saveDir);
+                harvesting.load(saveDir);
+            }
+            ai=new FactionAiDirector(match,harvesting,boundAI);
+            if(saveDir!=null)ai.load(saveDir);
+            listener=boundListener=transport!=null?transport.listen(System.getProperty("veil.bind","127.0.0.1"),port):saveDir==null?new ServerSocket(port):
+                new ServerSocket(port,32,InetAddress.getByName(System.getProperty("veil.bind","127.0.0.1")));
+            startHostTasks();
+        }catch(IOException|RuntimeException|Error failure){
+            running=false;
+            try(openingHostLease; ServerSocket socket=boundListener; VeilWeather atmosphere=openedWeather){
+                ticks.shutdownNow();saves.shutdownNow();workers.shutdownNow();
+            }catch(IOException|RuntimeException|Error cleanup){
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
-        citySceneOffer=cityScene==null?null:CitySceneWire.offer(cityScene);
-        connectionSlots=new Semaphore(playerLimit);
-        // Bot accounts/groups/claims are durable identities. Changing roster
-        // numbers or factions at restart requires an explicit migration.
-        HostAiSettings.Rules boundAI=HostAiSettings.bind(saveDir,aiSettings);
-        boolean active=HostRules.bind(saveDir,hardcore);
-        moderation=saveDir==null?null:new HostModeration(saveDir);
-        match=new ArenaSystems(world,active);
-        authoredWater=new HostWorldWater(saveDir,seed);
-        ContinentLayout continent=match.world.continent();
-        continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
-        harvesting=new WorldHarvesting(match.world);
-        loot=new CityLootEconomy(match.world);
-        // One atmospheric simulation per connected world, NOT per player or
-        // separate city/wilderness scene. Dedicated hosts do not load GLBs/audio.
-        weather=new VeilWeather(seed,Path.of("."),false);
-        if(saveDir!=null){
-            HostCheckpoint.load(match,saveDir);
-            harvesting.load(saveDir);
-        }
-        ai=new FactionAiDirector(match,harvesting,boundAI);
-        if(saveDir!=null)ai.load(saveDir);
-        listener=transport!=null?transport.listen(System.getProperty("veil.bind","127.0.0.1"),port):saveDir==null?new ServerSocket(port):
-            new ServerSocket(port,32,InetAddress.getByName(System.getProperty("veil.bind","127.0.0.1")));
-        if(saveDir!=null){
+    }
+    private void startHostTasks(){
+        if(dataDirectory!=null){
             saves.scheduleWithFixedDelay(()->{
                 try{saveAll();}
                 catch(Exception e){System.err.println("AUTOSAVE FAILED: "+e);audit("autosave_failure "+e.getClass().getSimpleName());}
@@ -1025,6 +1039,11 @@ public final class LanServer implements AutoCloseable {
         return result;
     }
     private synchronized void saveAll()throws IOException{
+        if(!running)throw new IOException("Host is closed");
+        writeSaveFiles();
+    }
+    /** Caller holds the host monitor, including for the final save before releasing the lease. */
+    private void writeSaveFiles()throws IOException{
         if(dataDirectory==null)throw new IOException("In-memory LAN match has no save directory");
         HostCheckpoint.save(match,dataDirectory);
         harvesting.save(dataDirectory);
@@ -1036,12 +1055,24 @@ public final class LanServer implements AutoCloseable {
     @Override public synchronized void close()throws IOException{
         if(!running)return;
         running=false;
-        listener.close();
-        for(Peer p:connections.values())try{p.socket.close();}catch(IOException ignored){}
-        for(Socket s:transports)try{s.close();}catch(IOException ignored){}
-        ticks.shutdownNow();saves.shutdownNow();workers.shutdownNow();
-        synchronized(weather){weather.close();}
-        if(dataDirectory!=null)saveNow();
+        try(openingHostLease){
+            IOException listenerFailure=null;
+            try{listener.close();}catch(IOException failure){listenerFailure=failure;}
+            try{
+                for(Peer p:connections.values())try{p.socket.close();}catch(IOException ignored){}
+                for(Socket s:transports)try{s.close();}catch(IOException ignored){}
+                ticks.shutdownNow();saves.shutdownNow();workers.shutdownNow();
+                synchronized(weather){weather.close();}
+                if(dataDirectory!=null){
+                    writeSaveFiles();
+                    audit("manual_save");
+                }
+            }catch(IOException|RuntimeException|Error failure){
+                if(listenerFailure!=null)failure.addSuppressed(listenerFailure);
+                throw failure;
+            }
+            if(listenerFailure!=null)throw listenerFailure;
+        }
     }
     public static void main(String[] args)throws Exception{
         DesktopDiagnostics.install("dedicated-host");

@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import veil.CityLayout;
 import veil.HostCitySceneManifest;
+import veil.HostCitySceneSelection;
 import veil.World;
 import veil.WorldCreationConfig;
 
@@ -203,6 +204,70 @@ public final class EditorGeometryIdentityTest {
         }
     }
 
+    private static void testDoorwayReviewActivation(World frontage, Path scratch) throws Exception {
+        var settings = named("Doorway test " + UUID.randomUUID().toString().substring(0, 16),
+            CityLayout.Version.FRONTAGE);
+        settings.saveNew();
+        try {
+            var project = new MaleficEditorProject(frontage, settings);
+            var shop = new HostCitySceneManifest.PlotKey(6, 18, "2x2_safe_barricaded-shop");
+            var opening = project.southDoorway(shop).orElseThrow();
+            check(project.reviewablePlots().stream().filter(plot -> !plot.equals(shop))
+                .noneMatch(plot -> project.southDoorway(plot).isPresent()),
+                "An unrelated plot offered the opening");
+            project.add(MODEL, 4, 7, 0, 1, 0);
+            rejects(() -> project.prepareOpeningReview(opening), "Reviewed unsaved doorway document");
+            project.save();
+
+            var facade = project.prepareFacadeReview(project.facadeBays(shop).get(0));
+            Path facadeArchive = scratch.resolve("previous-facade.city-review.zip");
+            project.exportFacadeReview(facadeArchive, facade);
+            project.activateFacadeReview(facadeArchive, facade.revision(), null);
+            check(project.activeFacadeSelection().equals(facade) && facade.resultRevision() == null,
+                "Original facade selection changed format");
+
+            var review = project.prepareOpeningReview(opening);
+            Path archive = scratch.resolve("selected-doorway.city-review.zip");
+            project.exportFacadeReview(archive, review);
+            byte[] archived = Files.readAllBytes(archive);
+            var reopened = new MaleficEditorProject(frontage, settings);
+            var bundle = CitySceneReviewBundle.read(archive);
+            check(review.equals(bundle.selection()) && review.equals(reopened.readFacadeReview(archive)),
+                "Doorway review lost its selected edit or result");
+            check(bundle.selection().edit().equals(opening) && bundle.selection().resultRevision() != null,
+                "Doorway review omitted its typed selection");
+            check(Arrays.equals(bundle.geometryDocument(), Files.readAllBytes(reopened.documentPath())),
+                "Doorway review changed the exact saved geometry");
+            rejects(() -> reopened.activateFacadeReview(archive, review.revision(), null),
+                "Doorway selection ignored a previously selected facade");
+            rejects(() -> reopened.activateFacadeReview(archive, facade.revision(), facade.revision()),
+                "Doorway selection ignored the confirmed review revision");
+            check(reopened.activeFacadeSelection().equals(facade), "Rejected doorway replaced the facade");
+            reopened.activateFacadeReview(archive, review.revision(), facade.revision());
+            check(Arrays.equals(review.encode(), Files.readAllBytes(reopened.facadeSelectionPath())),
+                "Selected doorway bytes differ from the checked review");
+
+            var installed = HostCitySceneSelection.load(settings);
+            check(review.equals(installed), "A new host did not read the selected doorway");
+            var reopenedWorld = installed.resolve(settings, new World(SEED, CityLayout.Version.FRONTAGE));
+            check(reopenedWorld.canWalk(41.5, 119.5) && reopenedWorld.lineClear(41.5, 120.5, 41.5, 118.5),
+                "Reviewed doorway did not open the new passage and line of sight");
+            check(!reopenedWorld.canWalk(39.5, 119.5) && !frontage.canWalk(41.5, 119.5),
+                "Review removed the west jamb or mutated the live editor world");
+            rejects(() -> reopened.clearFacadeSelection(facade.revision()),
+                "Prior facade revision could remove the doorway");
+            reopened.clearFacadeSelection(installed.revision());
+            check(HostCitySceneSelection.load(settings) == null, "Rollback left a selected doorway");
+            check(Arrays.equals(archived, Files.readAllBytes(archive)), "Activation or reset changed the review ZIP");
+            System.out.println("PASS EDITOR_DOORWAY_REVIEW exact ZIP, replaces facade, restart passage and reset");
+        } finally {
+            // Only the unique fixture created by saveNew is eligible for this cleanup.
+            try (var paths = Files.walk(settings.directory())) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+
     private static void testCompetingFirstSave(World world) throws Exception {
         WorldCreationConfig config = named("Race docks", CityLayout.Version.LEGACY);
         MaleficEditorProject left = new MaleficEditorProject(world, config);
@@ -248,6 +313,7 @@ public final class EditorGeometryIdentityTest {
             testCompetingFirstSave(legacy);
             testPlotReviewExport(frontage, scratch);
             testFacadeReviewActivation(frontage, scratch);
+            testDoorwayReviewActivation(frontage, scratch);
             System.out.println("PASS EDITOR_GEOMETRY_IDENTITY same-seed isolation, explicit import, stale revisions and competing saves");
         } finally {
             if (previous == null) System.clearProperty("veil.editor.dir");

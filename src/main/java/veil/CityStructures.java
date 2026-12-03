@@ -48,16 +48,22 @@ final class CityStructures {
                     }
                     double x = x0 + (horizontal ? start + 1.5 : line + .5 + DX[side] * .5);
                     double y = y0 + (horizontal ? line + .5 + DY[side] * .5 : start + 1.5);
-                    boolean doorway = false;
+                    String model = null;
                     if ((mask & 2) == 0) for (var entrance : entrances) {
-                        if (entrance.width() == 1 && entrance.side().ordinal() == side
-                            && entrance.x() == x && entrance.y() == y) {
-                            doorway = true;
+                        if (entrance.side().ordinal() != side) continue;
+                        if (entrance.width() == 1 && entrance.x() == x && entrance.y() == y) {
+                            model = panelName(family, mask, true);
+                            break;
+                        }
+                        if ("a".equals(family) && mask == 4 && side == CityLayout.Side.SOUTH.ordinal()
+                                && entrance.equals(CityOpeningEdit.WIDENED_ENTRANCE)
+                                && entrance.x() == x + .5 && entrance.y() == y) {
+                            model = CityOpeningEdit.WIDENED_MODEL;
                             break;
                         }
                     }
-                    if (mask != 0 || doorway)
-                        add(result, panelName(family, mask, doorway), x, y, side, 0);
+                    if (model != null || mask != 0)
+                        add(result, model != null ? model : panelName(family, mask, false), x, y, side, 0);
                 }
             }
         }
@@ -217,7 +223,7 @@ final class CityStructures {
     }
 
     static boolean isPanel(String id) {
-        return id.matches("city-wall-[ab]-([1-7]|door(-[014])?)");
+        return CityOpeningEdit.WIDENED_MODEL.equals(id) || id.matches("city-wall-[ab]-([1-7]|door(-[014])?)");
     }
 
     static boolean isUpperWindow(String id) {
@@ -373,6 +379,15 @@ final class CityStructures {
 
     private static GlbMesh panel(String id) throws IOException {
         if (!isPanel(id)) throw new IOException("Unknown city wall: " + id);
+        if (CityOpeningEdit.WIDENED_MODEL.equals(id)) {
+            var original = GlbMesh.asset("wall-a-flat");
+            var surfaces = new ArrayList<GlbMesh.Surface>();
+            // A south-facing panel's local +X points west. Keep its western jamb
+            // and the 2.10 m lintel over the newly widened two-metre opening.
+            addClipped(surfaces, original, 1f / 6f, .5f, 0);
+            addClipped(surfaces, original, -.5f, 1f / 6f, .7f);
+            return GlbMesh.authoredSurfaces(surfaces);
+        }
         String[] parts = id.split("-");
         boolean doorway = parts[3].equals("door");
         int mask = parts.length == 5 ? Integer.parseInt(parts[4]) :

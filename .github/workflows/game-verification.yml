@@ -109,6 +109,9 @@ jobs:
           java -Djava.awt.headless=true -cp build/classes veil.HostCitySceneManifestTest
           java -Djava.awt.headless=true -cp build/classes veil.HostCitySceneSelectionTest
           java -Djava.awt.headless=true -cp build/classes veil.CityFacadeEditTest
+          java -Djava.awt.headless=true -cp build/classes veil.CityOpeningEditTest
+          java -Djava.awt.headless=true -cp build/classes veil.CityOpeningLanTest
+          java -Djava.awt.headless=true -cp build/classes veil.CityOpeningHostLeaseTest
           java -Djava.awt.headless=true -cp build/classes veil.CityFloorLanTest
           java -Djava.awt.headless=true -cp build/classes veil.CityShopPickupLanTest
           java -Djava.awt.headless=true -cp build/classes veil.WarehouseCargoLanTest

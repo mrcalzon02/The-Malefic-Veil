@@ -116,6 +116,14 @@ public final class CityLayout {
         return List.copyOf(result);
     }
 
+    void widenReferenceShopOpening(Plot plot) {
+        if (version != Version.FRONTAGE || !entrances(plot).equals(List.of(CityOpeningEdit.STOCK_ENTRANCE))
+                || walls[CityOpeningEdit.OPENED_X][CityOpeningEdit.OPENED_Z] == 0)
+            throw new IllegalArgumentException("Exact shop opening cannot be widened");
+        walls[CityOpeningEdit.OPENED_X][CityOpeningEdit.OPENED_Z] = 0;
+        entrances.put(plot, List.of(CityOpeningEdit.WIDENED_ENTRANCE));
+    }
+
     /** Fixed props reserve clear floor through the door and into the first room bay. */
     public boolean intersectsEntryApproach(Plot plot, double x, double y, double radius) {
         if (version != Version.FRONTAGE) return false;

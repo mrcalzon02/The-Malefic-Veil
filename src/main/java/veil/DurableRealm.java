@@ -234,11 +234,11 @@ public final class DurableRealm {
             int current=target.world.pickups.size();
             int original=World.ORIGINAL_PICKUP_COUNT;
             int retained=pickupCount;
+            boolean referenceCatalog=current>=original&&current<=original+2;
             // The historic 178-slot catalog stored substitute weapons at 170–177.
-            // Import only its original flags so old slot 170 cannot deplete the new kit.
-            if(pickupCount==original+8&&(current==original||current==original+1))
-                retained=original;
-            else if(pickupCount!=current&&!(pickupCount==original&&current==original+1))
+            // Current 171- and 172-slot catalogs append the shop and warehouse in order.
+            if(referenceCatalog&&pickupCount==original+8)retained=original;
+            else if(pickupCount!=current&&!(referenceCatalog&&pickupCount>=original&&pickupCount<current))
                 throw new IOException("Pickup catalog changed");
             boolean[] picked=new boolean[current];
             for(int i=0;i<pickupCount;i++){
@@ -311,6 +311,38 @@ public final class DurableRealm {
             return new Snapshot(seed,timestamp,devices,cars,picked,npcs,owners,cargo,arsenal);
         }catch(EOFException e){throw new IOException("Incomplete world snapshot",e);}
     }
+    /**
+     * Check one saved realm against a fresh scratch world. Reading the exact file
+     * preserves the original checkpoint and uses the normal vehicle colliders.
+     */
+    static void verifyGeometry(ArenaSystems target,Path realmFile)throws IOException{
+        Snapshot snapshot=parse(Files.readAllBytes(realmFile),target);
+        restoreGeometry(target,snapshot);
+    }
+    private static void restoreGeometry(ArenaSystems game,Snapshot snapshot)throws IOException{
+        for(DeviceSave d:snapshot.devices){
+            if(game.world.worldStructureAt(d.x,d.y,.55))continue;
+            World.Device device=new World.Device(d.x,d.y,d.kind);
+            device.hp=d.hp;device.tier=d.tier;device.ownerKey=d.owner.isEmpty()?null:d.owner;
+            device.storage.restore(d.stock());
+            device.productionActive=d.working();
+            device.productionMs=d.elapsedMs();
+            device.productionCompleted=d.completed();
+            device.productionRecipeId=d.processId();
+            device.steamMs=d.steamMs();
+            device.electricMs=d.electricMs();
+            device.routeItem=d.routeItem();
+            device.routeMs=d.routeMs();
+            device.queuedRecipeId=d.queuedRecipeId();
+            device.routeReverse=d.routeReverse();
+            game.world.devices.add(device);
+        }
+        for(CarSave car:snapshot.cars){
+            if(!game.vehicles.restore(car.id,car.x,car.y,car.heading,car.fuel,car.hp))
+                throw new IOException("Cannot restore vehicle collider; map revision unsafe");
+        }
+    }
+
     /** Only call before accepting connections. Refuse corrupt data when no valid backup exists. */
     public static boolean load(ArenaSystems game,Path root)throws IOException{
         Path primary=file(root),backup=root.resolve("realm.bak");
@@ -348,27 +380,7 @@ public final class DurableRealm {
                 archive+"; fixed city sector will not restore these player devices");
         }
         synchronized(game){
-            for(DeviceSave d:snapshot.devices){
-                if(game.world.worldStructureAt(d.x,d.y,.55))continue;
-                World.Device device=new World.Device(d.x,d.y,d.kind);
-                device.hp=d.hp;device.tier=d.tier;device.ownerKey=d.owner.isEmpty()?null:d.owner;
-                device.storage.restore(d.stock());
-                device.productionActive=d.working();
-                device.productionMs=d.elapsedMs();
-                device.productionCompleted=d.completed();
-                device.productionRecipeId=d.processId();
-                device.steamMs=d.steamMs();
-                device.electricMs=d.electricMs();
-                device.routeItem=d.routeItem();
-                device.routeMs=d.routeMs();
-                device.queuedRecipeId=d.queuedRecipeId();
-                device.routeReverse=d.routeReverse();
-                game.world.devices.add(device);
-            }
-            for(CarSave car:snapshot.cars){
-                if(!game.vehicles.restore(car.id,car.x,car.y,car.heading,car.fuel,car.hp))
-                    throw new IOException("Cannot restore vehicle collider; map revision unsafe");
-            }
+            restoreGeometry(game,snapshot);
             for(int i=0;i<snapshot.picked.length;i++)
                 game.world.pickups.get(i).taken=snapshot.picked[i];
             for(int i=0;i<snapshot.npcs.size();i++){

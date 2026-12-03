@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -58,6 +59,11 @@ public final class HostCitySceneSelectionTest {
         require(HostCitySceneSelection.load(config) == null, "Fresh world has a selection");
         require(!selection.revision().equals(revised.revision()), "Receipt ignored editor provenance");
         require(HostCitySceneSelection.read(selection.encode()).equals(selection), "Receipt did not round trip");
+        String v1 = "malefic-city-a-selection-v1\nmanifest="
+            + Base64.getEncoder().encodeToString(review.encode())
+            + "\nlevel=1\nside=NORTH\nbay=1\nexpected=city-wall-a-7\nreplacement=city-wall-b-7\n";
+        require(Arrays.equals(v1.getBytes(StandardCharsets.US_ASCII), selection.encode()),
+            "Existing facade receipt changed its canonical representation");
         selection.validate(config.worldId(), baseline);
         reject(() -> selection.validate(UUID.randomUUID(), baseline), "Remote accepted wrong world identity");
         reject(() -> HostCitySceneSelection.read(new byte[HostCitySceneSelection.MAX_BYTES + 1]),
@@ -91,7 +97,45 @@ public final class HostCitySceneSelectionTest {
 
         other.activate(config, baseline, winner.revision());
         require(HostCitySceneSelection.load(config).equals(other), "Restart read a different scene revision");
-        HostCitySceneSelection.clear(config, other.revision());
+
+        CityOpeningEdit opening = CityOpeningEdit.approved(baseline, SHOP).orElseThrow();
+        var widened = HostCitySceneSelection.prepare(config, baseline, review, opening);
+        var reopened = HostCitySceneSelection.read(widened.encode());
+        require(reopened.equals(widened) && widened.resultRevision() != null, "Opening receipt omitted its result");
+        require(widened.revision().equals(reopened.revision()), "Opening receipt lost its canonical revision");
+        var resolved = reopened.resolve(config, baseline);
+        require(!baseline.canWalk(41.5, 119.5) && resolved.canWalk(41.5, 119.5),
+            "Receipt did not resolve the new passage");
+        require(!resolved.canWalk(39.5, 119.5), "Receipt removed the west jamb");
+        var forged = new HostCitySceneSelection(review, opening, "0".repeat(64));
+        reject(() -> HostCitySceneSelection.read(forged.encode()).resolve(config, baseline),
+            "Canonical receipt with forged result was applied");
+        String v2 = new String(widened.encode(), StandardCharsets.US_ASCII);
+        reject(() -> HostCitySceneSelection.read(v2.replace("south-door-east-one-metre", "clear-frontage")
+            .getBytes(StandardCharsets.US_ASCII)), "Unsupported opening operation was accepted");
+        widened.activate(config, baseline, other.revision());
+        var afterRestart = HostCitySceneSelection.load(config);
+        require(afterRestart.equals(widened)
+            && afterRestart.resolve(config, baseline).canWalk(41.5, 119.5), "Restart lost the approved opening");
+        reject(() -> HostCitySceneSelection.clear(config, other.revision()), "Old facade revision cleared new opening");
+        try (var lease = CityOpeningHostLease.acquire(config.directory())) {
+            reject(() -> HostCitySceneSelection.clear(config, widened.revision()), "Active host allowed doorway reseal");
+        }
+
+        var active = new ArenaSystems(afterRestart.resolve(config, baseline), config.hardcore());
+        require(active.vehicles.restore(0, 41.25, 119.5, Math.PI / 2, 47, 130),
+            "Test truck did not fit within the widened side of the doorway");
+        HostCheckpoint.save(active, config.directory());
+        byte[] pointer = Files.readAllBytes(config.directory().resolve("host-ledger.current"));
+        reject(() -> HostCitySceneSelection.clear(config, widened.revision()), "Reseal stranded a saved truck");
+        reject(() -> other.activate(config, baseline, widened.revision()), "Facade selection stranded a saved truck");
+        require(HostCitySceneSelection.load(config).equals(widened)
+                && Arrays.equals(pointer, Files.readAllBytes(config.directory().resolve("host-ledger.current"))),
+            "Denied reseal changed the selected scene or host ledger");
+        require(active.vehicles.restore(0, 41.5, 122.5, Math.PI / 2, 47, 130),
+            "Test truck could not move clear of the shop");
+        HostCheckpoint.save(active, config.directory());
+        HostCitySceneSelection.clear(config, widened.revision());
         require(HostCitySceneSelection.load(config) == null, "Rollback left a selected scene behind");
         Files.writeString(path, "broken selection", StandardCharsets.US_ASCII);
         reject(() -> HostCitySceneSelection.load(config), "Corrupt receipt silently starts the seeded world");
@@ -108,6 +152,6 @@ public final class HostCitySceneSelectionTest {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
-        System.out.println("PASS HostCitySceneSelectionTest: canonical receipt, concurrent activation, stale rejection, restart and rollback");
+        System.out.println("PASS HostCitySceneSelectionTest: v1 stability, v2 derived opening, concurrent activation, stale rejection, restart and rollback");
     }
 }

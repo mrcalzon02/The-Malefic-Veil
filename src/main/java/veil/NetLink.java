@@ -72,6 +72,7 @@ public final class NetLink implements AutoCloseable {
     public final long seed;
     public final CityLayout.Version cityVersion;
     private final HostCitySceneSelection cityScene;
+    private final World verifiedCityWorld;
     public final int id;
     public final ConcurrentHashMap<Integer,Remote> others=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,Car> cars=new ConcurrentHashMap<>();
@@ -150,7 +151,7 @@ public final class NetLink implements AutoCloseable {
     public volatile ArenaSystems.ConveyorInspection conveyorInspection;
     public volatile ArenaSystems.ProductionOverview productionOverview;
     private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed,
-                            CityLayout.Version cityVersion,HostCitySceneSelection cityScene){}
+                            CityLayout.Version cityVersion,HostCitySceneSelection cityScene,World verifiedWorld){}
     private static Greeting greet(Socket socket,String host,int port,boolean legacy)throws IOException{
         try{
             socket.setSoTimeout(4000);
@@ -158,10 +159,11 @@ public final class NetLink implements AutoCloseable {
             PrintWriter writer=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true);
             String hello=hbnet.Lines.read(reader,CitySceneWire.MAX_FRAME);
             HostCitySceneSelection scene=null;
+            World verifiedWorld=null;
             if(CitySceneWire.isOffer(hello)){
                 scene=CitySceneWire.read(hello);
                 var manifest=scene.manifest();
-                scene.validate(manifest.worldId(),new World(manifest.seed(),manifest.layout()));
+                verifiedWorld=scene.resolve(manifest.worldId(),new World(manifest.seed(),manifest.layout()));
                 writer.println(CitySceneWire.ack(scene.revision()));
                 if(writer.checkError())throw hbnet.Hbnet.failure();
                 hello=hbnet.Lines.read(reader,CitySceneWire.MAX_FRAME);
@@ -183,7 +185,7 @@ public final class NetLink implements AutoCloseable {
             if(legacy)writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
             if(writer.checkError())throw hbnet.Hbnet.failure();
             socket.setSoTimeout(0);
-            return new Greeting(reader,writer,id,seed,layout,scene);
+            return new Greeting(reader,writer,id,seed,layout,scene,verifiedWorld);
         }catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
     }
     private void overflow(){connected=false;try{if(socket!=null)socket.close();}catch(IOException ignored){}}
@@ -196,6 +198,7 @@ public final class NetLink implements AutoCloseable {
         Greeting greeting=greet(socket,host,port,transport==null);
         BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();cityVersion=greeting.cityVersion();
         cityScene=greeting.cityScene();
+        verifiedCityWorld=greeting.verifiedWorld();
         waterReceiver=new HostWaterWire.Receiver(seed);
         send("CITY_FLOORS|1");
         Thread t=new Thread(()->{
@@ -609,7 +612,8 @@ public final class NetLink implements AutoCloseable {
     public void respawn(int index){send("RESPAWN|"+index);}
     public String citySceneRevision(){return cityScene==null?null:cityScene.revision();}
     World createWorld(){
-        return cityScene==null?new World(seed,cityVersion):new World(seed,cityVersion,cityScene.edit());
+        // Play with the same world whose derived result was checked before admission.
+        return verifiedCityWorld==null?new World(seed,cityVersion):verifiedCityWorld;
     }
     public void sceneReady(){send(cityScene==null?"SCENE_READY":CitySceneWire.ready(cityScene.revision()));}
     public void useSupply(String item){send("CONSUME|"+item);}

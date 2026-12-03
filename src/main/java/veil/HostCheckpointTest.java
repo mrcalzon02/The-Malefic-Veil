@@ -25,6 +25,92 @@ public final class HostCheckpointTest {
             if(d.kind==ArenaSystems.STORAGE_CRATE)result+=d.storage.count(kind);
         return result;
     }
+    private static void verifyOpeningCheckpoint(Path root)throws Exception{
+        long seed=20261020L;
+        var layout=CityLayout.Version.FRONTAGE;
+        var plot=new HostCitySceneManifest.PlotKey(6,18,"2x2_safe_barricaded-shop");
+        var stock=new World(seed,layout);
+        var opening=CityOpeningEdit.approved(stock,plot).orElseThrow();
+        var edited=new ArenaSystems(new World(seed,layout,opening),false);
+        double z=119.5;
+        check(!stock.canWalk(41,z)&&edited.world.canWalk(41,z)
+            &&!stock.canWalk(41.25,z)&&edited.world.canWalk(41.25,z),
+            "Saved vehicle centers must fit only while the accepted opening is installed");
+        var resealed=new ArenaSystems(stock,false);
+        var seededTruck=resealed.vehicles.state(0);
+        HostCheckpoint.save(edited,root);
+        HostCheckpoint.verifyGeometry(resealed,root);
+        Path current=root.resolve("host-ledger.current"),previous=root.resolve("host-ledger.previous");
+        String clearPointer=Files.readString(current);
+
+        check(edited.vehicles.restore(0,41,z,Math.PI/2,77,200)
+            &&edited.vehicles.loadCargo(0,"METAL_STOCK"),"Cannot stage loaded truck in the new threshold");
+        HostCheckpoint.save(edited,root);
+        String occupiedPointer=Files.readString(current);
+        byte[] occupiedMirror=Files.readAllBytes(root.resolve("realm.dat"));
+        check(Files.readString(previous).equals(clearPointer),"Reseal control requires a compatible previous pair");
+        refuseGeometry(resealed,root,"Current host checkpoint");
+        check(Files.readString(current).equals(occupiedPointer)&&Files.readString(previous).equals(clearPointer)
+            &&Arrays.equals(occupiedMirror,Files.readAllBytes(root.resolve("realm.dat"))),
+            "Geometry preflight tried to use the older compatible pair or changed the realm mirror");
+
+        check(edited.vehicles.restore(0,41.25,z,Math.PI/2,71,200)
+            &&edited.vehicles.loadCargo(0,"METAL_STOCK"),"Cannot stage second loaded truck position in the threshold");
+        HostCheckpoint.save(edited,root);
+
+        var restored=new ArenaSystems(new World(seed,layout,opening),false);
+        HostCheckpoint.verifyGeometry(restored,root);
+        check(restored.vehicles.state(0).equals(seededTruck),"Geometry preflight mutated the inspected host");
+        check(HostCheckpoint.load(restored,root),"Opening checkpoint did not restart");
+        checkVehicle(restored,41.25,z,71);
+
+        // Both generations contain a vehicle in the affected tile, so no prior
+        // pair can disguise a resealed-world rejection as a successful recovery.
+        String currentPointer=Files.readString(current),previousPointer=Files.readString(previous);
+        try{
+            HostCheckpoint.load(resealed,root);
+            throw new AssertionError("Resealed world accepted an obstructed saved vehicle");
+        }catch(java.io.IOException expected){
+            check(expected.getMessage().contains("No complete host-ledger pair"),"Unexpected reseal failure");
+        }
+        check(Files.readString(current).equals(currentPointer)&&Files.readString(previous).equals(previousPointer)
+            &&resealed.vehicles.state(0).equals(seededTruck),"Rejected reseal changed the saved pair or the target world");
+
+        String interrupted=currentPointer.substring(0,currentPointer.indexOf('|'));
+        Files.writeString(root.resolve(interrupted).resolve("accounts.dat"),"interrupted account commit");
+        var recovered=new ArenaSystems(new World(seed,layout,opening),false);
+        refuseGeometry(recovered,root,"Current host checkpoint");
+        check(Files.readString(current).equals(currentPointer),"Geometry preflight repaired a torn commit");
+        check(HostCheckpoint.load(recovered,root),"Same-opening checkpoint could not recover its previous generation");
+        checkVehicle(recovered,41,z,77);
+        check(Files.readString(current).equals(previousPointer),"Recovered generation was not promoted");
+
+        check(edited.vehicles.restore(0,seededTruck.x(),seededTruck.y(),seededTruck.heading(),70,200)
+            &&edited.vehicles.loadCargo(0,"METAL_STOCK"),"Cannot stage loaded truck on clear resealed ground");
+        HostCheckpoint.save(edited,root);
+        HostCheckpoint.verifyGeometry(resealed,root);
+        String movedPointer=Files.readString(current);
+        Files.write(root.resolve("realm.dat"),occupiedMirror);
+        refuseGeometry(resealed,root,"Primary realm file");
+        check(Files.readString(current).equals(movedPointer)
+            &&Arrays.equals(occupiedMirror,Files.readAllBytes(root.resolve("realm.dat"))),
+            "Geometry preflight rewrote a stale realm mirror or a valid current pointer");
+    }
+    private static void refuseGeometry(ArenaSystems target,Path root,String detail)throws Exception{
+        try{
+            HostCheckpoint.verifyGeometry(target,root);
+            throw new AssertionError("Accepted incompatible geometry during the read-only preflight");
+        }catch(java.io.IOException expected){
+            check(expected.getMessage().contains(detail),"Unexpected geometry preflight failure");
+        }
+    }
+    private static void checkVehicle(ArenaSystems host,double x,double z,double fuel){
+        var vehicle=host.vehicles.state(0);
+        check(vehicle.x()==x&&vehicle.y()==z&&vehicle.heading()==Math.PI/2&&vehicle.fuel()==fuel
+            &&vehicle.hp()==200&&vehicle.driverId()==-1
+            &&"METAL_STOCK".equals(host.vehicles.cargo(0).resourceType()),
+            "Opening checkpoint lost vehicle position, condition, or cargo");
+    }
     public static void main(String[] args)throws Exception{
         long seed=20261026L;
         String key="acct_"+"f".repeat(64);
@@ -97,7 +183,8 @@ public final class HostCheckpointTest {
             try{HostCheckpoint.load(new ArenaSystems(seed),root);
                 throw new AssertionError("Double-damaged ledger silently reset");}
             catch(java.io.IOException expected){/* correct fail closed */}
+            verifyOpeningCheckpoint(root.resolve("city-opening"));
         }finally{wipe(root);}
-        System.out.println("PASS HostCheckpointTest: two ledgers committed together, stage ignored, previous pair recovery, no duplicated material or silent reset");
+        System.out.println("PASS HostCheckpointTest: paired recovery, no duplicated material, same-opening truck restart and recovery, resealed collision rejected");
     }
 }

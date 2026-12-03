@@ -15,12 +15,19 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.zip.CRC32;
 
-/** Two clients exercise the upstairs shop kit, its original pickup protocol, and durable migration. */
+/** Two clients exercise the reference shop and warehouse pickups, plus durable migration. */
 public final class CityShopPickupLanTest {
     private static final long SEED = 20261020L;
     private static final int KIT = World.ORIGINAL_PICKUP_COUNT;
+    private static final int SALVAGE = KIT + 1;
     private static final double START = -.375;
     private static final double LANDING = .425;
+    private static final PickupSite SHOP = new PickupSite(KIT, 6, 18, "2x2_safe_barricaded-shop", 6, 1);
+    private static final PickupSite WAREHOUSE = new PickupSite(SALVAGE, 18, 4, "2x2_resource_freight-terminal", 5, 2);
+
+    private record PickupSite(int index, int parcelX, int parcelZ, String template, int kind, int quantity) {
+        int count(NetLink.Self pose) { return kind == 6 ? pose.medkits() : pose.supplies(); }
+    }
 
     private static void check(boolean passed, String detail) {
         if (!passed) throw new AssertionError(detail);
@@ -61,21 +68,30 @@ public final class CityShopPickupLanTest {
     }
 
     private static void assertHistoricalFlags(ArenaSystems game) {
-        check(game.world.pickups.get(0).taken && !game.world.pickups.get(KIT).taken,
-            "Original taken flag was lost or historical weapon slot depleted the upstairs medkit");
+        check(game.world.pickups.get(0).taken && !game.world.pickups.get(KIT).taken
+            && !game.world.pickups.get(SALVAGE).taken,
+            "Original taken flag was lost or historical weapon flags depleted an upper-room item");
     }
 
     private static void stageLegacyPickupFlags(WorldCreationConfig config) throws IOException {
         ArenaSystems old = new ArenaSystems(SEED, false, CityLayout.Version.FRONTAGE);
-        old.world.pickups.remove(KIT);
+        old.world.pickups.subList(KIT, old.world.pickups.size()).clear();
         old.world.pickups.get(0).taken = true;
         DurableRealm.save(old, config.directory());
         ArenaSystems modern = new ArenaSystems(SEED, false, CityLayout.Version.FRONTAGE);
         check(DurableRealm.load(modern, config.directory()), "Original 170-slot snapshot did not load");
         assertHistoricalFlags(modern);
-
         Path path = DurableRealm.file(config.directory());
         byte[] original = Files.readAllBytes(path);
+
+        var previous = new ArenaSystems(SEED, false, CityLayout.Version.FRONTAGE);
+        previous.world.pickups.remove(SALVAGE);
+        previous.world.pickups.get(0).taken = true;
+        previous.world.pickups.get(KIT).taken = true;
+        DurableRealm.save(previous, config.directory());
+        check(DurableRealm.load(modern, config.directory()) && modern.world.pickups.get(0).taken
+            && modern.world.pickups.get(KIT).taken && !modern.world.pickups.get(SALVAGE).taken,
+            "Prior 171-slot snapshot lost a ground/shop flag or depleted the new warehouse salvage");
         // The fixture has zero devices. Each vehicle row costs two ints and four doubles.
         var fields = ByteBuffer.wrap(original);
         int carsOffset = 24 + Integer.BYTES;
@@ -98,10 +114,73 @@ public final class CityShopPickupLanTest {
         Files.write(path, bytes.toByteArray());
     }
 
+    private static int claim(LanServer host, NetLink collector, NetLink groundPeer, PickupSite site)
+            throws InterruptedException {
+        var world = host.match.world;
+        var item = world.pickups.get(site.index());
+        var stair = world.cityTraversal.stairs().stream().filter(s -> s.lowerLevel() == 0
+            && s.plot().x() == site.parcelX() && s.plot().y() == site.parcelZ()
+            && s.plot().template().id().equals(site.template())).findFirst().orElseThrow();
+        check(item.kind == site.kind() && item.level == 1 && item.elevation() == 3
+            && world.cityTraversal.supports(1, item.x, item.y), site.template() + " lacks its supported pickup");
+        var ground = world.city.entrances(stair.plot()).stream().filter(CityLayout.Entrance::roadFacing)
+            .map(door -> SeededCityBaselineTest.groundRoute(host.match, stair, door))
+            .filter(path -> !path.isEmpty()).findFirst().orElseThrow();
+        double end = stair.run() + LANDING;
+        double x = stair.worldX(end, 0), z = stair.worldY(end, 0);
+        double aim = Math.atan2(item.y - z, item.x - x);
+        check(Math.hypot(item.x - x, item.y - z) < InteractionFocus.PICKUP_REACH && world.canWalk(x,z)
+            && world.lineClear(x,z,item.x,item.y), "Ground control lacks a clear same-projection aim");
+        synchronized (host.match) {
+            var claimant = host.match.player(collector.id);
+            claimant.x = ground.get(0).x();
+            claimant.y = ground.get(0).y();
+            claimant.resetWalkingPose();
+            var groundControl = host.match.player(groundPeer.id);
+            groundControl.x = x;
+            groundControl.y = z;
+            groundControl.resetWalkingPose();
+        }
+
+        move(groundPeer, collector, x, z, aim);
+        var groundPose = groundPeer.self();
+        check(groundPose.level() == 0 && groundPose.elevation() == 0 && groundPose.stair() < 0,
+            "Ground control wrong floor");
+        var groundFocus = pickupFocus(groundPeer.createWorld(), groundPose.walkingPose(), aim);
+        check(groundFocus == null || groundFocus.id() != site.index(), "Ground client aimed through the floor");
+        int groundCount = site.count(groundPose);
+        groundPeer.pickup(site.index());
+        move(groundPeer, collector, x, z, aim + .1);
+        check(!item.taken && site.count(groundPeer.self()) == groundCount && !groundPeer.pickedUp.contains(site.index()),
+            "Ground player collected upstairs " + InteractionFocus.pickupName(site.kind()));
+
+        for (var waypoint : ground) move(collector, groundPeer, waypoint.x(), waypoint.y(), 0);
+        int steps = (int)Math.ceil((end - START) / .125);
+        for (int i = 1; i <= steps; i++) {
+            double along = START + (end - START) * i / steps;
+            move(collector, groundPeer, stair.worldX(along,0), stair.worldY(along,0), aim);
+        }
+        var upper = collector.self();
+        check(upper.level() == 1 && upper.elevation() == 3 && upper.stair() < 0, "Upper deck was not reached");
+        var upperFocus = pickupFocus(collector.createWorld(), upper.walkingPose(), aim);
+        check(upperFocus != null && upperFocus.id() == site.index()
+            && upperFocus.name().equals(InteractionFocus.pickupName(site.kind())),
+            "Visible upper room item was missing from the client E focus");
+        int granted = site.count(upper) + site.quantity();
+        collector.pickup(site.index());
+        until(() -> site.count(collector.self()) == granted && collector.pickedUp.contains(site.index())
+            && groundPeer.pickedUp.contains(site.index()), "Both clients observed the one upper-room pickup");
+        collector.pickup(site.index());
+        move(collector, groundPeer, x, z, aim + .1);
+        check(site.count(collector.self()) == granted && site.count(groundPeer.self()) == groundCount && item.taken,
+            "Repeated pickup duplicated the shared upper-room item");
+        return granted;
+    }
+
     private static void play(WorldCreationConfig settings, Hbnet.Server tls, Hbnet.Client a, Hbnet.Client b)
             throws Exception {
         String account;
-        int claimedMedkits;
+        int claimedMedkits, claimedSupplies;
         try (var host = new LanServer(0, SEED, settings.directory(), false, HostAiSettings.defaults(), tls);
              var left = new NetLink("127.0.0.1", host.port(), a);
              var right = new NetLink("127.0.0.1", host.port(), b)) {
@@ -109,80 +188,19 @@ public final class CityShopPickupLanTest {
             connect(right, CharacterRoster.Faction.THE_PENITENT);
             account = left.accountKey();
             assertHistoricalFlags(host.match);
-            var world = host.match.world;
-            var kit = world.pickups.get(KIT);
-            var stair = world.cityTraversal.stairs().stream().filter(s -> s.lowerLevel() == 0
-                && s.plot().x() == 6 && s.plot().y() == 18
-                && s.plot().template().id().equals("2x2_safe_barricaded-shop")).findFirst().orElseThrow();
-            check(kit.kind == 6 && kit.level == 1 && kit.elevation() == 3
-                && world.cityTraversal.supports(1, kit.x, kit.y), "Medkit is missing its upper floor");
-            var ground = world.city.entrances(stair.plot()).stream().filter(CityLayout.Entrance::roadFacing)
-                .map(door -> SeededCityBaselineTest.groundRoute(host.match, stair, door))
-                .filter(path -> !path.isEmpty()).findFirst().orElseThrow();
-            double end = stair.run() + LANDING;
-            double x = stair.worldX(end, 0), z = stair.worldY(end, 0);
-            double aim = Math.atan2(kit.y - z, kit.x - x);
-            check(Math.hypot(kit.x - x, kit.y - z) < InteractionFocus.PICKUP_REACH && world.canWalk(x,z)
-                && world.lineClear(x,z,kit.x,kit.y), "Ground negative control lacks a clear same-projection aim");
-            synchronized (host.match) {
-                var claimant = host.match.player(left.id);
-                claimant.x = ground.get(0).x();
-                claimant.y = ground.get(0).y();
-                claimant.resetWalkingPose();
-                var groundControl = host.match.player(right.id);
-                groundControl.x = x;
-                groundControl.y = z;
-                groundControl.resetWalkingPose();
-            }
-
-            var groundPose = moveGroundPeer(right, left, x, z, aim);
-            var groundFocus = pickupFocus(right.createWorld(), groundPose.walkingPose(), aim);
-            check(groundFocus == null || groundFocus.id() != KIT, "Ground client aimed through the shop floor");
-            int groundKits = groundPose.medkits();
-            right.pickup(KIT);
-            right.ping();
-            until(() -> right.roundTripMs() >= 0, "Ground pickup request processed");
-            check(!kit.taken && right.self().medkits() == groundKits && !right.pickedUp.contains(KIT),
-                "Ground player collected an upstairs kit");
-
-            for (var waypoint : ground) move(left, right, waypoint.x(), waypoint.y(), 0);
-            int steps = (int)Math.ceil((end - START) / .125);
-            for (int i = 1; i <= steps; i++) {
-                double along = START + (end - START) * i / steps;
-                move(left, right, stair.worldX(along,0), stair.worldY(along,0), aim);
-            }
-            var upper = left.self();
-            check(upper.level() == 1 && upper.elevation() == 3 && upper.stair() < 0, "Shop deck was not reached");
-            var upperFocus = pickupFocus(left.createWorld(), upper.walkingPose(), aim);
-            check(upperFocus != null && upperFocus.id() == KIT && upperFocus.name().equals("MEDKIT"),
-                "The visible upper room kit was missing from the client E focus");
-            claimedMedkits = upper.medkits() + 1;
-            left.pickup(KIT);
-            until(() -> left.self().medkits() == claimedMedkits && left.pickedUp.contains(KIT)
-                && right.pickedUp.contains(KIT), "Both clients observed the one medkit pickup");
-            left.pickup(KIT);
-            left.ping();
-            until(() -> left.roundTripMs() >= 0, "Repeated pickup request processed");
-            check(left.self().medkits() == claimedMedkits && right.self().medkits() == groundKits && kit.taken,
-                "Repeat or remote pickup duplicated the shared kit");
+            claimedMedkits = claim(host, left, right, SHOP);
+            claimedSupplies = claim(host, left, right, WAREHOUSE);
             host.saveNow();
         }
         try (var host = new LanServer(0, SEED, settings.directory(), false, HostAiSettings.defaults(), tls);
              var reopened = new NetLink("127.0.0.1", host.port(), a)) {
             connect(reopened, CharacterRoster.Faction.THE_UNRAVELED);
-            until(() -> reopened.pickedUp.contains(KIT) && reopened.self().medkits() == claimedMedkits,
-                "Collected flag and durable medkit inventory after restart");
-            check(reopened.accountKey().equals(account) && host.match.world.pickups.get(KIT).taken,
-                "Restart did not restore the original owner and depleted kit");
+            until(() -> reopened.pickedUp.contains(KIT) && reopened.pickedUp.contains(SALVAGE)
+                && reopened.self().medkits() == claimedMedkits && reopened.self().supplies() == claimedSupplies,
+                "Collected flags and both durable inventory grants after restart");
+            check(reopened.accountKey().equals(account) && host.match.world.pickups.get(KIT).taken
+                && host.match.world.pickups.get(SALVAGE).taken, "Restart did not restore the owner and both depleted pickups");
         }
-    }
-
-    private static NetLink.Self moveGroundPeer(NetLink ground, NetLink observer, double x, double z, double aim)
-            throws InterruptedException {
-        move(ground, observer, x, z, aim);
-        var self = ground.self();
-        check(self.level() == 0 && self.elevation() == 0 && self.stair() < 0, "Ground control wrong floor");
-        return self;
     }
 
     private static void clean(Path root) throws IOException {
@@ -216,6 +234,6 @@ public final class CityShopPickupLanTest {
         } finally {
             clean(network);
         }
-        System.out.println("PASS CityShopPickupLanTest: historical 170/178 slots, street-to-upper E grab, ground denial, both-client removal, exclusive claim and durable restart");
+        System.out.println("PASS CityShopPickupLanTest: 170/171/172/178 flags, shop medkit and warehouse supplies, street/stair E grants, ground denial, two-client removal and durable restart");
     }
 }

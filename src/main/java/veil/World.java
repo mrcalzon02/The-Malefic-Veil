@@ -13,6 +13,7 @@ public final class World {
     private final byte[][] walls = new byte[SIZE][SIZE];
     public final CityLayout city;
     public final CityTraversal cityTraversal;
+    final CitySceneEdit sceneEdit;
     private volatile ContinentLayout continent;
     public final List<Npc> npcs = new ArrayList<>();
     public final LostSpawnSites lostSites;
@@ -92,8 +93,9 @@ public final class World {
     public World(long seed, CityLayout.Version cityVersion) {
         this(seed, cityVersion, null);
     }
-    public World(long seed, CityLayout.Version cityVersion, CityFacadeEdit edit) {
+    public World(long seed, CityLayout.Version cityVersion, CitySceneEdit edit) {
         this.seed=seed;
+        sceneEdit=edit;
         city=CityLayout.generate(seed, cityVersion);
         city.copyInto(walls);
         for(double[] s:spawns) {
@@ -104,7 +106,7 @@ public final class World {
         var fixedDressing=UrbanDressing.generate(seed,city,spawns);
         cityTraversal=new CityTraversal(city,fixedDressing);
         generateUrbanProps(fixedDressing);
-        if (edit != null) edit.applyTo(this);
+        if (edit instanceof CityFacadeEdit facade) facade.applyTo(this);
         Random r=new Random(seed^0x4D414C45464943L);
         for(int i=0;i<ORIGINAL_PICKUP_COUNT;i++) {
             int kind=i%7;
@@ -113,21 +115,25 @@ public final class World {
             double[] p=randomOpen(r,preferred);
             pickups.add(new Pickup(p[0],p[1],kind));
         }
-        addReferenceShopPickup();
+        addReferenceCityPickups();
         // Every initial hostile Lost NPC now belongs to a concrete ruin site.
         // Site-local caps, persistent slot identity and cooldowns govern respawns.
         lostSites=new LostSpawnSites(this);
+        // Keep originally seeded placements stable before changing the one reviewed wall tile.
+        if (edit instanceof CityOpeningEdit opening) opening.applyTo(this, walls);
     }
-    private void addReferenceShopPickup() {
+    private void addReferenceCityPickups() {
         if(seed!=20261020L||city.version()!=CityLayout.Version.FRONTAGE)return;
-        double x=43.1,z=116.1;
+        // Keep the original 170 pickups and append upper-room supplies in save order.
+        addReferencePickup(43.1,116.1,6,6,18,"2x2_safe_barricaded-shop");
+        addReferencePickup(118.3,26.9,5,18,4,"2x2_resource_freight-terminal");
+    }
+    private void addReferencePickup(double x,double z,int kind,int parcelX,int parcelZ,String template) {
         var room=cityTraversal.roomAt(1,x,z);
-        if(room==null||room.plot().x()!=6||room.plot().y()!=18
-            ||!room.plot().template().id().equals("2x2_safe_barricaded-shop")
-            ||!cityTraversal.supports(1,x,z))
-            throw new IllegalStateException("Reference shop medkit requires its supported upper room");
-        // The 170 original pickups retain their existing protocol and save indices.
-        pickups.add(new Pickup(x,z,6,1));
+        if(room==null||room.plot().x()!=parcelX||room.plot().y()!=parcelZ
+            ||!room.plot().template().id().equals(template)||!cityTraversal.supports(1,x,z))
+            throw new IllegalStateException("Reference pickup requires a supported upper room in "+template);
+        pickups.add(new Pickup(x,z,kind,1));
     }
     List<InteractionFocus.Candidate> pickupCandidates(CityTraversal.Pose pose){
         var candidates=new ArrayList<InteractionFocus.Candidate>();

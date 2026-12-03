@@ -92,8 +92,7 @@ public final class HostCheckpoint {
                 // Parse the entire pair against a cold candidate BEFORE
                 // touching the real host. A malformed second file cannot
                 // partially restore a bad generation before fallback.
-                ArenaSystems candidate=new ArenaSystems(match.world.seed,match.hardcore,
-                    match.world.city.version());
+                ArenaSystems candidate=coldWorld(match);
                 if(!DurableRealm.load(candidate,gen)||
                    !AccountDirectory.load(candidate,gen))
                     throw new IOException("Committed generation missing one ledger");
@@ -110,6 +109,37 @@ public final class HostCheckpoint {
             }
         }
         throw new IOException("No complete host-ledger pair; refusing independent-file reset",first);
+    }
+    private static ArenaSystems coldWorld(ArenaSystems match){
+        // A vehicle may occupy collision clearance created by the accepted scene.
+        World world=match.world;
+        return new ArenaSystems(new World(world.seed,world.city.version(),world.sceneEdit),match.hardcore);
+    }
+    /** Read-only geometry preflight for a proposed scene before its selection is changed. */
+    static void verifyGeometry(ArenaSystems target,Path root)throws IOException{
+        Path current=root.resolve(CURRENT),previous=root.resolve(PREVIOUS);
+        boolean journal=Files.exists(current,LinkOption.NOFOLLOW_LINKS)||
+            Files.exists(previous,LinkOption.NOFOLLOW_LINKS);
+        if(journal){
+            if(!Files.isRegularFile(current,LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Current host checkpoint is unavailable for the geometry change");
+            try{
+                Path committed=verified(root,readPointer(root,CURRENT),target.world.seed,target.hardcore);
+                DurableRealm.verifyGeometry(coldWorld(target),committed.resolve(REALM));
+            }catch(IOException invalid){
+                throw new IOException("Current host checkpoint cannot fit the proposed geometry",invalid);
+            }
+        }
+        Path mirror=DurableRealm.file(root);
+        if(Files.exists(mirror,LinkOption.NOFOLLOW_LINKS)){
+            try{
+                DurableRealm.verifyGeometry(coldWorld(target),mirror);
+            }catch(IOException invalid){
+                throw new IOException("Primary realm file cannot fit the proposed geometry",invalid);
+            }
+        }else if(!journal&&Files.exists(root.resolve("realm.bak"),LinkOption.NOFOLLOW_LINKS)){
+            throw new IOException("Primary realm file is unavailable for the geometry change");
+        }
     }
     public static void save(ArenaSystems match,Path root)throws IOException{
         synchronized(match){

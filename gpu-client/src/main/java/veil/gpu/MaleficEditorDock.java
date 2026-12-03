@@ -7,6 +7,8 @@ import dev.mrcalzon.water.WaterEditorPanel;
 import veil.CityEditorParts;
 import veil.CityEditorPilot;
 import veil.CityFacadeEdit;
+import veil.CityOpeningEdit;
+import veil.CitySceneEdit;
 import veil.HostCitySceneManifest;
 import veil.HostCitySceneSelection;
 import veil.HostWorldWater;
@@ -18,6 +20,7 @@ import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -194,11 +197,13 @@ public final class MaleficEditorDock implements AutoCloseable {
         }
     }
 
-    private record ReviewBay(CityFacadeEdit edit) {
+    private record ReviewChoice(CitySceneEdit edit) {
         @Override public String toString() {
-            String side = edit.side().name().toLowerCase(Locale.ROOT);
-            return "Storey " + (edit.level() + 1) + ", " + side + " side, bay " + (edit.bay() + 1)
-                + "  ·  " + edit.expectedModel() + " → " + edit.replacementModel();
+            if (edit instanceof CityOpeningEdit) return "Open south doorway";
+            CityFacadeEdit facade = (CityFacadeEdit) edit;
+            String side = facade.side().name().toLowerCase(Locale.ROOT);
+            return "Storey " + (facade.level() + 1) + ", " + side + " side, bay " + (facade.bay() + 1)
+                + "  ·  " + facade.expectedModel() + " → " + facade.replacementModel();
         }
     }
 
@@ -209,59 +214,80 @@ public final class MaleficEditorDock implements AutoCloseable {
         return chooser;
     }
 
+    private List<ReviewChoice> reviewChoices(HostCitySceneManifest.PlotKey plot) {
+        var choices = new ArrayList<ReviewChoice>();
+        project.facadeBays(plot).forEach(bay -> choices.add(new ReviewChoice(bay)));
+        project.southDoorway(plot).ifPresent(opening -> choices.add(new ReviewChoice(opening)));
+        return List.copyOf(choices);
+    }
+
     private void exportFacadeReview() {
         try {
             var plots = project.reviewablePlots().stream()
-                .filter(plot -> !project.facadeBays(plot).isEmpty())
+                .filter(plot -> !reviewChoices(plot).isEmpty())
                 .map(ReviewPlot::new).toArray(ReviewPlot[]::new);
             if (plots.length == 0)
-                throw new IOException("Open a saved Frontage world with an eligible City A shop facade.");
+                throw new IOException("Open a saved Frontage world with an eligible City A shop.");
             var plot = (ReviewPlot) JOptionPane.showInputDialog(frame, "Choose the exact City A plot",
-                "Review facade replacement", JOptionPane.QUESTION_MESSAGE, null, plots, plots[0]);
+                "Review a City A edit", JOptionPane.QUESTION_MESSAGE, null, plots, plots[0]);
             if (plot == null) return;
-            var bays = project.facadeBays(plot.key()).stream().map(ReviewBay::new).toArray(ReviewBay[]::new);
-            if (bays.length == 0) throw new IOException("The selected plot has no eligible solid upper bay.");
-            var bay = (ReviewBay) JOptionPane.showInputDialog(frame,
-                "Choose the bay and its approved replacement", "Review facade replacement",
-                JOptionPane.QUESTION_MESSAGE, null, bays, bays[0]);
-            if (bay == null) return;
-            var review = project.prepareFacadeReview(bay.edit());
-            var chooser = facadeChooser("Export selected facade and exact saved geometry");
-            String name = "city-A-facade-" + plot.key().x() + "-" + plot.key().z() + "-"
+            var choices = reviewChoices(plot.key()).toArray(ReviewChoice[]::new);
+            if (choices.length == 0) throw new IOException("The selected plot has no eligible edit.");
+            var selected = (ReviewChoice) JOptionPane.showInputDialog(frame,
+                "Choose an approved wall replacement or doorway opening", "Review a City A edit",
+                JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
+            if (selected == null) return;
+            HostCitySceneSelection review;
+            String kind;
+            if (selected.edit() instanceof CityOpeningEdit opening) {
+                review = project.prepareOpeningReview(opening);
+                kind = "doorway";
+                if (JOptionPane.showConfirmDialog(frame, summarizeFacade(review), "Review south doorway",
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.INFORMATION_MESSAGE) != JOptionPane.OK_OPTION) return;
+            } else {
+                review = project.prepareFacadeReview((CityFacadeEdit)selected.edit());
+                kind = "facade";
+            }
+            var chooser = facadeChooser("Export selected City A edit and exact saved geometry");
+            String name = "city-A-" + kind + "-" + plot.key().x() + "-" + plot.key().z() + "-"
                 + review.revision().substring(0, 12) + ".city-review.zip";
             chooser.setSelectedFile(project.documentPath().resolveSibling(name).toFile());
             if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
             Path output = chooser.getSelectedFile().toPath();
             project.exportFacadeReview(output, review);
-            status.setText("Facade review exported  ·  " + output.getFileName());
+            status.setText("City A review exported  ·  " + output.getFileName());
         } catch (IOException | RuntimeException failure) {
-            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot export facade review",
+            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot export City A review",
                 JOptionPane.ERROR_MESSAGE);
         }
     }
 
     private static String summarizeFacade(HostCitySceneSelection selection) {
-        return new ReviewPlot(selection.manifest().plot()) + "\n" + new ReviewBay(selection.edit());
+        String description = new ReviewPlot(selection.manifest().plot()) + "\n" + new ReviewChoice(selection.edit());
+        if (selection.edit() instanceof CityOpeningEdit)
+            description += "\nGround-floor passage widens eastward from 1 m to 2 m, with 2.10 m of head clearance."
+                + "\nMovement and line of sight open on the widened side. The west jamb remains.";
+        return description;
     }
 
     private void activateFacadeReview() {
-        var chooser = facadeChooser("Open reviewed City A facade ZIP");
+        var chooser = facadeChooser("Open reviewed City A edit ZIP");
         if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         try {
             Path bundle = chooser.getSelectedFile().toPath();
             var reviewed = project.readFacadeReview(bundle);
             var active = project.activeFacadeSelection();
-            String current = active == null ? "Seeded facade" : summarizeFacade(active);
+            String current = active == null ? "Seeded facade and doorway" : summarizeFacade(active);
             String message = "Apply on next host start:\n" + summarizeFacade(reviewed)
                 + "\n\nCurrent selection:\n" + current
                 + "\n\nWorld file: " + project.facadeSelectionPath()
-                + "\nRestart the host to load this single wall replacement.";
-            if (JOptionPane.showConfirmDialog(frame, message, "Confirm facade selection",
+                + "\nRestart the host to load this reviewed edit.";
+            if (JOptionPane.showConfirmDialog(frame, message, "Confirm City A edit selection",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
             project.activateFacadeReview(bundle, reviewed.revision(), active == null ? null : active.revision());
-            status.setText("Facade selected  ·  takes effect on next host start");
+            status.setText("City A edit selected  ·  takes effect on next host start");
         } catch (IOException | RuntimeException failure) {
-            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot select facade",
+            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot select City A edit",
                 JOptionPane.ERROR_MESSAGE);
         }
     }
@@ -270,17 +296,17 @@ public final class MaleficEditorDock implements AutoCloseable {
         try {
             var active = project.activeFacadeSelection();
             if (active == null) {
-                status.setText("The seeded facade is already selected");
+                status.setText("The seeded facade and doorway are already selected");
                 return;
             }
             String message = "Remove this selection?\n" + summarizeFacade(active)
-                + "\n\nThe original seeded facade loads on the next host start.";
-            if (JOptionPane.showConfirmDialog(frame, message, "Confirm seeded facade restoration",
+                + "\n\nThe original seeded facade and doorway load on the next host start.";
+            if (JOptionPane.showConfirmDialog(frame, message, "Confirm seeded facade and doorway restoration",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
             project.clearFacadeSelection(active.revision());
-            status.setText("Seeded facade selected  ·  takes effect on next host start");
+            status.setText("Seeded facade and doorway selected  ·  takes effect on next host start");
         } catch (IOException | RuntimeException failure) {
-            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot restore seeded facade",
+            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot restore seeded facade and doorway",
                 JOptionPane.ERROR_MESSAGE);
         }
     }
@@ -353,12 +379,12 @@ public final class MaleficEditorDock implements AutoCloseable {
         tabs.addTab("SOURCE MODELS",geometryTab);
         JPanel facadeTab = skin.panel(new BorderLayout(4, 4));
         JPanel facadeActions = skin.panel(new GridLayout(0, 1, 3, 3));
-        facadeActions.add(action("Export facade replacement review", this::exportFacadeReview));
-        facadeActions.add(action("Activate reviewed facade", this::activateFacadeReview));
-        facadeActions.add(action("Restore seeded facade", this::clearFacadeSelection));
+        facadeActions.add(action("Export facade or doorway review", this::exportFacadeReview));
+        facadeActions.add(action("Activate reviewed edit", this::activateFacadeReview));
+        facadeActions.add(action("Restore seeded facade and doorway", this::clearFacadeSelection));
         facadeTab.add(facadeActions, BorderLayout.NORTH);
-        facadeTab.add(new JLabel("<html>Save the scene, then export a reviewed bay."
-            + "<br>Selection changes take effect on the next host start.</html>"), BorderLayout.CENTER);
+        facadeTab.add(new JLabel("<html>Save geometry, then review a wall replacement or the south doorway."
+            + "<br>Activate the review ZIP to select the edit for the next host start.</html>"), BorderLayout.CENTER);
         tabs.addTab("CITY FACADES", facadeTab);
         JPanel waterTab=skin.panel(new BorderLayout(4,4));
         JPanel waterActions=skin.panel(new GridLayout(2,2,3,3));

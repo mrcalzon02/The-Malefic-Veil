@@ -5,7 +5,7 @@ import java.util.List;
 
 /** One shape-preserving solid upper facade panel replacement on an exact City A shop. */
 public record CityFacadeEdit(HostCitySceneManifest.PlotKey plot, int level, CityLayout.Side side,
-                             int bay, String expectedModel, String replacementModel) {
+                             int bay, String expectedModel, String replacementModel) implements CitySceneEdit {
     public static final String EXPECTED_MODEL = "city-wall-a-7";
     public static final String REPLACEMENT_MODEL = "city-wall-b-7";
 

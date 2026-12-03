@@ -37,18 +37,21 @@ The client creates a cryptographically random secret in `~/.malefic-veil/identit
 
 ## Reviewed City A scene selection
 
-A named saved world can pin one reviewed upper-facade bay in
-`city-A.selection`. The host verifies the receipt against the saved world ID,
-seed, layout, and the generated City A recipe at startup. Restart the host
-after choosing or clearing a selection. An active host serves the snapshot it
-validated at startup.
+A named saved world can pin a reviewed City A edit in `city-A.selection`.
+The editor can review a material swap or widen the reference shop's south doorway
+from 1 m to 2 m while keeping the west jamb and 2.10 m of head clearance.
+Existing facade receipts stay readable. The host verifies the world ID, seed,
+layout, seeded plot recipe, and the derived opening recipe when it starts.
 
-Selected worlds use protocol v5. The client reconstructs and checks the seeded
-plot, acknowledges the exact selection revision before the host creates a
-player, applies that edit while loading the map, and echoes the revision when
-ready. Clients on protocol v3 or v4 can still join worlds using the seeded city.
-The current selection keeps the generated ground and upper-floor traversal,
-including the safe ground position used when an upstairs player reconnects.
+Selected worlds use protocol v5. The client derives and checks the same ready-to-play
+world, acknowledges the exact selection before admission, and echoes the revision
+when ready. Clients on protocol v3 or v4 can still join seeded worlds. A running
+host serves the scene it verified at startup.
+
+To restore the narrow doorway, save and stop the host, then clear or replace the
+opening review in the editor. The current saved realm must fit the narrower
+collision before the editor changes the selection. If a vehicle occupies the
+doorway, reopen the widened world, move it clear, save, and stop the host before retrying.
 
 ## Offline base vulnerability
 

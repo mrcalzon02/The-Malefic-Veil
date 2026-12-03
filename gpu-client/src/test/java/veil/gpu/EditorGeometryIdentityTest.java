@@ -1,0 +1,167 @@
+package veil.gpu;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import veil.CityLayout;
+import veil.World;
+import veil.WorldCreationConfig;
+
+/** Real repository adapter test. No GL context, live world or installed editor files. */
+public final class EditorGeometryIdentityTest {
+    private static final long SEED = 20261020L;
+    private static final String MODEL = "detail-bench";
+
+    private static void check(boolean actual, String message) {
+        if (!actual) throw new AssertionError(message);
+    }
+
+    @FunctionalInterface
+    private interface IoAction { void run() throws IOException; }
+
+    private static void rejects(IoAction action, String reason) throws IOException {
+        try {
+            action.run();
+            throw new AssertionError(reason);
+        } catch (IOException expected) {
+            // Failure is expected. Callers check the unchanged document afterward.
+        }
+    }
+
+    private static WorldCreationConfig named(String name, CityLayout.Version layout) {
+        return new WorldCreationConfig(name, SEED, false, "solo", "normal", "normal", 1, 0, layout);
+    }
+
+    private static void assertDistinct(MaleficEditorProject first, MaleficEditorProject other) {
+        check(!first.documentPath().equals(other.documentPath()), "Two saved worlds share a geometry path");
+        check(!first.id().equals(other.id()), "Two saved worlds share an editor identity");
+        check(!first.geometryRevision().equals(other.geometryRevision()), "Geometry revision omitted world provenance");
+    }
+
+    private static byte[] fixture(String model) {
+        return ("format=1\nseed=" + SEED + "\ncount=1\nnext=2\n"
+            + "prop.0.id=edit-1\nprop.0.model=" + model + "\nprop.0.x=4.0\nprop.0.z=5.0\n"
+            + "prop.0.yaw=0.0\nprop.0.scale=1.0\nprop.0.elevation=0.0\n")
+            .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void testReopenAndRevisions(World legacy, World frontage) throws Exception {
+        WorldCreationConfig first = named("Legacy docks", CityLayout.Version.LEGACY);
+        WorldCreationConfig second = named("Frontage docks", CityLayout.Version.FRONTAGE);
+        WorldCreationConfig third = named("Another frontage", CityLayout.Version.FRONTAGE);
+        MaleficEditorProject left = new MaleficEditorProject(legacy, first);
+        MaleficEditorProject right = new MaleficEditorProject(frontage, second);
+        MaleficEditorProject neighbor = new MaleficEditorProject(frontage, third);
+        assertDistinct(left, right);
+        assertDistinct(right, neighbor);
+        rejects(() -> new MaleficEditorProject(legacy, second), "Loaded layout mismatch");
+        String empty = left.geometryRevision();
+        var added = left.add(MODEL, 4, 7, 0, 1, 0);
+        rejects(() -> left.saveGeometry(empty), "Saved a stale UI revision");
+        check(!Files.exists(left.documentPath()), "Stale UI write created geometry");
+        left.save();
+        right.add(MODEL, 8, 9, 0, 1, 0);
+        right.save();
+        check(neighbor.placements().isEmpty(), "Same-layout neighbor inherited geometry");
+        MaleficEditorProject reopened = new MaleficEditorProject(legacy, first);
+        check(reopened.geometryRevision().equals(left.geometryRevision()), "Reopen changed a stable revision");
+        check(reopened.get(added.id()).x() == 4, "Reopened the wrong same-seed world");
+        check(new MaleficEditorProject(frontage, second).get("edit-1").x() == 8, "Right world lost its geometry");
+
+        left.transform(added.id(), 10, 7, 0, 1, 0);
+        left.save();
+        byte[] committed = Files.readAllBytes(left.documentPath());
+        reopened.transform(added.id(), 11, 7, 0, 1, 0);
+        rejects(reopened::save, "Stale editor overwrote committed geometry");
+        check(Arrays.equals(committed, Files.readAllBytes(left.documentPath())), "Failed stale save changed disk bytes");
+        reopened.load();
+        check(reopened.get(added.id()).x() == 10, "Reload did not pick up the latest committed scene");
+        reopened.transform(added.id(), 12, 7, 0, 1, 0);
+        reopened.save();
+        check(new MaleficEditorProject(legacy, first).get(added.id()).x() == 12, "Cannot re-edit after reload");
+    }
+
+    private static void testLegacyImport(World world) throws Exception {
+        WorldCreationConfig settings = named("Original docks", CityLayout.Version.LEGACY);
+        MaleficEditorProject project = new MaleficEditorProject(world, settings);
+        Path source = project.legacyGeometryPath();
+        Files.createDirectories(source.getParent());
+        byte[] original = fixture(MODEL);
+        Files.write(source, original);
+        project.load();
+        check(project.placements().isEmpty(), "Seed-only v1 geometry leaked into a named world");
+        check(project.canImportLegacyGeometry(), "Existing v1 source wasn't offered for explicit import");
+        Path water = project.waterDocumentPath();
+        check(project.importLegacyGeometry() == 1, "Explicit import did not return the actual object count");
+        check(project.get("edit-1").x() == 4, "Explicit import lost placement");
+        check(Arrays.equals(original, Files.readAllBytes(source)), "Import rewrote the original v1 file");
+        check(!Files.exists(water), "Geometry import wrote water");
+        check(new MaleficEditorProject(world, settings).get("edit-1").z() == 5, "Imported file failed to reopen");
+        rejects(project::importLegacyGeometry, "Legacy import replaced an existing document");
+
+        MaleficEditorProject invalid = new MaleficEditorProject(world, named("Empty docks", CityLayout.Version.LEGACY));
+        Files.write(source, fixture("missing-fixture"));
+        rejects(invalid::importLegacyGeometry, "Legacy import accepted an unknown asset");
+        check(invalid.placements().isEmpty() && !Files.exists(invalid.documentPath()),
+              "Rejected import partially wrote geometry");
+    }
+
+    private static void testCompetingFirstSave(World world) throws Exception {
+        WorldCreationConfig config = named("Race docks", CityLayout.Version.LEGACY);
+        MaleficEditorProject left = new MaleficEditorProject(world, config);
+        MaleficEditorProject right = new MaleficEditorProject(world, config);
+        left.add(MODEL, 14, 10, 0, 1, 0);
+        right.add(MODEL, 15, 10, 0, 1, 0);
+        CountDownLatch go = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var l = pool.submit(attempt(left, go));
+            var r = pool.submit(attempt(right, go));
+            go.countDown();
+            boolean leftWon = l.get();
+            check(leftWon != r.get(), "Competing first saves must have exactly one winner");
+            var reopened = new MaleficEditorProject(world, config);
+            check(reopened.get("edit-1").x() == (leftWon ? 14 : 15), "Losing first writer changed the result");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static Callable<Boolean> attempt(MaleficEditorProject project, CountDownLatch go) {
+        return () -> {
+            go.await();
+            try {
+                project.save();
+                return true;
+            } catch (IOException stale) {
+                return false;
+            }
+        };
+    }
+
+    public static void main(String[] args) throws Exception {
+        String previous = System.getProperty("veil.editor.dir");
+        Path scratch = Files.createTempDirectory("veil-editor-geometry-i1-");
+        System.setProperty("veil.editor.dir", scratch.toString());
+        try {
+            World legacy = new World(SEED, CityLayout.Version.LEGACY);
+            World frontage = new World(SEED, CityLayout.Version.FRONTAGE);
+            testReopenAndRevisions(legacy, frontage);
+            testLegacyImport(legacy);
+            testCompetingFirstSave(legacy);
+            System.out.println("PASS EDITOR_GEOMETRY_IDENTITY same-seed isolation, explicit import, stale revisions and competing saves");
+        } finally {
+            if (previous == null) System.clearProperty("veil.editor.dir");
+            else System.setProperty("veil.editor.dir", previous);
+            try (var paths = Files.walk(scratch)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+}

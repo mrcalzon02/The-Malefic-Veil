@@ -4,14 +4,16 @@ import org.beckenburg.editor.EditorProject;
 import dev.mrcalzon.water.WaterDocument;
 import dev.mrcalzon.water.WaterEditorModel;
 import dev.mrcalzon.water.WaterPlacement;
+import veil.CityEditorParts;
+import veil.CityEditorPilot;
 import veil.GGBotCarPack;
 import veil.KenneyAssetPack;
 import veil.UrbanScene;
 import veil.World;
+import veil.WorldCreationConfig;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,9 +34,10 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     public record Snapshot(List<Placement> placements,int nextId) {
         public Snapshot{placements=List.copyOf(placements);}
     }
-    private static final int MAX_PLACEMENTS=2048;
     private final long seed;
-    private final Path file;
+    private final EditorSceneIdentity identity;
+    private final EditorGeometryFile geometry;
+    private String persistedGeometryRevision;
     private final Path waterFile;
     private final Set<String> allowed;
     private WaterEditorModel waterEditor;
@@ -44,50 +47,47 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     private volatile List<Placement> published=List.of();
     private int nextId=1;
 
-    public static Path documentFor(long seed){
-        return Path.of(System.getProperty("veil.editor.dir","worlds/editor"))
-            .resolve("seed-"+seed).resolve("city-A.properties");
-    }
     public MaleficEditorProject(World world)throws IOException{
+        this(world,null);
+    }
+    public MaleficEditorProject(World world,WorldCreationConfig settings)throws IOException{
         Objects.requireNonNull(world);
         this.seed=world.seed;
-        file=documentFor(seed).toAbsolutePath().normalize();
-        waterFile=file.resolveSibling("city-A.water");
+        if(settings!=null&&(settings.seed()!=seed||settings.cityLayout()!=world.city.version()))
+            throw new IOException("Editor world identity differs from the active city");
+        identity=settings==null?EditorSceneIdentity.seedOnly(seed,world.city.version()):
+            EditorSceneIdentity.named(settings);
+        Path root=Path.of(System.getProperty("veil.editor.dir","worlds/editor"));
+        // The water SDK and host import paths remain separate from geometry.
+        waterFile=identity.legacyPath(root).resolveSibling("city-A.water").toAbsolutePath().normalize();
         Set<String> models=new TreeSet<>();
         for(String name:KenneyAssetPack.load().modelNames())
             if(name.endsWith(".glb"))models.add(name.substring(0,name.length()-4));
         if(GGBotCarPack.available())models.addAll(GGBotCarPack.required().names());
+        models.addAll(CityEditorParts.ids());
         allowed=Set.copyOf(models);
         if(allowed.isEmpty())throw new IOException("No licensed editor source models");
+        geometry=new EditorGeometryFile(root,identity,allowed);
         load();
         reloadWater();
     }
-    private void valid(Placement item){
-        if(item==null||!item.id().matches("edit-[1-9][0-9]{0,8}")||
-            !allowed.contains(item.model())||
-            !Double.isFinite(item.x())||!Double.isFinite(item.z())||
-            !Double.isFinite(item.yaw())||!Double.isFinite(item.scale())||
-            !Double.isFinite(item.elevation())||
-            Math.abs(item.x())>8192||Math.abs(item.z())>8192||
-            Math.abs(item.elevation())>512||Math.abs(item.yaw())>100000||
-            item.scale()<.05||item.scale()>12)
-            throw new IllegalArgumentException("Invalid authored model placement");
-    }
-    private synchronized void publish(List<Placement> next,int nextId){
-        if(next.size()>MAX_PLACEMENTS||nextId<1||nextId>10_000_000)
-            throw new IllegalArgumentException("Editor document exceeds safe size");
-        Set<String> ids=new HashSet<>();
-        for(Placement item:next){
-            valid(item);
-            if(!ids.add(item.id()))throw new IllegalArgumentException("Duplicate editor ID");
-        }
-        published=List.copyOf(next);this.nextId=nextId;
+    private void publish(List<Placement> next,int nextId){
+        Snapshot candidate=new Snapshot(next,nextId);
+        geometry.validate(candidate);
+        published=candidate.placements();
+        this.nextId=candidate.nextId();
     }
     public List<Placement> placements(){return published;}
     public Set<String> modelIds(){return allowed;}
-    public String id(){return "malefic-veil/city-A/"+seed;}
+    public String id(){return "malefic-veil/city-A/"+identity.worldId()+"/layout-"+identity.layout().id();}
     public String title(){return "The Malefic Veil — City Authoring";}
-    public Path documentPath(){return file;}
+    public Path documentPath(){return geometry.path();}
+    public Path legacyGeometryPath(){return geometry.legacyPath();}
+    public synchronized boolean canImportLegacyGeometry(){
+        return persistedGeometryRevision==null&&published.isEmpty()&&geometry.legacyExists()
+            &&!Files.exists(geometry.path(),LinkOption.NOFOLLOW_LINKS);
+    }
+    public synchronized String geometryRevision(){return geometry.revision(snapshot());}
     public Path waterDocumentPath(){return waterFile;}
     /** Immutable document publication separates Swing edits from the GL thread. */
     public WaterDocument waterDocument(){return publishedWater.get();}
@@ -177,19 +177,22 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     public List<Node> hierarchy(){
         List<Node> nodes=new ArrayList<>();
         nodes.add(new Node("generated-city-A","GENERATED","City A generated base (protected)",66,0,66));
-        for(Placement item:published)
-            nodes.add(new Node(item.id(),"PROP",item.id()+"  "+item.model(),
-                item.x(),item.elevation(),item.z()));
+        for(Placement item:published){
+            var part=CityEditorParts.find(item.model());
+            nodes.add(new Node(item.id(),part==null?"PROP":part.role().name(),
+                item.id()+"  "+(part==null?item.model():part.label()),item.x(),item.elevation(),item.z()));
+        }
         return List.copyOf(nodes);
     }
     public List<Asset> assets(){
         List<Asset> assets=new ArrayList<>();
         for(String id:allowed){
-            String category=id.startsWith("road-")?"Roads":
+            var part=CityEditorParts.find(id);
+            String category=part!=null?"City A Kit":id.startsWith("road-")?"Roads":
                 id.startsWith("tree-")?"Nature":
                 id.startsWith("truck-")||id.startsWith("ggbot-")?"Vehicles":
                 id.startsWith("detail-")?"Details":"Structures";
-            assets.add(new Asset("assets://models/"+id,category,id));
+            assets.add(new Asset("assets://models/"+id,category,part==null?id:part.label()));
         }
         assets.sort(Comparator.comparing(Asset::category).thenComparing(Asset::label));
         return List.copyOf(assets);
@@ -207,11 +210,23 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     }
     public synchronized Placement add(String model,double x,double z,
                                       double yaw,double scale,double elevation){
-        if(nextId>=10_000_000)throw new IllegalStateException("Editor ID limit");
+        if(nextId>=EditorGeometryFile.ID_LIMIT)throw new IllegalStateException("Editor ID limit");
         Placement item=new Placement("edit-"+nextId,model,x,z,yaw,scale,elevation);
         List<Placement> updated=new ArrayList<>(published);
         updated.add(item);publish(updated,nextId+1);
         return item;
+    }
+    public synchronized int addPilot(CityEditorPilot.Kind kind,double x,double z){
+        var parts=CityEditorPilot.build(kind).placementsAt(x,z,0);
+        if(nextId>EditorGeometryFile.ID_LIMIT-parts.size())
+            throw new IllegalStateException("Editor ID limit");
+        List<Placement> updated=new ArrayList<>(published);
+        int id=nextId;
+        for(var part:parts)
+            updated.add(new Placement("edit-"+id++,part.model(),part.x(),part.z(),
+                part.yaw(),part.scale(),part.elevation()));
+        publish(updated,id);
+        return parts.size();
     }
     public synchronized Placement get(String id){
         for(Placement item:published)if(item.id().equals(id))return item;
@@ -235,60 +250,38 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         publish(updated,nextId);
     }
     public synchronized void load() throws IOException {
-        if(!Files.exists(file)){publish(List.of(),1);return;}
-        Properties properties=new Properties();
-        try(InputStream input=Files.newInputStream(file)){properties.load(input);}
-        if(!"1".equals(properties.getProperty("format"))||
-            !Long.toString(seed).equals(properties.getProperty("seed")))
-            throw new IOException("Wrong editor format or incompatible source seed");
-        int count,next;
-        try{
-            count=Integer.parseInt(properties.getProperty("count","-1"));
-            next=Integer.parseInt(properties.getProperty("next","-1"));
-        }catch(NumberFormatException bad){throw new IOException("Invalid editor counts",bad);}
-        if(count<0||count>MAX_PLACEMENTS||next<1||next>10_000_000)
-            throw new IOException("Invalid editor document limits");
-        List<Placement> values=new ArrayList<>();
-        try{
-            for(int i=0;i<count;i++){
-                String key="prop."+i+".";
-                values.add(new Placement(properties.getProperty(key+"id"),
-                    properties.getProperty(key+"model"),
-                    Double.parseDouble(properties.getProperty(key+"x")),
-                    Double.parseDouble(properties.getProperty(key+"z")),
-                    Double.parseDouble(properties.getProperty(key+"yaw")),
-                    Double.parseDouble(properties.getProperty(key+"scale")),
-                    Double.parseDouble(properties.getProperty(key+"elevation"))));
-            }
-            publish(values,next);
-        }catch(RuntimeException bad){throw new IOException("Invalid saved editor geometry",bad);}
-    }
-    @Override public synchronized void save() throws IOException {
-        Files.createDirectories(file.getParent());
-        Properties properties=new Properties();
-        properties.setProperty("format","1");
-        properties.setProperty("seed",Long.toString(seed));
-        properties.setProperty("count",Integer.toString(published.size()));
-        properties.setProperty("next",Integer.toString(nextId));
-        for(int i=0;i<published.size();i++){
-            Placement item=published.get(i);String k="prop."+i+".";
-            properties.setProperty(k+"id",item.id());
-            properties.setProperty(k+"model",item.model());
-            properties.setProperty(k+"x",Double.toString(item.x()));
-            properties.setProperty(k+"z",Double.toString(item.z()));
-            properties.setProperty(k+"yaw",Double.toString(item.yaw()));
-            properties.setProperty(k+"scale",Double.toString(item.scale()));
-            properties.setProperty(k+"elevation",Double.toString(item.elevation()));
+        EditorGeometryFile.Document document=geometry.read();
+        if(document==null){
+            publish(List.of(),1);
+            persistedGeometryRevision=null;
+        }else{
+            publish(document.snapshot().placements(),document.snapshot().nextId());
+            persistedGeometryRevision=document.revision();
         }
-        Path temporary=Files.createTempFile(file.getParent(),".city-",".tmp");
-        try{
-            try(OutputStream out=Files.newOutputStream(temporary)){properties.store(out,
-                "The Malefic Veil developer geometry — render-only, not host collision");}
-            try{Files.move(temporary,file,StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE);}
-            catch(AtomicMoveNotSupportedException unsupported){
-                Files.move(temporary,file,StandardCopyOption.REPLACE_EXISTING);
-            }
-        }finally{Files.deleteIfExists(temporary);}
+    }
+
+    @Override public synchronized void save() throws IOException {
+        saveGeometry(geometryRevision());
+    }
+
+    /** A delayed UI action cannot save a different working revision. */
+    public synchronized void saveGeometry(String expectedRevision) throws IOException {
+        Snapshot working=snapshot();
+        if(!geometry.revision(working).equals(expectedRevision))
+            throw new IOException("Stale geometry revision. Review the current editor state before saving.");
+        persistedGeometryRevision=geometry.write(working,persistedGeometryRevision);
+    }
+
+    /** Import a copied, seed-only v1 snapshot into an unused target after explicit user action. */
+    public synchronized int importLegacyGeometry() throws IOException {
+        if(!canImportLegacyGeometry())
+            throw new IOException("Legacy import requires an existing source and an unused geometry document");
+        Snapshot incoming=geometry.readLegacy();
+        if(incoming.placements().isEmpty())
+            throw new IOException("The legacy geometry document has no placements to import");
+        String revision=geometry.write(incoming,null);
+        publish(incoming.placements(),incoming.nextId());
+        persistedGeometryRevision=revision;
+        return incoming.placements().size();
     }
 }

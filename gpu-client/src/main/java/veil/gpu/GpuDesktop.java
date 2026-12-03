@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 import veil.MaleficVeil;
+import veil.WorldCreationConfig;
 
 /**
  * The actual desktop entry uses the existing host/world/faction creation UI,
@@ -52,9 +53,13 @@ public final class GpuDesktop {
         launchEditor(seed,veil.CityLayout.Version.LEGACY);
     }
     public static void launchEditor(long seed,veil.CityLayout.Version version){
-        Thread thread=new Thread(()->new Lwjgl3Application(
-            GpuKenneyPreview.editableWorld(seed,version,false),config()),
-            "malefic-editor-gpu");
+        launchEditor(GpuKenneyPreview.editableWorld(seed,version,false));
+    }
+    public static void launchEditor(WorldCreationConfig world){
+        launchEditor(GpuKenneyPreview.editableWorld(world));
+    }
+    private static void launchEditor(GpuKenneyPreview view){
+        Thread thread=new Thread(()->new Lwjgl3Application(view,config()),"malefic-editor-gpu");
         thread.setDaemon(false);thread.start();
     }
     private static void runEditorSmoke(long seed) throws IOException {

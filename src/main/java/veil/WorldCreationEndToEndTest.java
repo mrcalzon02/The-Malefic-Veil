@@ -23,13 +23,22 @@ public final class WorldCreationEndToEndTest {
             // Exercise an actual legacy properties file before creating any world state.
             Path metadata=directory.resolve("world.properties");
             byte[] originalMetadata=Files.readAllBytes(metadata);
+            Path worldIdPath=directory.resolve("world.id");
+            byte[] originalWorldId=Files.readAllBytes(worldIdPath);
+            Files.delete(worldIdPath);
             Properties legacyProperties=new Properties();
             legacyProperties.load(new ByteArrayInputStream(originalMetadata));
             legacyProperties.remove("cityLayout");
             try(OutputStream out=Files.newOutputStream(metadata)){legacyProperties.store(out,null);}
-            check(WorldCreationConfig.load(directory).cityLayout()==CityLayout.Version.LEGACY,
+            var legacy=WorldCreationConfig.load(directory);
+            check(legacy.cityLayout()==CityLayout.Version.LEGACY,
                 "Legacy metadata changed a previously saved city layout");
+            check(legacy.worldId().equals(WorldCreationConfig.load(directory).worldId()),
+                "Legacy world ID changed on reload");
+            check(!legacy.worldId().equals(settings.worldId()),
+                "Pre-ID configuration unexpectedly used a newly allocated world ID");
             Files.write(metadata,originalMetadata);
+            Files.write(worldIdPath,originalWorldId);
             var bots=HostAiSettings.defaults();
             try(LanServer server=new LanServer(0,settings.seed(),directory,
                     settings.hardcore(),bots)){

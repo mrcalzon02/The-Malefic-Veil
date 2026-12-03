@@ -9,10 +9,15 @@ if [[ "$runs" != 1 && "$runs" != 2 ]]; then
   printf 'RUNS must be 1 or 2\n' >&2
   exit 2
 fi
-mkdir -p "$(dirname "$log")"
+mkdir -p "$(dirname "$log")" build/editor-geometry-test
+javac --release 17 -encoding UTF-8 -cp "$jar" -d build/editor-geometry-test \
+  gpu-client/src/test/java/veil/gpu/EditorGeometryIdentityTest.java
+java -Djava.awt.headless=true -cp "$jar:build/editor-geometry-test" veil.gpu.EditorGeometryIdentityTest
 
 seed=20261020
 required_markers=(
+  EDITOR_CITY_PARTS_OPENGL
+  EDITOR_CITY_PILOT_ROUNDTRIP
   EXTERNAL_EDITOR_KIT_GPU_IMPORT
   PSX_HORROR_UI_EDITOR_RENDER
   LIVE_WATER_EDITOR_GPU_EDIT
@@ -23,7 +28,7 @@ required_markers=(
   AUTHORED_WATER_DEPTH_REFRACTION
 )
 required_files=(
-  "seed-$seed/city-A.properties"
+  "seed-$seed/layout-1/city-A.properties"
   "seed-$seed/city-A.water"
   gpu-editor-authored-roof-no-water.png
   gpu-editor-authored-roof-with-water.png

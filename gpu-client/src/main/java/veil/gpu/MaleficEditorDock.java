@@ -4,6 +4,8 @@ import org.beckenburg.editor.EditorHistory;
 import org.beckenburg.editor.EditorPalettePanel;
 import org.beckenburg.editor.EditorProject;
 import dev.mrcalzon.water.WaterEditorPanel;
+import veil.CityEditorParts;
+import veil.CityEditorPilot;
 import veil.HostWorldWater;
 import veil.WorldCreationConfig;
 import java.nio.file.Files;
@@ -45,7 +47,7 @@ public final class MaleficEditorDock implements AutoCloseable {
     public void open(){SwingUtilities.invokeLater(this::show);}
     private JPanel fields(){
         JPanel panel=new JPanel(new GridLayout(2,5,3,2));
-        for(String name:List.of("X","Z","Height","Yaw","Scale"))
+        for(String name:List.of("X","Z","Height","Yaw (rad)","Scale"))
             panel.add(new JLabel(name));
         for(JSpinner spinner:List.of(x,z,height,yaw,scale))
             panel.add(spinner);
@@ -75,23 +77,46 @@ public final class MaleficEditorDock implements AutoCloseable {
             status.setText("Choose a model from the real asset palette");return;
         }
         View camera=view.get();
-        operation("Placed",()->{
-            final MaleficEditorProject.Placement[] result={null};
-            history.execute(()->result[0]=project.add(
-                MaleficEditorProject.modelFromAsset(sourceAsset),
-                camera.x()+Math.cos(camera.yaw())*5,
-                camera.z()+Math.sin(camera.yaw())*5,0,1,0));
-            selectedId=result[0].id();
-        });
+        double targetX=camera.x()+Math.cos(camera.yaw())*5;
+        double targetZ=camera.z()+Math.sin(camera.yaw())*5;
+        String model=MaleficEditorProject.modelFromAsset(sourceAsset);
+        var part=CityEditorParts.find(model);
+        var pose=part==null?new CityEditorParts.Pose(targetX,targetZ,0,1,0):
+            CityEditorParts.snap(part,targetX,targetZ,camera.yaw()-Math.PI/2,val(height));
+        operation(part==null?"Placed":"Snapped "+part.label(),()->history.execute(()->{
+            selectedId=project.add(model,pose.x(),pose.z(),pose.yaw(),pose.scale(),pose.elevation()).id();
+        }));
+    }
+    private void addPilot(CityEditorPilot.Kind kind,String name){
+        View camera=view.get();
+        double bay=veil.CityLayout.SECTION;
+        double x=Math.rint((camera.x()+Math.cos(camera.yaw())*7)/bay)*bay;
+        double z=Math.rint((camera.z()+Math.sin(camera.yaw())*7)/bay)*bay;
+        operation("Placed "+name,()->history.execute(()->project.addPilot(kind,x,z)));
     }
     private void delete(){
         String id=selectedId;
         if(id==null||id.equals("generated-city-A")){status.setText("Select an authored object");return;}
         operation("Deleted",()->{history.execute(()->project.delete(id));selectedId=null;});
     }
+    private void importLegacyGeometry(){
+        String prompt="Copy geometry from "+project.legacyGeometryPath()
+            +" into the selected world? The v1 file records only the seed. Confirm the layout matches. "
+            +"The original file and water are kept.";
+        if(JOptionPane.showConfirmDialog(frame,prompt,"Import legacy geometry",
+                JOptionPane.OK_CANCEL_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.OK_OPTION)return;
+        try{
+            int imported=project.importLegacyGeometry();
+            history=new EditorHistory<>(project,80);
+            refresh();
+            status.setText("Imported "+imported+" legacy placements");
+        }catch(IOException failure){
+            JOptionPane.showMessageDialog(frame,failure.getMessage(),"Legacy import refused",JOptionPane.ERROR_MESSAGE);
+        }
+    }
     private void save(){
-        try{project.save();project.saveWater(project.water().document().revision());
-            status.setText("Saved scene geometry and water documents");}
+        try{project.saveGeometry(project.geometryRevision());
+            refresh();status.setText("Saved scene geometry");}
         catch(IOException failure){JOptionPane.showMessageDialog(frame,failure.getMessage(),
             "Cannot save editor document",JOptionPane.ERROR_MESSAGE);}
     }
@@ -190,7 +215,15 @@ public final class MaleficEditorDock implements AutoCloseable {
                 failure.getMessage(),"Cannot save water document",JOptionPane.ERROR_MESSAGE);}
         });
         JTabbedPane tabs=new JTabbedPane();
-        tabs.addTab("SOURCE MODELS",split);
+        JPanel geometryTab=skin.panel(new BorderLayout(4,4));
+        geometryTab.add(split,BorderLayout.CENTER);
+        legacyImport=action("Import legacy geometry",this::importLegacyGeometry);
+        JPanel geometryActions=skin.panel(new GridLayout(0,1,3,3));
+        geometryActions.add(action("Place shop assembly",()->addPilot(CityEditorPilot.Kind.SHOP,"shop")));
+        geometryActions.add(action("Place warehouse assembly",()->addPilot(CityEditorPilot.Kind.WAREHOUSE,"warehouse")));
+        geometryActions.add(legacyImport);
+        geometryTab.add(geometryActions,BorderLayout.SOUTH);
+        tabs.addTab("SOURCE MODELS",geometryTab);
         JPanel waterTab=skin.panel(new BorderLayout(4,4));
         JPanel waterActions=skin.panel(new GridLayout(2,2,3,3));
         waterActions.add(action("Move selected water to camera",()->{
@@ -228,7 +261,7 @@ public final class MaleficEditorDock implements AutoCloseable {
         controls.add(action("Redo",()->operation("Redo",()->{
             if(!history.redo())throw new IllegalStateException("Nothing to redo");
         })));
-        controls.add(action("Save",this::save));
+        controls.add(action("Save geometry",this::save));
         controls.add(action("Reload",this::reload));
         controls.add(action("Camera",()->{
             View c=view.get();x.setValue(c.x());z.setValue(c.z());
@@ -243,7 +276,9 @@ public final class MaleficEditorDock implements AutoCloseable {
         refresh();
         frame.setVisible(true);
     }
+    private JButton legacyImport;
     private void refresh(){
+        if(legacyImport!=null)legacyImport.setVisible(project.canImportLegacyGeometry());
         if(rows==null)return;
         List<EditorProject.Node> nodes=project.hierarchy();
         rows.clear();

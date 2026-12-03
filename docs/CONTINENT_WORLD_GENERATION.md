@@ -95,15 +95,27 @@ editing. The editor can also launch with `java -jar MaleficVeil.jar --editor
 and WASD/mouse turns and walks the shared GL viewport.
 
 Authoring data is separate, in
-`worlds/editor/seed-<seed>/city-A.properties`. It is reloaded automatically
-as a **render-only** additional asset layer in ordinary GPU gameplay. This
-document does *not* mutate the deterministic procedural city generator, host
-collision, city protection, settlement construction, player stats, or durable
-host saves. It currently supports City A objects and sourced models only;
-brush-based terrain editing, walls that change collision, full map streaming
-and cooperative authoring are not implemented. Treating editor-only props as
-physical world structures would be a correctness/security defect until their
-collisions are validated on the host.
+`worlds/editor/world-<id>/seed-<seed>/layout-<layout>/city-A.properties`
+for a named world. The seed-only CLI uses
+`worlds/editor/seed-<seed>/layout-<layout>/city-A.properties`.
+On opening a named world for local play, the GPU adds its saved geometry as a
+render layer. Remote joins display their generated city and existing host water
+without applying a local geometry overlay. City generation, collision, and host saves remain
+host-owned.
+
+New named worlds keep their identity in a `world.id` sibling file. Earlier
+world configurations derive a stable ID from their folder, seed, and layout.
+Geometry files bind these values to an exact revision. A save checks the open
+revision and the latest disk revision before atomic replacement.
+
+Use **Import legacy geometry** to copy a v1 seed-only geometry document into an
+unused editor project. The old format records only the seed. Confirm the
+selected layout before importing. The original document is kept. Water editing
+and host-selected water imports still use their separate document contracts.
+
+Current authoring scope covers City A placements. Host collision and navigation
+for authored buildings, full map streaming and collaborative editing are
+separate work.
 
 A real GPU integration test `--editor-smoke` drives the imported history,
 place, transform, undo/redo, atomic save/reload, GPU model upload, and a

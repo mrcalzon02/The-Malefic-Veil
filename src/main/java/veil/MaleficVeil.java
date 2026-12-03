@@ -97,6 +97,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private boolean gpuPresentation;
     /** The same World used by LAN messages, combat and CityLayout collision. */
     public World gpuWorld(){return world;}
+    /** Absent for remote joins. Client-local draft geometry belongs only to its selected world. */
+    public WorldCreationConfig gpuEditorWorld(){return gpuEditorWorld;}
+    private WorldCreationConfig gpuEditorWorld;
     private static java.util.Map<String,GlbMesh> loadActorModels(){
         var models=new java.util.LinkedHashMap<>(new GameplayMeshes().meshes());
         models.putAll(PsxCharacterMeshes.models());
@@ -956,6 +959,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             game.gpuPresentation=true;
         game.weather.disableAudio();
             game.gpuHostedServer=host;
+            game.gpuEditorWorld=requested.world();
             game.publishGpuFrame();
             DesktopDiagnostics.note("GPU_FRONTEND_WORLD_READY seed="+worldSeed+
                 " mode="+(requested.world()==null?"join":requested.world().hostType()));
@@ -1081,8 +1085,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 WorldCreationConfig editWorld=worldSelection(false);
                 if(editWorld==null)return;
                 try{
-                    Class.forName("veil.gpu.GpuDesktop").getMethod("launchEditor",long.class,CityLayout.Version.class)
-                        .invoke(null,editWorld.seed(),editWorld.cityLayout());
+                    Class.forName("veil.gpu.GpuDesktop").getMethod("launchEditor",WorldCreationConfig.class)
+                        .invoke(null,editWorld);
                     DesktopDiagnostics.note("PORTABLE_LEVEL_EDITOR_LAUNCHED seed="+editWorld.seed());
                 }catch(Exception problem){
                     DesktopDiagnostics.note("LEVEL_EDITOR_LAUNCH_FAILED "+problem);
@@ -1151,6 +1155,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     game.gpuPresentation=true;
         game.weather.disableAudio();
                     game.gpuHostedServer=hostedServer;
+                    game.gpuEditorWorld=config;
                     game.publishGpuFrame();
                     Class<?> desktop=Class.forName("veil.gpu.GpuDesktop");
                     desktop.getMethod("launchGame",MaleficVeil.class).invoke(null,game);

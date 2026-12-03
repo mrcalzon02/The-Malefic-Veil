@@ -129,7 +129,7 @@ final class CityStructures {
         }
     }
 
-    private static String deckOpening(String model, CityTraversal.Stair flight, double x, double y) {
+    static String deckOpening(String model, CityTraversal.Stair flight, double x, double y) {
         double radius = CityTraversal.STAIR_WIDTH / 2;
         double startX = flight.worldX(CityTraversal.HEADROOM_START,-radius);
         double startY = flight.worldY(CityTraversal.HEADROOM_START,-radius);

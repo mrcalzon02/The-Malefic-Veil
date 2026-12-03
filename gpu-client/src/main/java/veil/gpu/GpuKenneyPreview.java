@@ -205,6 +205,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private int[] hostWaterDryPixels;
     private double hostWaterLevel;
     private MaleficEditorProject editorProject;
+    private veil.WorldCreationConfig editorWorld;
     private MaleficEditorDock editorDock;
     private EditorHistory<MaleficEditorProject.Snapshot> editorTestHistory;
     private String smokeObject;
@@ -267,7 +268,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private int[] weatherClearPixels;
     private int[] weatherCoveredClearPixels,weatherOpenClearPixels;
     private int[] weatherFullClearPixels,weatherVisibilityMask;
-    private UrbanScene.ModelInstance weatherCoveredRoad,weatherOpenRoad;
+    private WeatherCamera weatherCamera;
     private PsxHorrorMenu menu;
     private final Map<String,List<GpuModel>> models=new LinkedHashMap<>();
     private final Map<String,Texture> materialTextures=new HashMap<>();
@@ -341,6 +342,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     public static GpuKenneyPreview editableWorld(long seed,CityLayout.Version version,boolean smoke){
         GpuKenneyPreview view=new GpuKenneyPreview(seed,false,false,'A',null,false,true,smoke);
         view.layoutVersion=Objects.requireNonNull(version);
+        return view;
+    }
+    public static GpuKenneyPreview editableWorld(veil.WorldCreationConfig world){
+        GpuKenneyPreview view=editableWorld(world.seed(),world.cityLayout(),false);
+        view.editorWorld=world;
         return view;
     }
     static GpuKenneyPreview editorSmokeWorld(long seed, java.nio.file.Path evidence) {
@@ -546,8 +552,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         vista=continental;
         try{scene=new UrbanScene(world,continental.scenery());}
         catch(Exception ex){throw new IllegalStateException("Kenney source pack unavailable",ex);}
-        if(editorMode||gameplay!=null){
-            try{editorProject=new MaleficEditorProject(world);}
+        var selectedWorld=editorMode?editorWorld:gameplay==null?null:gameplay.gpuEditorWorld();
+        if(editorMode||gameplay!=null&&(!gameplay.gpuUsesHostWater()||selectedWorld!=null)){
+            try{editorProject=new MaleficEditorProject(world,selectedWorld);}
             catch(java.io.IOException failed){
                 throw new IllegalStateException("Cannot load authored scene layer",failed);
             }
@@ -1101,7 +1108,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             throw new IllegalStateException("Unapproved editor source model "+id);
         try{
             GlbMesh mesh;
-            if(KenneyAssetPack.load().modelNames().contains(id+".glb"))
+            if(CityEditorParts.find(id)!=null)
+                mesh=CityEditorParts.mesh(id);
+            else if(KenneyAssetPack.load().modelNames().contains(id+".glb"))
                 mesh=GlbMesh.asset(id);
             else mesh=GGBotCarPack.required().model(id);
             uploadGeometry(id,mesh,2048);
@@ -1109,6 +1118,51 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             throw new IllegalStateException("Cannot upload editor model "+id,failure);
         }
     }
+    private void verifyEditorCityPilots(){
+        var empty=editorProject.snapshot();
+        editorTestHistory.execute(()->editorProject.addPilot(CityEditorPilot.Kind.SHOP,0,0));
+        editorTestHistory.execute(()->editorProject.addPilot(CityEditorPilot.Kind.WAREHOUSE,9,0));
+        var block=editorProject.snapshot();
+        int shopSize=CityEditorPilot.build(CityEditorPilot.Kind.SHOP).placements().size();
+        int warehouseSize=CityEditorPilot.build(CityEditorPilot.Kind.WAREHOUSE).placements().size();
+        if(block.placements().size()!=shopSize+warehouseSize||
+           !editorTestHistory.undo()||editorProject.placements().size()!=shopSize||
+           !editorTestHistory.redo()||!editorProject.snapshot().equals(block))
+            throw new IllegalStateException("City A assembly undo/redo did not round trip");
+        try{
+            editorProject.save();
+            var reopened=new MaleficEditorProject(world);
+            if(!reopened.snapshot().equals(block))
+                throw new IllegalStateException("City A assembly save/reopen did not round trip");
+            var first=block.placements().get(0);
+            try{
+                reopened.transform(first.id(),first.x()+.12,first.z(),first.yaw(),first.scale(),first.elevation());
+                throw new IllegalStateException("Off-grid edit was accepted");
+            }catch(IllegalArgumentException expected){
+                if(!reopened.snapshot().equals(block))
+                    throw new IllegalStateException("Invalid snap changed the scene",expected);
+            }
+            try{
+                reopened.addPilot(CityEditorPilot.Kind.SHOP,0,0);
+                throw new IllegalStateException("Occupied snap socket was accepted");
+            }catch(IllegalArgumentException expected){
+                if(!reopened.snapshot().equals(block))
+                    throw new IllegalStateException("Invalid assembly partially changed the scene",expected);
+            }
+            reopened.transform(first.id(),first.x()-3,first.z(),first.yaw(),first.scale(),first.elevation());
+            reopened.save();
+            editorProject.load();
+            if(!editorProject.snapshot().equals(reopened.snapshot()))
+                throw new IllegalStateException("Re-edited City A assembly did not persist");
+            editorProject.restore(empty);
+            editorTestHistory=new EditorHistory<>(editorProject,80);
+            System.out.println("PASS EDITOR_CITY_PILOT_ROUNDTRIP shop="+shopSize+
+                " warehouse="+warehouseSize+" offGridAndOccupiedRejected=true");
+        }catch(java.io.IOException failure){
+            throw new IllegalStateException("City A assembly round trip failed",failure);
+        }
+    }
+
     /** Ctrl+click projects real authored positions through THIS OpenGL camera. */
     private void editorPick(){
         if(editorDock==null||editorProject==null)return;
@@ -1255,10 +1309,10 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         if(playSmoke&&weatherMaterialProof){
             // Look outward from an existing roof-sheltered road toward a real
             // exposed road. All city buildings, roofs and occluders remain.
-            x=weatherCoveredRoad.x();y=weatherCoveredRoad.y();
-            cameraHeight=weatherCoveredRoad.heightOffset()+1.35;
-            heading=Math.atan2(weatherOpenRoad.y()-y,weatherOpenRoad.x()-x);
-            cameraPitch=-.18;
+            x=weatherCamera.x();y=weatherCamera.z();
+            cameraHeight=weatherCamera.height();
+            heading=weatherCamera.heading();
+            cameraPitch=-.27;
             visualDistance=85;
             worldTimeMs=WorldDayNight.DAY_MS/2;
         }
@@ -1520,27 +1574,34 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
      * material acceptance. A high aerial camera cannot see roofed surfaces:
      * passing the isolated-mesh probe alone is not enough.
      */
+    private record WeatherCamera(double x,double z,double height,double heading){}
+
     private void chooseWeatherSceneRoads(){
         var roads=scene.instances().stream()
-            .filter(p->p.model().startsWith("road-")).toList();
+            .filter(p->p.model().startsWith("road-"))
+            .filter(p->world.canWalk(p.x(),p.y())).toList();
         var sheltered=roads.stream()
             .filter(p->roofExposure.exposure(p,scene.models().get(p.model()))<.5f)
-            .sorted(java.util.Comparator.comparingDouble(p->
-                Math.hypot(p.x()-66,p.y()-66))).limit(160).toList();
-        double nearest=Double.POSITIVE_INFINITY;
-        for(var inside:sheltered)for(var outside:roads){
-            if(roofExposure.exposure(outside,scene.models().get(outside.model()))<.5f)
-                continue;
-            double distance=Math.hypot(outside.x()-inside.x(),outside.y()-inside.y());
-            if(distance>2&&distance<nearest&&distance<17){
-                weatherCoveredRoad=inside;weatherOpenRoad=outside;nearest=distance;
-            }
+            .sorted(Comparator.comparingDouble(p->Math.hypot(p.x()-66,p.y()-66))).toList();
+        var exposed=roads.stream()
+            .filter(p->roofExposure.exposure(p,scene.models().get(p.model()))>=.5f).toList();
+        for(var inside:sheltered)for(var outside:exposed){
+            double dx=outside.x()-inside.x(),dz=outside.y()-inside.y();
+            double distance=Math.hypot(dx,dz);
+            if(distance<3||distance>13)continue;
+            // Place the near floor ahead of the camera. A camera on the
+            // covered tile itself may see only the exposed road beyond it.
+            double x=inside.x()-2*dx/distance,z=inside.y()-2*dz/distance;
+            double eye=inside.heightOffset()+1.35;
+            if(!world.canWalk(x,z)||!roofExposure.covered(x,eye,z)||
+               !world.lineClear(x,z,outside.x(),outside.y()))continue;
+            weatherCamera=new WeatherCamera(x,z,eye,Math.atan2(dz,dx));
+            System.out.println("GPU_WEATHER_SCENE_ROADS eye="+x+","+z+
+                " sheltered="+inside.x()+","+inside.y()+
+                " exposed="+outside.x()+","+outside.y());
+            return;
         }
-        if(weatherCoveredRoad==null||weatherOpenRoad==null)
-            throw new IllegalStateException("No genuine covered-to-open urban road pair");
-        System.out.println("GPU_WEATHER_SCENE_ROADS sheltered="+weatherCoveredRoad.x()+
-            ","+weatherCoveredRoad.y()+" exposed="+weatherOpenRoad.x()+
-            ","+weatherOpenRoad.y()+" distance="+nearest);
+        throw new IllegalStateException("No walkable scene camera sees both covered and open roads");
     }
 
     /**
@@ -2026,7 +2087,13 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             frames++;
             if(frames==10){
                 var library=editorProject.assets();
-                if(library.isEmpty())throw new IllegalStateException("Shared editor palette empty");
+                var registered=library.stream().map(MaleficEditorProject::modelFromAsset)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                if(!registered.containsAll(CityEditorParts.ids()))
+                    throw new IllegalStateException("City A pilot parts missing from editor palette");
+                for(String id:CityEditorParts.ids())ensureAuthoringModel(id);
+                System.out.println("PASS EDITOR_CITY_PARTS_OPENGL registered="+CityEditorParts.ids().size());
+                verifyEditorCityPilots();
                 String model=library.stream().map(MaleficEditorProject::modelFromAsset)
                     .filter(id->id.equals("detail-bench")).findFirst()
                     .orElse(MaleficEditorProject.modelFromAsset(library.get(0)));

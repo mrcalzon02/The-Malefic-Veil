@@ -645,7 +645,7 @@ public final class ArenaSystems {
         }
         for(int i=0;i<world.devices.size();i++){
             World.Device d=world.devices.get(i);
-            if(d.hp<=0||p.id==d.ownerId||p.accountKey.equals(d.ownerKey)||
+            if(!p.onGround()||d.hp<=0||p.id==d.ownerId||p.accountKey.equals(d.ownerKey)||
                factions.allied(p.accountKey,d.ownerKey))continue;
             double range=Math.hypot(d.x-p.x,d.y-p.y);
             if(range>=nearest||range<.01||!world.lineClear(p.x,p.y,d.x,d.y))continue;

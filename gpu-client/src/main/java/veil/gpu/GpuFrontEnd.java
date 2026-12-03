@@ -406,7 +406,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
         gotoScreen(Screen.CLASS);
     }
     private void beginEditor(WorldCreationConfig world){
-        switchView(GpuKenneyPreview.editableWorld(world.seed(),world.cityLayout(),false));
+        switchView(GpuKenneyPreview.editableWorld(world));
     }
     private void switchView(GpuKenneyPreview view){
         if(audio!=null)audio.inGame();

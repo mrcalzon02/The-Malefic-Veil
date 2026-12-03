@@ -264,7 +264,7 @@ public final class DesktopUpdater {
                                   String archive,String digest) {
         private static final Pattern METADATA=Pattern.compile(
             "channel=stable\nversion=(" + ReleaseCatalog.StableVersion.FORMAT +
-            ")\ntag=(v" + ReleaseCatalog.StableVersion.FORMAT +
+            ")\ntag=(" + ReleaseCatalog.StableVersion.TAG_FORMAT +
             ")\ncommit=([0-9a-f]{40})\narchive=([A-Za-z0-9.-]{1,80})\nsha256=([0-9a-f]{64})\n");
         private static final Pattern MARKER=Pattern.compile(
             "stable=(" + ReleaseCatalog.StableVersion.FORMAT + ")\ncommit=[0-9a-f]{40}");
@@ -289,12 +289,12 @@ public final class DesktopUpdater {
                 throw new IOException("Stable update metadata signature mismatch");
             var fields=METADATA.matcher(new String(manifest,StandardCharsets.US_ASCII));
             if(!fields.matches())throw new IOException("Invalid signed stable metadata");
-            String version=fields.group(1),tag=fields.group(2),archive=fields.group(4);
-            if(!tag.equals("v"+version)||!tag.equals(release.tag())||
+            var version=ReleaseCatalog.StableVersion.parse(fields.group(1));
+            String tag=fields.group(2),archive=fields.group(4);
+            if(!version.equals(ReleaseCatalog.StableVersion.fromTag(tag))||!tag.equals(release.tag())||
                 !archive.equals("MaleficVeil-"+version+".zip")||release.asset(archive)==null)
                 throw new IOException("Stable release version, tag or archive mismatch");
-            return new StableManifest(ReleaseCatalog.StableVersion.parse(version),fields.group(3),
-                archive,fields.group(5));
+            return new StableManifest(version,fields.group(3),archive,fields.group(5));
         }
 
         String marker(){return "stable="+version+"\ncommit="+commit;}

@@ -41,6 +41,8 @@ archive=MaleficVeil-1.0.1.zip
 sha256=<64 lowercase hexadecimal archive SHA-256 digits>
 ```
 
+Use the roadmap tag `v1.0` with `version=1.0.0`, `tag=v1.0` and the archive `MaleficVeil-1.0.0.zip` for the first stable release. The updater treats `v1.0` and `v1.0.0` as the same version and requires the signed metadata to name the tag serving the assets.
+
 Stable update verification has passed with generated test keys. The production release still requires an approved OTA public key and corresponding signing authority, Windows Authenticode for the exact launcher and setup, independent verification of the published files, and human release approval. Rotate the OTA trust anchor through an authenticated installer.
 
 ## Update ZIP compatibility — October 29, 2026

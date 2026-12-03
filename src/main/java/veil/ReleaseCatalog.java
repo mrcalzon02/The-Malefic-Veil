@@ -15,7 +15,10 @@ final class ReleaseCatalog {
     record StableVersion(int major,int minor,int patch) implements Comparable<StableVersion> {
         static final String NUMBER="(?:0|[1-9][0-9]{0,8})";
         static final String FORMAT=NUMBER+"\\."+NUMBER+"\\."+NUMBER;
+        private static final String SHORT_TAG="v"+NUMBER+"\\."+NUMBER;
+        static final String TAG_FORMAT=SHORT_TAG+"(?:\\."+NUMBER+")?";
         private static final Pattern VERSION=Pattern.compile(FORMAT);
+        private static final Pattern SHORT=Pattern.compile(SHORT_TAG);
         private static final Comparator<StableVersion> ORDER=Comparator
             .comparingInt(StableVersion::major).thenComparingInt(StableVersion::minor)
             .thenComparingInt(StableVersion::patch);
@@ -27,6 +30,7 @@ final class ReleaseCatalog {
                 Integer.parseInt(parts[2]));
         }
         static StableVersion fromTag(String tag) {
+            if(SHORT.matcher(tag).matches())return parse(tag.substring(1)+".0");
             return tag.startsWith("v")?parse(tag.substring(1)):null;
         }
         @Override public int compareTo(StableVersion other) {return ORDER.compare(this,other);}
@@ -152,6 +156,7 @@ final class ReleaseCatalog {
     }
     static Release newestStable(Collection<Release> releases) {
         return releases.stream()
-            .max(Comparator.comparing(r->StableVersion.fromTag(r.tag()))).orElse(null);
+            .max(Comparator.comparing((Release r)->StableVersion.fromTag(r.tag()))
+                .thenComparing(Release::tag)).orElse(null);
     }
 }

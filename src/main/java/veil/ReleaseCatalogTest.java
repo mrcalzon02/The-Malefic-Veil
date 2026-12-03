@@ -50,6 +50,8 @@ public final class ReleaseCatalogTest {
         yes(stable.size()==2&&ReleaseCatalog.newestStable(stable).tag().equals("v1.10.0"),
             "Stable selection must ignore development, preview and draft releases and compare numeric versions");
         yes(ReleaseCatalog.parse(mixed).size()==1,"Stable releases entered the development channel");
+        yes(ReleaseCatalog.StableVersion.fromTag("v1.0").equals(ReleaseCatalog.StableVersion.fromTag("v1.0.0"))&&
+            ReleaseCatalog.StableVersion.fromTag("v1.0-rc.1")==null,"Roadmap tag did not resolve to the exact stable version");
         System.out.println("PASS ReleaseCatalogTest");
     }
 }

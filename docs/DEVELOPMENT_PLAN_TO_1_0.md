@@ -221,6 +221,14 @@ Use one verified Windows installer revision for both players. Record the executa
 4. Save and stop the host. Rejoin both accounts after restart and compare kit depletion, truck location, fuel and cargo. Verify the safe ground resume for a player who disconnected upstairs. Stop the host, select **Restore seeded City A**, then confirm the seeded geometry and retained durable state after restart.
 5. Spend at least 30 minutes in native traversal, combat and vehicle play. Capture matching day and night viewpoints and record frame-time and memory observations at representative small, medium and large scene loads. Record each outcome and any defect with its route, timestamp and diagnostic evidence.
 
+## Final 1.0 multiplayer acceptance
+
+Use the frozen release candidate for a 60-minute session with at least two human players. Record its source commit, package and installer hashes, Windows publisher verification, host rules and scene revision. Keep the clean Windows install and Linux portable launch receipts with the session record.
+
+1. Start through the shipped launchers and connect using independent accounts. Play the declared launch modes and the agreed City A, combat, survival, freight and production routes. Check settings and feedback during normal play.
+2. Include a real disconnect and rejoin, a station revival, a saved host stop and restart, and a post-restart comparison of the player, world, truck and inventory records. Retain the client and host diagnostics for any failure.
+3. Record the actual duration, players' results and the release approver's decision against the exact candidate. Verify the download readback, recovery and licensing receipts with the same revision. Tag `v1.0` after the acceptance and all remaining release gates pass.
+
 ## Iteration review
 
 At the start of each iteration, refresh the relevant refs, check for concurrent changes and write down the candidate commit and one player-facing outcome. Deliver that outcome through the normal editor, desktop or host entry point. Capture the exact failed and passed cases, run relevant regressions and verify the clean installed path. At review, record the source revision, editor dependency, model changes, gate results and the next blocking action. Keep the plan current as each slice moves from proposed to verified.

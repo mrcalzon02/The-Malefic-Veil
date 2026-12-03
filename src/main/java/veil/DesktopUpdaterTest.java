@@ -58,8 +58,8 @@ public final class DesktopUpdaterTest {
     }
     private static void verifyStableUpdate(Path root,String previous,String next)throws Exception{
         Path marker=root.resolve("version.txt"),trust=root.resolve("stable-release.pub");
-        String current="stable=1.0.0\ncommit="+previous;
-        String target="stable=1.0.1\ncommit="+next;
+        String current="stable=0.9.9\ncommit="+previous;
+        String target="stable=1.0.0\ncommit="+next;
         Files.writeString(marker,current);
         DesktopUpdater.Download noNetwork=(url,cap)->{throw new AssertionError("Stable preflight contacted "+url);};
         try{
@@ -74,19 +74,19 @@ public final class DesktopUpdaterTest {
             throw new AssertionError("Incomplete stable setup fell back to the development feed");
         }catch(IOException rejected){yes(rejected.getMessage().contains("stable install version"),rejected.getMessage());}
         Files.writeString(marker,current);
-        String archive="MaleficVeil-1.0.1.zip";
+        String archive="MaleficVeil-1.0.0.zip";
         byte[] payload=zip(Map.of("MaleficVeil.jar","stable game","version.txt",target,
             "updater.jar","stable updater","assets/game/version.txt","stable assets",
             "lib/shared-psx-weather-java17-v1.jar","stable weather"));
-        byte[] manifest=("channel=stable\nversion=1.0.1\ntag=v1.0.1\ncommit="+next+
+        byte[] manifest=("channel=stable\nversion=1.0.0\ntag=v1.0\ncommit="+next+
             "\narchive="+archive+"\nsha256="+DesktopUpdater.sha256(payload)+"\n").getBytes(StandardCharsets.US_ASCII);
         var signer=Signature.getInstance("Ed25519");
         signer.initSign(key.getPrivate());
         signer.update(manifest);
         byte[] signature=signer.sign();
-        String base="https://github.com/mrcalzon02/The-Malefic-Veil/releases/download/v1.0.1/";
+        String base="https://github.com/mrcalzon02/The-Malefic-Veil/releases/download/v1.0/";
         byte[] catalog=("""
-            [{"tag_name":"v1.0.1","published_at":"2026-12-03T00:00:00Z","draft":false,"prerelease":false,"assets":[
+            [{"tag_name":"v1.0","published_at":"2026-12-03T00:00:00Z","draft":false,"prerelease":false,"assets":[
               {"name":"update.properties","browser_download_url":"%supdate.properties"},
               {"name":"update.properties.sig","browser_download_url":"%supdate.properties.sig"},
               {"name":"%s","browser_download_url":"%s%s"}]}]

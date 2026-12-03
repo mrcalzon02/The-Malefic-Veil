@@ -87,6 +87,9 @@ jobs:
       - name: Preserve paid city salvage and refuse a second grant after cold restart
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.CitySalvageCheckpointTest
+      - name: Replicate the paid claim stock receipt without a refresh request
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.CampStockBuildLanTest
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest

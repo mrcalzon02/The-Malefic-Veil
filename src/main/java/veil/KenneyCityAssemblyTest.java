@@ -45,7 +45,7 @@ public final class KenneyCityAssemblyTest {
         screenshot(review.resolve("kenney-assembled-city.png"), scene);
     }
 
-    private static void verify(World world, UrbanScene scene, boolean frontage) throws IOException {
+    static void verify(World world, UrbanScene scene, boolean frontage) throws IOException {
         var source = KenneyAssetPack.load().modelNames();
         var vehicles = GGBotCarPack.available() ? GGBotCarPack.required().names() : Set.<String>of();
         Set<Face> exteriorAndInterior = new HashSet<>();

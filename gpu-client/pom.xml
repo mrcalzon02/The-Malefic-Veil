@@ -18,7 +18,7 @@
     <dependency>
       <groupId>org.beckenburg</groupId>
       <artifactId>level-editor-kit</artifactId>
-      <version>0.1.31</version>
+      <version>0.1.407</version>
     </dependency>
     <dependency>
       <groupId>com.badlogicgames.gdx</groupId>

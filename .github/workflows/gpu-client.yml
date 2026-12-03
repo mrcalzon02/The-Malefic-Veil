@@ -263,32 +263,12 @@ jobs:
           test -s build/test-visuals/gpu-frontend-live-item-index.png
           test -s build/test-visuals/gpu-frontend-live-crew.png
           test -s build/test-visuals/gpu-frontend-live-crew-input.png
-      - name: Reuse published editor module in actual GPU viewport
+      - name: Reuse published editor module in two isolated GPU viewport runs
         if: runner.os == 'Linux'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          set -euo pipefail
-          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
-            timeout 150s java -jar gpu-client/target/MaleficVeil-GPU.jar \
-            --editor-smoke --seed=20261020 | tee build/test-visuals/editor-kit.log
-          grep -q 'PASS EXTERNAL_EDITOR_KIT_GPU_IMPORT' build/test-visuals/editor-kit.log
-          grep -q 'PASS PSX_HORROR_UI_EDITOR_RENDER' build/test-visuals/editor-kit.log
-          grep -q 'PASS LIVE_WATER_EDITOR_GPU_EDIT' build/test-visuals/editor-kit.log
-          grep -q 'PASS LIVE_WATER_EDITOR_REVISION_GUARD' build/test-visuals/editor-kit.log
-          grep -q 'PASS LIVE_WATER_EDITOR_GPU_UNDO' build/test-visuals/editor-kit.log
-          grep -q 'PASS AUTHORED_WATER_ROOF_OCCLUSION' build/test-visuals/editor-kit.log
-          grep -q 'PASS AUTHORED_WATER_DEPTH_REFRACTION' build/test-visuals/editor-kit.log
-          test -s build/test-visuals/gpu-editor-authored-roof-no-water.png
-          test -s build/test-visuals/gpu-editor-authored-roof-with-water.png
-          test -s build/test-visuals/gpu-editor-authored-roof-refracted.png
-          test -s build/test-visuals/gpu-standalone-editor-water-before.png
-          test -s build/test-visuals/gpu-standalone-editor-water-after.png
-          test -s build/test-visuals/gpu-standalone-editor-water-moved.png
-          test -s build/test-visuals/gpu-standalone-editor-water-undone.png
-          test -s build/test-visuals/gpu-standalone-editor-live-viewport.png
-          test -s build/test-visuals/editor-kit-smoke/seed-20261020/city-A.properties
+        run: bash tools/verify_editor_smoke.sh gpu-client/target/MaleficVeil-GPU.jar build/test-visuals/editor-kit.log 2
       - name: Host-selected octagon after two real LAN seats changes native GL pixels
         if: runner.os == 'Linux'
         shell: bash
@@ -344,15 +324,9 @@ jobs:
             build/test-visuals/gpu-ocean-performance.log
             build/test-visuals/gpu-ocean-coastal-no-water.png
             build/test-visuals/gpu-ocean-coastal-benchmark.png
-            build/test-visuals/gpu-standalone-editor-live-viewport.png
-            build/test-visuals/gpu-standalone-editor-water-before.png
-            build/test-visuals/gpu-standalone-editor-water-after.png
-            build/test-visuals/gpu-standalone-editor-water-moved.png
-            build/test-visuals/gpu-standalone-editor-water-undone.png
-            build/test-visuals/gpu-editor-authored-roof-no-water.png
-            build/test-visuals/gpu-editor-authored-roof-with-water.png
-            build/test-visuals/gpu-editor-authored-roof-refracted.png
             build/test-visuals/editor-kit.log
+            build/test-visuals/editor-kit-smoke/run-*/**
+            build/test-visuals/editor-kit-repeat.log
             build/test-visuals/psx-source-audit.log
             build/test-visuals/gpu-psx-ui-menu.log
             build/test-visuals/unified-menu.log
@@ -361,5 +335,4 @@ jobs:
             build/test-visuals/gpu-frontend-live-world.png
             build/test-visuals/gpu-frontend-*.png
             build/test-visuals/crafting-completion-catalog.csv
-            build/test-visuals/editor-kit-smoke/seed-*/city-A.properties
           if-no-files-found: warn

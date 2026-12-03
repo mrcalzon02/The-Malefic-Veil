@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "description": "I0 desktop runtime asset lock. Each binary digest matches exact bytes. CSV, JSON, Markdown and TXT digests normalize CRLF to LF only.",
+  "excluded": [
+    "Local Characters PSX conversion and paid/private reference packs",
+    "City, faction construction, and other unpromoted candidate geometry",
+    "Legacy arsenal blockouts, .vmesh inputs, editable Blender files, authoring previews and icon source sheets"
+  ],
+  "optional_generated_jar_resources": "portraits/ from the existing advisory model portrait bake",
+  "groups": [
+    {
+      "id": "kenney-city",
+      "description": "Licensed stock city source pack",
+      "provenance": "assets/game/kenney/PROVENANCE.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "kenney/retro-urban-kit-2.0.zip": "19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "ggbot-cars",
+      "description": "Pinned CC0 car atlas fetched by the release workflow",
+      "provenance": "assets/game/ggbot/README.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "ggbot/psx-style-cars.zip": "db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "arsenal-authored",
+      "description": "Authored live arsenal baseline",
+      "provenance": "docs/ARSENAL_IMPLEMENTATION.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "arsenal/w01-vesper.glb": "a3b7214539dc915e305b5b49e33deb2496ed8752fbd3aca066a3084a8f6857d5",
+        "arsenal/w02-ossuary.glb": "cb9bd5e962324b41b83f132d523627817af912e9b5cd89134b791ac53c805215",
+        "arsenal/w03-needle-choir.glb": "ebaa2ced4de878e6f20d0a22250da6fd17a689b232cfddc6d495012a204a73e2",
+        "arsenal/w04-rivet-saint.glb": "2185f2afbe3f0123eb1ec375bce1d9caf77245f1b763ad154cfaae6c3ab7a99b",
+        "arsenal/w05-grave-bell.glb": "da9097ecda43990fdb9b4ee8b06123383964391c8ddde77bd13acd077d73d441",
+        "arsenal/w06-cerberus.glb": "b240f5379fdf2abe26230156d22dc188f5babbeb74bb2f7a257e2d9b388c91bb",
+        "arsenal/w07-reliquary.glb": "712a83d5865c5ddbddfacb9d72503a59fbe0ab85b9504e45dafcb83f7173e665",
+        "arsenal/w08-furnace-organ.glb": "2c5df797712abb6eaf66b51d7cb493d45dbc1e5a28fcfc5c1cd56abf2c8acb90",
+        "arsenal/w09-hailstorm.glb": "7af8e7b0b766e1a9e1210ac62987a1a2f98ca3fdd971cd3950ce90fc541441fb",
+        "arsenal/w10-cautery.glb": "88011b809532d54e8086c784917c1d3227202cfe7829eb9d7c423039357f159f",
+        "arsenal/w11-prism-writ.glb": "479cabeef2a7fdbc76ac448b63b4f05723ac65a47ee93179795060a2dfa0ff64",
+        "arsenal/w12-longwake.glb": "a116ad711554a4d34333934c5e4a3c459bc89ceea8570869bbc529b212ba059c",
+        "arsenal/w13-ion-psalm.glb": "b76ee37eb0b8663a31b5c164971a3b30333e0541ab897643e7d08aba0e125c2a",
+        "arsenal/w14-sun-eater.glb": "826c5145035d62626609926a8387d4f0b1bcf958e742fb0aff0fa15c76ded840",
+        "arsenal/w15-storm-rosary.glb": "02028bf1e9748dda79402f3a392bc779294485139cc84638415cb099bb098115",
+        "arsenal/w16-forked-benediction.glb": "1e3120afaed1e6f5a24a41805b644a54741957ea66a9b70a38e3224958806806",
+        "arsenal/w17-ball-lightning.glb": "7df94335ca3dbb281a1089c274f827e1ba723875d358c96f10c0f1281bdbfb38",
+        "arsenal/w18-thunder-loom.glb": "b118fb013679fdde2fbe130a6e8794279c508588ca2c1f690be4e85a3d128dc3",
+        "arsenal/w19-pilgrim.glb": "db124214438fa93d99708ccba0c5b7dc15e21d05212cbf90444d154f881bad6d",
+        "arsenal/w20-widow-choir.glb": "492475771da64faefe9d817d247d0c9939751d6075b541ef64ded428be87b193",
+        "arsenal/w21-basilisk.glb": "35016172da1976cdbe21ae1b96a999ad0ff2da9aca316f5e236fa1b7a0659b5c",
+        "arsenal/w22-censer.glb": "55a059fdd6e6e27dd3a206d99e9ec6c15ba86e5cc3cf725fd62e3742ded8894a",
+        "arsenal/w23-vigil-mortar.glb": "ff65b99be90365730e13bef4c857c2378723b2a8eed86625076514b0c4d45f2f",
+        "arsenal/w24-cathedral.glb": "d190c1441e6764b81597a656dbe74bca332e6014f92f7084dccd380bb80d56d4",
+        "arsenal/w25-shrapnel-mass.glb": "42173a21f5060b185edbea414a52af7a076af1313a55681ba83d073b741522ff",
+        "arsenal/w26-ricochet-gospel.glb": "c8b94bf141d9cdee0f10964ca8884d822cd43b5785ccbb4b0b0fe155ea8f6563",
+        "arsenal/w27-bankshot.glb": "a72a36950df97725f11e4328c77e39971b90192406f6f89d9b7ae43979e5fe71",
+        "arsenal/w28-scrap-cyclone.glb": "4ef67bf046da5af0853529867b5216cb4cbba91a43b5594e1f1adaec1d5f1050",
+        "arsenal/w29-miasma.glb": "79e99b052a253004d890dc7dc0e0aaa7d46403596402763f228e76351c7d86f8",
+        "arsenal/w30-winter-verdict.glb": "03bd049c07177aaebb729145aa62d038f6f24693aa9d11943fa9d402dbea32d3",
+        "arsenal/w31-eventide.glb": "48f327643840dacfc217cb2392fc91f427e13220c5ee64f047425a105c9ba8b6",
+        "arsenal/w32-veilbreaker.glb": "055115a886bd64f7b6f1d9efb6375233cd8139f0b739e429349ac3d09d3b9c98"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "arsenal-refined",
+      "description": "Hash-approved refined arsenal variants",
+      "provenance": "data/weapon-refinement-progress.json",
+      "source_prefix": "assets/game",
+      "files": {
+        "arsenal-refined-approved/w01-vesper-finish-r3.glb": "a5af8a1260bf887320bc50e8c30b8d4f8b2c578f4083bc91674d6adb28e0812c",
+        "arsenal-refined-approved/w03-needle-choir-finish-r3.glb": "c5db9ca4a9396eac1f69a5474fa5b6fc630334badb2702c70ba4059b82ffa9cf",
+        "arsenal-refined-approved/w04-rivet-saint-finish-r2.glb": "0f40a7e20188f7ecfd49d1225bd2838c9967e41ddbffdc257f890e712ee67573",
+        "arsenal-refined-approved/w05-grave-bell-finish-r3.glb": "8a9dc3248bd9421320ed23146fdc7927403c9e03eb37aa5c092575c7cc3bd636",
+        "arsenal-refined-approved/w06-cerberus-finish-r1.glb": "d42237f59f4f5d6a690796afda7884e9f318e8c87f6904be9284d1eff46e6e6c",
+        "arsenal-refined-approved/w07-reliquary-finish-r3.glb": "0748df753b627de5a91bdb8a6e24a3ae18557451430fa0fa9f3f94071e34dae9",
+        "arsenal-refined-approved/w08-furnace-organ-finish-r3.glb": "aa31b7c536ab5a00eff081d5814a0b435efa8091caa49599a1210bf67f09540c",
+        "arsenal-refined-approved/w09-hailstorm-finish-r3.glb": "c5e1a5eb3799feffddd6de309ce9a4d1b944ede1cba5b35997dc8d4dc3cf4e4e",
+        "arsenal-refined-approved/w10-cautery-finish-shutter-r1.glb": "074916bfb9ea09ce8ff42beeaba0d4cefe703f79478661b29afdeb81e4057ac9"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "beckenburg-ceiling",
+      "description": "Selected licensed ceiling fixture",
+      "provenance": "assets/game/beckenburg/PROVENANCE.txt",
+      "source_prefix": "assets/game",
+      "files": {
+        "beckenburg/level_light_bare_bulb_worn.glb": "667f0cea625077c360859656e4a574f4e8a330f738e76153c0419ef18ded3d23"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "beckenburg-resources",
+      "description": "Selected licensed harvestable trees",
+      "provenance": "assets/game/beckenburg/PROVENANCE.txt",
+      "source_prefix": "assets/game",
+      "files": {
+        "beckenburg/level_tree_broadleaf.glb": "99ee6e4e9ae4ccb731f6cf2ccfd71077988d698adbb8cd6d2ea67cd01184bfe9",
+        "beckenburg/level_tree_conifer.glb": "645056d37d742b5f25289a54ae728e6bf77041077c3b56052f8c531369bf71f0"
+      },
+      "loose_prefix": "assets/game"
+    },
+    {
+      "id": "faction-aircraft",
+      "description": "Existing original authored static airframes",
+      "provenance": "assets/game/aircraft/README.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "aircraft/begotten_behemoth.glb": "0d43f38ed32256d23206ef4c6dc38a1d2b51327730881f7dcfc8bf92bcb12112",
+        "aircraft/begotten_gnat.glb": "9399db743030f9bf18e082f19b9d6680b26a72174f5da1ba8608a3a3ad89994d",
+        "aircraft/begotten_mantis.glb": "dbc3ef259c29f13be40fbcedf8a9dca7494f51d0e2130951613a89c5fac955ef",
+        "aircraft/penitent_cathedral.glb": "8292e71535e73c26a650cf234b661246fb7d1129326b7051f723f11cc5b12835",
+        "aircraft/penitent_censer.glb": "6efcd34f5c8e18df75156a0d458c4b8ccd66816573b6ae1fbbeb03056d643f90",
+        "aircraft/penitent_shrike.glb": "bd686a17cb919a98972a5f987c3f5854f5e427cfef7536424f9711735ff80200",
+        "aircraft/unraveled_harrier.glb": "147512788b4910d89fb188ba8062c997fc15cde0baacf30b816df77861a65a3d",
+        "aircraft/unraveled_leviathan.glb": "c778fee1bb65e2b94233571deeeb7037cf8da08f408ee9d809631785fb42e25b",
+        "aircraft/unraveled_needlewing.glb": "1f2cbbe3c5d5f235b85e9e875303490d0c20731dfeefb888ca43123c9da20bab"
+      },
+      "loose_prefix": "assets/game"
+    },
+    {
+      "id": "crafting-icons",
+      "description": "Existing crafting icon packs and index",
+      "provenance": "assets/game/crafting/README.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "crafting/icons_index.csv": "13e2f5516d60f67963b02941477e32f73aa9e8f01cd1508441cd7131487f78e6",
+        "crafting/packs/begotten_biology_sprites_only.zip": "2c552b8cea8d47bfa53e4aecf891b2fef7d078c6cc7c74bcefcae6b5c8d96d1d",
+        "crafting/packs/penitent_ritual_sprites_only.zip": "8d82d1497c9b5c6a109aded4042bafe86977aa872291e7b59525826c5568bd72",
+        "crafting/packs/shared_core_sprites_only.zip": "347a1e19bfe3eb61cef011fbb17574557d91bda40f04c29b6ad5046d8b09924f",
+        "crafting/packs/shared_equipment_sprites_only.zip": "0ac091326f0e420f4acb52caf9b9ee9c88dbeaf1bc5aa2ef3ed2c90d05917665",
+        "crafting/packs/unraveled_industry_sprites_only.zip": "1296436d59881eef93cee678215cf955a39bfc3c1f8b59797e0e47a7d993d644"
+      },
+      "loose_prefix": "assets/game",
+      "jar_prefix": ""
+    },
+    {
+      "id": "weather-resources",
+      "description": "Existing weather runtime archives",
+      "provenance": "docs/AUDIO_AUDIT_20261029.md",
+      "source_prefix": "assets/game",
+      "files": {
+        "weather/atmosphere.zip": "559d49dba2caf5dc3b6f2ef455044cf5a22297e864f7273f212d3a1bee5f0cac",
+        "weather/audio_00.zip": "77a7457d96e734ca9624fdf56370531b315a040c4a3d5f3b47195e7589076433",
+        "weather/audio_01.zip": "3abd27ec130f1344ed7f67488abcb193f6d5695616ef6eefe14c6b8eabd4ef88",
+        "weather/audio_02.zip": "9e73798a4d6cfd9f592422d0c924b6cfaedda389875c7bf15ee5b97659a1683a",
+        "weather/audio_03.zip": "6f84907de5883c2cb2f8bb9d0a3fb7ddcbd7dd9e45802930e040394dd6d71fd7",
+        "weather/audio_04.zip": "a51ea648722bbe9b78274edc777829affa80b686df07bd2004fa5053d281bc29",
+        "weather/audio_05.zip": "091b020bffff9b50f6e825c659350e95c499a578cc4a0f4bac58a2988c8c6b6d",
+        "weather/cloud_to_ground.zip": "fccbd1fd1ea8cec9d4ae0b167cb08b36e1dd0c91a8be9e14a06566ff621ee272",
+        "weather/fork.zip": "6f31409354e114e83dc4f007c3dc6eaaacdec1dcc2cd052f146bc1928841ab09",
+        "weather/horizontal_arc.zip": "92b2cd5be224051f9451f47a3397065f7ffd28a37740ae7990c1afbbcd0ae776",
+        "weather/sheet.zip": "21201ba4da1d7f347f07917612d80c9a558828e6666f1f557a3f2fbca7284235"
+      },
+      "loose_prefix": "assets/game"
+    },
+    {
+      "id": "loose-provenance",
+      "description": "Included source notices and catalogs",
+      "provenance": "Same paths as listed",
+      "source_prefix": "assets/game",
+      "files": {
+        "aircraft/README.md": "09786ab4a4427e3b9c81427ef26d37ef8713e05534e59521aad253c24f7d6cf0",
+        "aircraft/aircraft_manifest.json": "e95df4a3d2d9d021df01229e9fa2d86a88647ed4b6cb9686ca70984f1bd96378",
+        "beckenburg/PROVENANCE.txt": "f5975348691108ec62395f5eeabf429e7a9f8180a8a7c351b933ab157e714def",
+        "crafting/README.md": "9f3d79703a95c00ef6eaaa7efa958b90548fa9dd178c9c46b8f3b57218f7fa74",
+        "crafting/icons_manifest.json": "de36f4a06b0aeadcb61b4f6fdbbb334857c6dbe3efb91efd748ea4e5732c7200",
+        "ggbot/README.md": "3e73b97f096a63c011a68a91aaabcd0944375aa420dd7f693f1c71b9a3d205ac",
+        "kenney/PROVENANCE.md": "d499f5777dbde5d8a3e22ec8a01acb5db5b3c2f12a7bf8f0e217d1f8190b113f"
+      },
+      "loose_prefix": "assets/game"
+    },
+    {
+      "id": "gpu-classpath",
+      "description": "Committed GPU UI, audio, original art and provenance",
+      "provenance": "docs/AUDIO_AUDIT_20261029.md; docs/PSX_UI_SKY_LIGHTING_IMPLEMENTATION.md",
+      "source_prefix": "gpu-client/src/main/resources",
+      "files": {
+        "audio/PROVENANCE.md": "90bc05748ca28ce81431112237e2467e9e99ee10c97661985b2c28c67b3d7581",
+        "audio/cold-unresolved-drone.mp3.part00": "4adab1c4c78fa35e33e1f19b798b939fe9720464b42f086675a09526fb421726",
+        "audio/cold-unresolved-drone.mp3.part01": "9407fd1816ad001836f6afe1f57b803dda4ed180be8e7803fe03f447509e8992",
+        "audio/cold-unresolved-drone.mp3.part02": "9863a5dab9be96bb8b93e4774ab94173c8197421380dc2fd9f55e6cf5554c31c",
+        "audio/cold-unresolved-drone.mp3.part03": "a1e2966984f2a8518b8544605f85251b5684a90020c63c91367eec1e93b98220",
+        "audio/cold-unresolved-drone.mp3.part04": "f09cdb8359fb3b3fb0a7220068913dab24ea9afec0919af48d0967376736b060",
+        "audio/cold-unresolved-drone.mp3.part05": "18ea0b79cd0dd6d2794144214025600de54306c96f296cf9755460cf57b9e6c7",
+        "audio/cold-unresolved-drone.mp3.part06": "07ced6320fa7f1071fd7fbab33df17f13e2246723f52d57c31843a4cdb431976",
+        "audio/cold-unresolved-drone.mp3.part07": "94681353daaa17d4e3957db28b85fd917f5c564677defdf5193827151ce364e7",
+        "audio/library/Bash.mp3": "72f20a922c9acb7f8c5d097205e284b3404fabeebbd352fb6f9a1fa4fbc5f50c",
+        "audio/library/Book_snap.wav": "7d6d8d46dd0e6d212efe8685d11eaf6215022eda82855e5b51c75eefd15ff12d",
+        "audio/library/Cathonk.wav": "9084d7a9954d6e07166cdf7a4c3fb746cb2bb2dd58ab2ac0ed2d4e73530b35e2",
+        "audio/library/Coins.wav": "a08a547e86e7a83bfbc0908dd5676152b980c9a971b8436a6d9f5c0bf4ec11ce",
+        "audio/library/Drawer.wav": "5d5d4094f114eefd0e2011f196734f7d0c6211d7d17ed118daffed2bad817ab5",
+        "audio/library/FLAME.mp3": "0e903bb1d026a3e4e57b970347c208c4cb452818abda4edbb900166cb93384d7",
+        "audio/library/Granade.wav": "8ac02fb98809bdf94b79e36ca3a9f884736b927d8752bb5d057c0fa4ac32f0b1",
+        "audio/library/LAS.mp3": "80b6a52899cfec59ccf6e53d09581b4324e05a8834713fd618d4a1c5db12bfd5",
+        "audio/library/Lightning-crackle.mp3": "f2a9580729dfce5509dc523c8fa9754a9c61705c152d2aa01f7193d50b2528be",
+        "audio/library/Metal_wonk.wav": "2b77b42136ba82fe4f848ce1dfca5d53c7edafc1f45c2aa068864a5fe60d57ce",
+        "audio/library/PROVENANCE.md": "b88dbcfb851e98b0091226ebda13d947ff0b1370e166a7c2a83569e2003dc7f0",
+        "audio/library/Plas.mp3": "0d332ade04b9201eaf5a18f4e47af027e81269f0ffd49d96af79325af0a095d1",
+        "audio/library/RELOAD.mp3": "3ac8dd779826fc4d6f54119ea47b8e793a89b7eb594713746b76f2eedcdc86cb",
+        "audio/library/Shifting_cloth.wav": "dc418c2e0706123af2030e84d4ded24758bc86e5970d6023ec1df06aeb7b61aa",
+        "audio/library/Shot.mp3": "c8d53da56fb34cf06717f9841d41f3426c1382d14d2cc2b63dfad1f603a78130",
+        "audio/library/Single_click.wav": "f1be494e01e5ecd988ba8ab94ba4e2ac7ecdf7a935ebedc45655fe4093ad758a",
+        "psx-ui/psx-horror-ui-free-assets.zip": "47193ece2bcc9b5f8193dfee6ff064e291cbbc0ae1582104a1d1fa8132535350",
+        "veil-original-art/pack01/README.md": "6c93551ec3bdbadf4734904f5337ac29efa952fc9c2c3053fe75ea8faed03988",
+        "veil-original-art/pack01/atlas.csv": "62db2851aaaf265e215393ae23190c44ed7e626f237a63bdb46cd778d1159e0b",
+        "veil-original-art/pack01/button-states-preview.png": "5e0a841529b83621b383f6e1953f021a42f86d82fb1775af16a62852707b811f",
+        "veil-original-art/pack01/folder-icons-preview.png": "0f3d58b132abe6f8a047c36fece0fab8fc5035a231dedfb51c7d48797f6e590b",
+        "veil-original-art/pack01/menu-icons-preview.png": "0ef8673661be36e048f79c12b7e00ea2d07e58961dd030d7120b0d8ab13287f7",
+        "veil-original-art/pack02/README.md": "9aeb3e093198c26bd2765c5acd3aa42a22a1938f0c6ddfeb88ae8ff45f3ed589",
+        "veil-original-art/pack02/file-ui.csv": "70e08863741010f21ee00e9226870163ffdc2eac6a9154af8e57916ed01e08b5",
+        "veil-original-art/pack02/file-ui.png": "0e0fbd8a2d1bf7653e41707e6c83ddddb3aea0625eee24e69eb3ad0df75fb76c",
+        "veil-original-art/pack02/malefic-veil-64.png": "95a243ce030a668cdd3a20abdbc6ca221220da321dc27dccd90412cf1ce4f8b8"
+      },
+      "jar_prefix": ""
+    },
+    {
+      "id": "arsenal-review-catalog",
+      "description": "Selects approved refined weapons at runtime",
+      "provenance": "docs/ARSENAL_IMPLEMENTATION.md",
+      "source_prefix": "data",
+      "files": {
+        "weapon-refinement-progress.json": "28b27e0d0aef6fa94162e45f248584e2c6a3b262fb9b547916d1d2c903d85686"
+      },
+      "jar_prefix": "data"
+    }
+  ]
+}

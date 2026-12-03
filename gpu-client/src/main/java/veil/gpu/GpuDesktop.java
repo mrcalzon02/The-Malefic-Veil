@@ -2,6 +2,9 @@ package veil.gpu;
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 import veil.MaleficVeil;
 
@@ -54,6 +57,22 @@ public final class GpuDesktop {
             "malefic-editor-gpu");
         thread.setDaemon(false);thread.start();
     }
+    private static void runEditorSmoke(long seed) throws IOException {
+        Path artifactRoot = Path.of("build/test-visuals/editor-kit-smoke").toAbsolutePath().normalize();
+        Files.createDirectories(artifactRoot);
+        Path run = Files.createTempDirectory(artifactRoot, "run-");
+        String key = "veil.editor.dir";
+        String previous = System.getProperty(key);
+        try {
+            System.setProperty(key, run.toString());
+            System.out.println("EDITOR_SMOKE_ARTIFACTS=" + run);
+            new Lwjgl3Application(GpuKenneyPreview.editorSmokeWorld(seed, run), config());
+        } finally {
+            if (previous == null) System.clearProperty(key);
+            else System.setProperty(key, previous);
+        }
+    }
+
     public static void main(String[] args)throws Exception{
         boolean smoke=false,gallery=false,playSmoke=false,editor=false,editorSmoke=false;
         boolean lanWaterSmoke=false;
@@ -83,9 +102,8 @@ public final class GpuDesktop {
             new Lwjgl3Application(new GpuFrontEnd(frontendSmoke,frontendFlowSmoke),config());
         }else if(editor||editorSmoke){
             if(city!='A')throw new IllegalArgumentException("Editor document currently targets City A");
-            if(editorSmoke)
-                System.setProperty("veil.editor.dir","build/test-visuals/editor-kit-smoke");
-            new Lwjgl3Application(GpuKenneyPreview.editableWorld(seed,editorSmoke),config());
+            if (editorSmoke) runEditorSmoke(seed);
+            else new Lwjgl3Application(GpuKenneyPreview.editableWorld(seed,false),config());
         }else if(lanWaterSmoke){
             // Saved host file -> two real TCP clients -> actual gameplay GPU.
             System.setProperty("veil.weather.mute","true");

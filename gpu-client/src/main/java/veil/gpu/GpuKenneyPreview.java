@@ -200,6 +200,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     private final MaleficVeil gameplay;
     private final boolean playSmoke;
     private final boolean editorMode,editorSmoke;
+    private java.nio.file.Path editorSmokeEvidence;
     private final boolean lanWaterSmoke=Boolean.getBoolean("veil.gpu.lanWaterSmoke");
     private int[] hostWaterDryPixels;
     private double hostWaterLevel;
@@ -340,6 +341,11 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     public static GpuKenneyPreview editableWorld(long seed,CityLayout.Version version,boolean smoke){
         GpuKenneyPreview view=new GpuKenneyPreview(seed,false,false,'A',null,false,true,smoke);
         view.layoutVersion=Objects.requireNonNull(version);
+        return view;
+    }
+    static GpuKenneyPreview editorSmokeWorld(long seed, java.nio.file.Path evidence) {
+        GpuKenneyPreview view = editableWorld(seed, true);
+        view.editorSmokeEvidence = Objects.requireNonNull(evidence);
         return view;
     }
     public static GpuKenneyPreview menuBackdrop(long seed){
@@ -544,6 +550,10 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             try{editorProject=new MaleficEditorProject(world);}
             catch(java.io.IOException failed){
                 throw new IllegalStateException("Cannot load authored scene layer",failed);
+            }
+            if (editorSmoke && (editorSmokeEvidence == null || !editorProject.placements().isEmpty()
+                    || !editorProject.waterDocument().placements().isEmpty())) {
+                throw new IllegalStateException("Editor smoke must start with a fresh geometry and water document");
             }
         }
         terrain=new GpuContinentTerrain(continental);
@@ -1708,8 +1718,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         Pixmap flipped=new Pixmap(renderWidth,HEIGHT,Pixmap.Format.RGBA8888);
         for(int row=0;row<HEIGHT;row++)for(int col=0;col<renderWidth;col++)
             flipped.drawPixel(col,HEIGHT-1-row,pixels.getPixel(col,row));
-        FileHandle destination=Gdx.files.absolute(
-            new java.io.File("build/test-visuals/"+filename).getAbsolutePath());
+        java.nio.file.Path captureRoot = editorSmoke
+            ? editorSmokeEvidence : java.nio.file.Path.of("build/test-visuals");
+        FileHandle destination = Gdx.files.absolute(captureRoot.resolve(filename).toAbsolutePath().toString());
         destination.parent().mkdirs();
         PixmapIO.writePNG(destination,flipped);
         Set<Integer> colors=new HashSet<>();

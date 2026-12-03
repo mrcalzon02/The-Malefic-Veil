@@ -2,6 +2,12 @@
 
 **Release policy.** Successful main-branch release builds publish an immutable GitHub prerelease named dev-<12-character commit>. Stable versions are not required during development. The release workflow compiles Java 17, runs gameplay/updater/economy tests, publishes the portable package and updater payload, then downloads the published assets again to verify their exact bytes.
 
+## Development candidates
+
+A manual desktop workflow run builds and validates the candidate and saves its artifacts. Set the `publish_release` input to publish a verified run as a development prerelease. The automatic main-branch prerelease flow keeps its existing behavior.
+
+`data/release-assets.json` pins the game assets required by the desktop package. The workflow checks the sources, stages the listed files, and verifies the asset bytes in both the portable and OTA archives. Published archives are checked again after download. The asset manifest lives under `assets/game` in the package to match the existing updater path contract.
+
 **Install on Windows.** The primary review-build download is **MaleficVeil-Setup-<commit>.exe** on https://github.com/mrcalzon02/The-Malefic-Veil/releases . This is a native Windows setup program produced by JDK 17 jpackage/WiX. It installs **The Malefic Veil** for the current user, bundles its own Java runtime (no separately installed Java required), adds Windows Start Menu and desktop shortcuts, permits choosing the destination, and registers an uninstaller. The shortcut launches a dedicated, non-updated Launcher.jar, which checks for published development releases **before** starting the game. Keeping this launcher separate prevents Windows locking MaleficVeil.jar during a game update. The installer build is gated by a bundled-runtime native launch and update check, then published and SHA-256 read back from GitHub.
 
 **Other platforms / internal payloads.** MaleficVeil-desktop-*.zip remains a portable package and can be launched with play-release.bat on Windows (Java 17+ separately required) or play-release.sh on Linux/macOS. It is NOT the intended Windows installer. MaleficVeil-<commit>.zip is the internal verified delta/full update payload, not a user installer.

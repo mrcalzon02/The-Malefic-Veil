@@ -77,8 +77,8 @@ The existing 132 × 132 City A district remains the detailed playable/source-kit
 
 The game's **Level Editor (Dev)** menu option now hosts the **existing** external
 `org.beckenburg.editor` module from *The Beckenburg Project*, published as
-`LevelEditorKit-Java17.jar` in release `beckenburg-v0.1.31`. The pinned
-binary SHA-256 is `5b75ada82ad71d128150b58f0ab74e0f0e18866968b216968c66940209e1252d`.
+`LevelEditorKit-Java17.jar` in release `beckenburg-v0.1.407`. The pinned
+binary SHA-256 is `39188caa401d687d65ae460741b60a1b5b6d469a3f36fe3898870bdfa348140e`.
 `tools/install-editor-kit.sh` fetches the independently published JAR, checks
 its exact bytes, and installs it into Maven's local cache before building the
 shaded GPU game. The Beckenburg editor implementation is **not copied or forked**.

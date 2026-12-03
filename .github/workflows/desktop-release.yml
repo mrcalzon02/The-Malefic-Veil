@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish this verified build as a development prerelease
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +34,11 @@ jobs:
           mkdir -p assets/game/ggbot
           curl -fL --retry 3 'https://opengameart.org/sites/default/files/psx_style_cars_by_ggbot_august2023.zip' -o assets/game/ggbot/psx-style-cars.zip
           echo 'db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4  assets/game/ggbot/psx-style-cars.zip' | sha256sum -c -
+      - name: Verify pinned release asset inputs
+        run: |
+          set -euo pipefail
+          python3 -B tools/test_release_assets.py
+          python3 -B tools/release_assets.py sources
       - name: Prepare Maven for GPU build
         uses: actions/setup-java@v4
         with:
@@ -152,18 +162,7 @@ jobs:
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          set -euo pipefail
-          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
-            timeout 150s java -jar build/package/MaleficVeil.jar \
-              --editor-smoke --seed=20261020 |
-              tee build/test-visuals/release-editor-kit.log
-          grep -q 'PASS EXTERNAL_EDITOR_KIT_GPU_IMPORT' \
-            build/test-visuals/release-editor-kit.log
-          grep -q 'PASS PSX_HORROR_UI_EDITOR_RENDER' \
-            build/test-visuals/release-editor-kit.log
-          test -s build/test-visuals/gpu-standalone-editor-live-viewport.png
-          test -s build/test-visuals/editor-kit-smoke/seed-20261020/city-A.properties
+        run: bash tools/verify_editor_smoke.sh build/package/MaleficVeil.jar build/test-visuals/release-editor-kit.log 1
       - name: Generate real Windows ICO from shaded game's original art
         run: |
           python3 tools/make_windows_icon.py build/package/MaleficVeil.jar build/package/TheMaleficVeil.ico
@@ -175,9 +174,9 @@ jobs:
           cp build/classes/veil/DesktopUpdater*.class build/bootstrap/veil/
           cp build/classes/veil/ReleaseCatalog*.class build/bootstrap/veil/
           jar cf build/package/updater.jar -C build/bootstrap .
-          mkdir -p build/package/assets
-          cp -R assets/game build/package/assets/
-          cp -R lib build/package/
+          python3 -B tools/release_assets.py stage --package build/package
+          mkdir -p build/package/lib
+          cp lib/shared-psx-weather-java17-v1.jar build/package/lib/
           cp play-release.bat play-release.sh build/package/
           chmod +x build/package/play-release.sh
           printf '%s\n' "$GITHUB_SHA" > build/package/version.txt
@@ -191,9 +190,25 @@ jobs:
           ! unzip -Z1 "MaleficVeil-${GITHUB_SHA:0:12}.zip" | grep -Fxq TheMaleficVeil.ico
           unzip -Z1 "MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip" | grep -Fxq TheMaleficVeil.ico
           unzip -tq "MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
+          python3 -B ../../tools/release_assets.py verify \
+            "MaleficVeil-${GITHUB_SHA:0:12}.zip" "MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
           sha256sum "MaleficVeil-${GITHUB_SHA:0:12}.zip" | awk '{print $1}' > checksum.txt
           printf 'version=%s\narchive=MaleficVeil-%s.zip\nsha256=%s\n' "$GITHUB_SHA" "${GITHUB_SHA:0:12}" "$(cat checksum.txt)" > update.properties
+      - name: Run the staged desktop payload from its own directory
+        working-directory: build/package
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
+            timeout 130s java -Dveil.weather.mute=true -jar MaleficVeil.jar --play-smoke |
+              tee ../test-visuals/release-portable-play.log
+          grep -q 'PASS GPU_LIVE_PLAY_REAL_GAME' ../test-visuals/release-portable-play.log
+          test -s build/test-visuals/gpu-live-play-shipped-client.png
+          cp build/test-visuals/gpu-live-play-shipped-client.png ../test-visuals/gpu-portable-play.png
       - name: Publish immutable release
+        if: github.event_name == 'push' || inputs.publish_release
         id: publish
         continue-on-error: true
         env:
@@ -228,6 +243,9 @@ jobs:
             cmp "build/package/$file" "build/release-readback/$file"
           done
           unzip -tq "build/release-readback/MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
+          python3 -B tools/release_assets.py verify \
+            "build/release-readback/MaleficVeil-${GITHUB_SHA:0:12}.zip" \
+            "build/release-readback/MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
           echo "Published prerelease and all downloaded assets verified"
       - name: Install newest published development update from live GitHub
         if: steps.publish.outcome == 'success'
@@ -287,7 +305,7 @@ jobs:
           test "$(cat build/previous-install/worlds/older-save/state.txt)" = retain-save-file
           echo "Existing release $PREVIOUS updated to $AFTER via installed updater: PASS"
       - name: Explain fallback when GitHub release writes are denied
-        if: steps.publish.outcome != 'success'
+        if: (github.event_name == 'push' || inputs.publish_release) && steps.publish.outcome != 'success'
         shell: bash
         run: |
           echo "::warning::GitHub Release API denied publication. The verified game ZIP remains available as a workflow artifact."
@@ -309,9 +327,10 @@ jobs:
             build/test-visuals/crafting-completion-catalog.csv
             build/test-visuals/release-frontend*.log
             build/test-visuals/release-live-gpu.log
+            build/test-visuals/release-portable-play.log
+            build/test-visuals/gpu-portable-play.png
             build/test-visuals/release-editor-kit.log
-            build/test-visuals/gpu-standalone-editor-live-viewport.png
-            build/test-visuals/editor-kit-smoke/seed-*/city-A.properties
+            build/test-visuals/editor-kit-smoke/run-*/**
           if-no-files-found: warn
 
   windows-review-installer:
@@ -455,6 +474,7 @@ jobs:
           } finally { $data.Dispose() }
           Write-Host "REAL WINDOWS INSTALLER CREATED: $name"
       - name: Publish installer and verify release download by SHA-256
+        if: github.event_name == 'push' || inputs.publish_release
         continue-on-error: true
         shell: pwsh
         env:

@@ -71,6 +71,7 @@ public final class NetLink implements AutoCloseable {
     private final PrintWriter writer;
     public final long seed;
     public final CityLayout.Version cityVersion;
+    private final HostCitySceneSelection cityScene;
     public final int id;
     public final ConcurrentHashMap<Integer,Remote> others=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,Car> cars=new ConcurrentHashMap<>();
@@ -149,23 +150,40 @@ public final class NetLink implements AutoCloseable {
     public volatile ArenaSystems.ConveyorInspection conveyorInspection;
     public volatile ArenaSystems.ProductionOverview productionOverview;
     private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed,
-                            CityLayout.Version cityVersion){}
+                            CityLayout.Version cityVersion,HostCitySceneSelection cityScene){}
     private static Greeting greet(Socket socket,String host,int port,boolean legacy)throws IOException{
         try{
             socket.setSoTimeout(4000);
             BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter writer=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true);
-            String hello=hbnet.Lines.read(reader,16384);String[] parts=hello==null?new String[0]:hello.split("\\|");
-            CityLayout.Version layout;
-            if(parts.length==4&&parts[0].equals("WELCOME")&&parts[3].equals("3"))
-                layout=CityLayout.Version.LEGACY;
-            else if(parts.length==5&&parts[0].equals("WELCOME")&&parts[3].equals("4"))
-                layout=CityLayout.Version.fromId(Integer.parseInt(parts[4]));
-            else throw hbnet.Hbnet.failure();
+            String hello=hbnet.Lines.read(reader,CitySceneWire.MAX_FRAME);
+            HostCitySceneSelection scene=null;
+            if(CitySceneWire.isOffer(hello)){
+                scene=CitySceneWire.read(hello);
+                var manifest=scene.manifest();
+                scene.validate(manifest.worldId(),new World(manifest.seed(),manifest.layout()));
+                writer.println(CitySceneWire.ack(scene.revision()));
+                if(writer.checkError())throw hbnet.Hbnet.failure();
+                hello=hbnet.Lines.read(reader,CitySceneWire.MAX_FRAME);
+            }
+            String[] parts=hello==null?new String[0]:hello.split("\\|",-1);
+            if(parts.length<4||!parts[0].equals("WELCOME"))throw hbnet.Hbnet.failure();
             int id=Integer.parseInt(parts[1]);long seed=Long.parseLong(parts[2]);
             if(id<1)throw hbnet.Hbnet.failure();
+            CityLayout.Version layout;
+            if(scene!=null&&parts.length==6&&parts[3].equals("5")){
+                layout=CityLayout.Version.fromId(Integer.parseInt(parts[4]));
+                if(!scene.revision().equals(parts[5])||scene.manifest().seed()!=seed||scene.manifest().layout()!=layout)
+                    throw hbnet.Hbnet.failure();
+            }else if(scene==null&&parts.length==4&&parts[3].equals("3")){
+                layout=CityLayout.Version.LEGACY;
+            }else if(scene==null&&parts.length==5&&parts[3].equals("4")){
+                layout=CityLayout.Version.fromId(Integer.parseInt(parts[4]));
+            }else throw hbnet.Hbnet.failure();
             if(legacy)writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
-            if(writer.checkError())throw hbnet.Hbnet.failure();socket.setSoTimeout(0);return new Greeting(reader,writer,id,seed,layout);
+            if(writer.checkError())throw hbnet.Hbnet.failure();
+            socket.setSoTimeout(0);
+            return new Greeting(reader,writer,id,seed,layout,scene);
         }catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
     }
     private void overflow(){connected=false;try{if(socket!=null)socket.close();}catch(IOException ignored){}}
@@ -177,6 +195,7 @@ public final class NetLink implements AutoCloseable {
         if(transport==null)try{socket.connect(new InetSocketAddress(hbnet.Hbnet.lanAddress(host),port),4000);}catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
         Greeting greeting=greet(socket,host,port,transport==null);
         BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();cityVersion=greeting.cityVersion();
+        cityScene=greeting.cityScene();
         waterReceiver=new HostWaterWire.Receiver(seed);
         send("CITY_FLOORS|1");
         Thread t=new Thread(()->{
@@ -588,7 +607,11 @@ public final class NetLink implements AutoCloseable {
     public void fieldCraft(int role){send("FIELD_CRAFT|"+role);}
     public void fieldThrow(int role){send("FIELD_THROW|"+role);}
     public void respawn(int index){send("RESPAWN|"+index);}
-    public void sceneReady(){send("SCENE_READY");}
+    public String citySceneRevision(){return cityScene==null?null:cityScene.revision();}
+    World createWorld(){
+        return cityScene==null?new World(seed,cityVersion):new World(seed,cityVersion,cityScene.edit());
+    }
+    public void sceneReady(){send(cityScene==null?"SCENE_READY":CitySceneWire.ready(cityScene.revision()));}
     public void useSupply(String item){send("CONSUME|"+item);}
     public void craftHand(String recipeId){send("CRAFT_HAND|"+recipeId);}
     public void craftFire(String recipeId){send("CRAFT_FIRE|"+recipeId);}

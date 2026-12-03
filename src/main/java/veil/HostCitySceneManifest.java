@@ -64,7 +64,12 @@ public record HostCitySceneManifest(UUID worldId, long seed, CityLayout.Version 
     public Resolved validate(WorldCreationConfig selected, World generated,
                              String reviewedEditorRevision) throws IOException {
         checkGeneratedWorld(selected, generated);
-        if (!worldId.equals(selected.worldId()) || seed != selected.seed() || layout != selected.cityLayout())
+        return validate(selected.worldId(), generated, reviewedEditorRevision);
+    }
+
+    Resolved validate(UUID selectedWorld, World generated, String reviewedEditorRevision) throws IOException {
+        if (!worldId.equals(selectedWorld) || generated == null || seed != generated.seed
+                || layout != generated.city.version())
             throw new IOException("Scene manifest belongs to a different saved world");
         if (!editorRevision.equals(reviewedEditorRevision))
             throw new IOException("Scene manifest does not match the reviewed editor revision");
@@ -247,7 +252,7 @@ public record HostCitySceneManifest(UUID worldId, long seed, CityLayout.Version 
         return hash != null && SHA256.matcher(hash).matches();
     }
 
-    private static String digest(byte[] bytes) {
+    static String digest(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException impossible) {

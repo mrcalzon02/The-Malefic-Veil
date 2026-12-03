@@ -82,6 +82,9 @@ public final class World {
     }
     public World(long seed) { this(seed, CityLayout.Version.LEGACY); }
     public World(long seed, CityLayout.Version cityVersion) {
+        this(seed, cityVersion, null);
+    }
+    public World(long seed, CityLayout.Version cityVersion, CityFacadeEdit edit) {
         this.seed=seed;
         city=CityLayout.generate(seed, cityVersion);
         city.copyInto(walls);
@@ -93,6 +96,7 @@ public final class World {
         var fixedDressing=UrbanDressing.generate(seed,city,spawns);
         cityTraversal=new CityTraversal(city,fixedDressing);
         generateUrbanProps(fixedDressing);
+        if (edit != null) edit.applyTo(this);
         Random r=new Random(seed^0x4D414C45464943L);
         for(int i=0;i<170;i++) {
             int kind=i%7;

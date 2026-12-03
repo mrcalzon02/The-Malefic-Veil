@@ -35,6 +35,21 @@ Commands are local standard-input console only, **not** network packets any clie
 
 The client creates a cryptographically random secret in `~/.malefic-veil/identities/` for each host:port, sends it to the LAN host, and uses the SHA-256-derived account identity for long-lived build ownership. Password-equivalent tokens must remain private; anyone capturing a raw AUTH token on the current plaintext transport could impersonate that account. Changing hostname spelling or port currently yields a different local identity; account migration is not implemented. Multiple clients running from the same local OS profile and targeting the same host:port share this token; in disposable LAN mode the duplicate becomes a guest, while the dedicated server rejects the second login.
 
+## Reviewed City A scene selection
+
+A named saved world can pin one reviewed upper-facade bay in
+`city-A.selection`. The host verifies the receipt against the saved world ID,
+seed, layout, and the generated City A recipe at startup. Restart the host
+after choosing or clearing a selection. An active host serves the snapshot it
+validated at startup.
+
+Selected worlds use protocol v5. The client reconstructs and checks the seeded
+plot, acknowledges the exact selection revision before the host creates a
+player, applies that edit while loading the map, and echoes the revision when
+ready. Clients on protocol v3 or v4 can still join worlds using the seeded city.
+The current selection keeps the generated ground and upper-floor traversal,
+including the safe ground position used when an upstairs player reconnects.
+
 ## Offline base vulnerability
 
 - Build ownership is bound to the hashed authenticated account ID, not the ephemeral socket player number.

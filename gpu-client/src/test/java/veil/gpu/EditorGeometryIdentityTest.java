@@ -6,10 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import veil.CityLayout;
+import veil.HostCitySceneManifest;
 import veil.World;
 import veil.WorldCreationConfig;
 
@@ -136,6 +139,70 @@ public final class EditorGeometryIdentityTest {
         System.out.println("PASS EDITOR_CITY_REVIEW_EXPORT saved document, exact seeded plot, stale selection refused");
     }
 
+    private static void testFacadeReviewActivation(World frontage, Path scratch) throws Exception {
+        var settings = named("Facade test " + UUID.randomUUID().toString().substring(0, 18),
+            CityLayout.Version.FRONTAGE);
+        settings.saveNew();
+        try {
+            var project = new MaleficEditorProject(frontage, settings);
+            var knownShop = new HostCitySceneManifest.PlotKey(6, 18, "2x2_safe_barricaded-shop");
+            var bay = project.facadeBays(knownShop).stream()
+                .filter(edit -> edit.side() == CityLayout.Side.NORTH && edit.bay() == 1)
+                .findFirst().orElseThrow();
+            var original = List.copyOf(frontage.urbanProps);
+            var decoration = project.add(MODEL, 4, 7, 0, 1, 0);
+            rejects(() -> project.prepareFacadeReview(bay), "Reviewed unsaved facade document");
+            project.save();
+            var review = project.prepareFacadeReview(bay);
+            Path archive = scratch.resolve("selected-facade.city-review.zip");
+            project.exportFacadeReview(archive, review);
+            byte[] archived = Files.readAllBytes(archive);
+            check(Arrays.equals(Files.readAllBytes(project.documentPath()),
+                CitySceneReviewBundle.read(archive).geometryDocument()), "Facade changed exact saved bytes");
+            check(project.readFacadeReview(archive).equals(review), "Review lost its actual facade choice");
+
+            Path plain = scratch.resolve("plot-without-facade.city-review.zip");
+            project.exportPlotReview(plain, project.preparePlotReview(knownShop));
+            rejects(() -> project.readFacadeReview(plain), "Ordinary plot review could be activated as facade");
+            rejects(() -> project.activateFacadeReview(archive, "0".repeat(64), null),
+                "Changed review was accepted after confirmation");
+            rejects(() -> project.activateFacadeReview(archive, review.revision(), "0".repeat(64)),
+                "Changed host selection was accepted after confirmation");
+            check(!Files.exists(project.facadeSelectionPath()), "Export or rejected activation selected a facade");
+
+            var other = new MaleficEditorProject(frontage, named("Another facade", CityLayout.Version.FRONTAGE));
+            other.add(MODEL, 4, 7, 0, 1, 0);
+            other.save();
+            rejects(() -> other.readFacadeReview(archive), "Same-seed world accepted a different editor's review");
+
+            project.activateFacadeReview(archive, review.revision(), null);
+            check(project.activeFacadeSelection().equals(review), "Activated facade was not persisted");
+            check(Arrays.equals(review.encode(), Files.readAllBytes(project.facadeSelectionPath())),
+                "Selected facade bytes differed from the checked review");
+            rejects(() -> project.activateFacadeReview(archive, review.revision(), null),
+                "Stale initial activation replaced an existing selection");
+
+            project.transform(decoration.id(), 6, 7, 0, 1, 0);
+            rejects(() -> project.readFacadeReview(archive), "Dirty geometry reused an old facade review");
+            project.save();
+            rejects(() -> project.activateFacadeReview(archive, review.revision(), review.revision()),
+                "Saved later geometry reused an old facade review");
+            rejects(() -> project.clearFacadeSelection("0".repeat(64)),
+                "Stale clear removed the active facade");
+            check(project.activeFacadeSelection().equals(review), "Stale operation changed the selection");
+            project.clearFacadeSelection(review.revision());
+            check(project.activeFacadeSelection() == null, "Reset did not restore seeded facade selection");
+            check(Arrays.equals(archived, Files.readAllBytes(archive)), "Activation or reset changed review ZIP");
+            check(frontage.urbanProps.equals(original), "Editor had an unexpected live world effect");
+            System.out.println("PASS EDITOR_FACADE_REVIEW exact bay, reviewed bytes, stale confirmation and reset");
+        } finally {
+            // Only the unique fixture created by saveNew is eligible for this cleanup.
+            try (var paths = Files.walk(settings.directory())) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+
     private static void testCompetingFirstSave(World world) throws Exception {
         WorldCreationConfig config = named("Race docks", CityLayout.Version.LEGACY);
         MaleficEditorProject left = new MaleficEditorProject(world, config);
@@ -180,6 +247,7 @@ public final class EditorGeometryIdentityTest {
             testLegacyImport(legacy);
             testCompetingFirstSave(legacy);
             testPlotReviewExport(frontage, scratch);
+            testFacadeReviewActivation(frontage, scratch);
             System.out.println("PASS EDITOR_GEOMETRY_IDENTITY same-seed isolation, explicit import, stale revisions and competing saves");
         } finally {
             if (previous == null) System.clearProperty("veil.editor.dir");

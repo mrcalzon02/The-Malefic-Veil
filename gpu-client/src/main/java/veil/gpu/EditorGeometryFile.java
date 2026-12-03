@@ -32,6 +32,7 @@ final class EditorGeometryFile {
     static final int ID_LIMIT = 10_000_000;
     static final int MAX_FILE_BYTES = 2_097_152;
     private static final String FORMAT = "2";
+    private static final String LOCK_NAME = "city-A.geometry.lock";
     private final Path path;
     private final Path legacy;
     private final EditorSceneIdentity identity;
@@ -202,6 +203,20 @@ final class EditorGeometryFile {
         }
     }
 
+    @FunctionalInterface
+    interface SavedReviewUse { void apply(byte[] exactGeometry) throws IOException; }
+
+    /** Hold the ordinary editor save lock until the caller finishes its explicit selection. */
+    void useSavedReview(String expectedRevision, SavedReviewUse use) throws IOException {
+        synchronized (EditorGeometryFile.class) {
+            try (FileChannel channel = FileChannel.open(path.resolveSibling(LOCK_NAME),
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                 FileLock lock = channel.lock()) {
+                use.apply(reviewBytes(expectedRevision));
+            }
+        }
+    }
+
     /** Bundle decoding verifies canonical bytes even without a live palette. */
     static void verifyReviewBytes(byte[] bytes, EditorSceneIdentity identity, String expectedRevision)
             throws IOException {
@@ -234,8 +249,9 @@ final class EditorGeometryFile {
         validate(data);
         synchronized (EditorGeometryFile.class) {
             Files.createDirectories(path.getParent());
-            Path lockPath = path.resolveSibling("city-A.geometry.lock");
-            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            Path lockPath = path.resolveSibling(LOCK_NAME);
+            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                  FileLock lock = channel.lock()) {
                 Document onDisk = read();
                 String diskRevision = onDisk == null ? null : onDisk.revision();

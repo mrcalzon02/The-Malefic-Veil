@@ -23,6 +23,8 @@ public final class LanServer implements AutoCloseable {
     private final long startup=System.currentTimeMillis();
     private final ConcurrentMap<Integer,Peer> connections=new ConcurrentHashMap<>();
     public final ArenaSystems match;
+    private final HostCitySceneSelection cityScene;
+    private final String citySceneOffer;
     /** Read-only world-water geometry, loaded from this host's saved world directory. */
     public final HostWorldWater authoredWater;
     public final ContinentSectors continentSectors;
@@ -70,21 +72,32 @@ public final class LanServer implements AutoCloseable {
         dataDirectory=saveDir;
         int playerLimit=32;
         CityLayout.Version cityVersion=CityLayout.Version.LEGACY;
+        WorldCreationConfig creation=null;
         if(saveDir!=null&&Files.exists(saveDir.resolve("world.properties"))){
-            WorldCreationConfig creation=WorldCreationConfig.load(saveDir);
+            creation=WorldCreationConfig.load(saveDir);
             if(creation.seed()!=seed||creation.hardcore()!=hardcore||
                 creation.aiPopulation()!=aiSettings.count())
                 throw new IOException("World rules differ from persisted creation settings");
             playerLimit=creation.maxPlayers();
             cityVersion=creation.cityLayout();
         }
+        if(creation==null&&saveDir!=null&&Files.exists(
+            saveDir.resolve(HostCitySceneSelection.FILE_NAME),LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("A selected City A scene requires a named saved world");
+        cityScene=creation==null?null:HostCitySceneSelection.load(creation);
+        World world=new World(seed,cityVersion);
+        if(cityScene!=null){
+            cityScene.validate(creation,world);
+            world=new World(seed,cityVersion,cityScene.edit());
+        }
+        citySceneOffer=cityScene==null?null:CitySceneWire.offer(cityScene);
         connectionSlots=new Semaphore(playerLimit);
         // Bot accounts/groups/claims are durable identities. Changing roster
         // numbers or factions at restart requires an explicit migration.
         HostAiSettings.Rules boundAI=HostAiSettings.bind(saveDir,aiSettings);
         boolean active=HostRules.bind(saveDir,hardcore);
         moderation=saveDir==null?null:new HostModeration(saveDir);
-        match=new ArenaSystems(seed,active,cityVersion);
+        match=new ArenaSystems(world,active);
         authoredWater=new HostWorldWater(saveDir,seed);
         ContinentLayout continent=match.world.continent();
         continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
@@ -363,28 +376,42 @@ public final class LanServer implements AutoCloseable {
             peer.send("FIELD|"+f.id()+"|"+f.blueprint()+"|"+f.x()+"|"+f.y()+"|"+
                 f.z()+"|"+f.hp()+"|"+f.remainingMs()+"|"+(f.flying()?1:0));
     }
+    private void verifyCityScene(Socket socket,BufferedReader in,PrintWriter out)throws IOException{
+        if(cityScene==null)return;
+        socket.setSoTimeout(CitySceneWire.ACK_TIMEOUT_MS);
+        out.println(citySceneOffer);
+        if(out.checkError()||!CitySceneWire.ack(cityScene.revision()).equals(
+                hbnet.Lines.read(in,CitySceneWire.ACK_LIMIT)))
+            throw new IOException("Client did not accept the exact selected-city scene");
+        socket.setSoTimeout(30000);
+    }
     private void serve(Socket socket){
         Peer peer=new Peer();peer.id=id();peer.socket=socket;
         peer.connectionWorker=Thread.currentThread();
+        boolean joined=false;
         try(socket;
             BufferedReader in=new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter out=new PrintWriter(new OutputStreamWriter(socket.getOutputStream()),true)){
             socket.setSoTimeout(30000);
             if(secureTransport==null&&!hbnet.Hbnet.trustedLan(socket.getInetAddress()))return;
             String signer=secureTransport==null?null:secureTransport.admit(socket,"malefic-veil");
+            String transportAccount=signer==null?null:"acct_"+signer;
+            if(transportAccount!=null&&moderation!=null&&!moderation.permitted(transportAccount))return;
+            verifyCityScene(socket,in,out);
             peer.out=out;
             peer.outbound=new LanOutbox(out,socket);
             ArenaSystems.Player actor=match.join(peer.id);
-            if(signer!=null){
-                String account="acct_"+signer;
-                if((moderation!=null&&!moderation.permitted(account))||!match.assignAccount(peer.id,account))return;
+            joined=true;
+            if(transportAccount!=null){
+                if(!match.assignAccount(peer.id,transportAccount))return;
                 peer.authenticated=true;
             }
             match.beginLoading(peer.id);
             CityLayout.Version layout=match.world.city.version();
-            String protocol=layout==CityLayout.Version.LEGACY?"3":"4|"+layout.id();
+            String protocol=cityScene!=null?"5|"+layout.id()+"|"+cityScene.revision():
+                layout==CityLayout.Version.LEGACY?"3":"4|"+layout.id();
             peer.send("WELCOME|"+peer.id+"|"+match.world.seed+"|"+protocol);
-            if(signer!=null)peer.send("AUTH_OK|acct_"+signer);
+            if(transportAccount!=null)peer.send("AUTH_OK|"+transportAccount);
             peer.send("SERVER_MODE|"+(match.hardcore?"HARDCORE":"NORMAL"));
             peer.send(weatherPacket());
             // Snapshot is captured from this host's validated, persisted world.
@@ -540,7 +567,9 @@ public final class LanServer implements AutoCloseable {
                             if(ok&&dataDirectory!=null)saveAll();
                         }
                         case "SCENE_READY" -> {
-                            if(s.length!=1)continue;
+                            if(cityScene==null){
+                                if(s.length!=1)continue;
+                            }else if(!CitySceneWire.ready(cityScene.revision()).equals(line))return;
                             boolean admitted=match.sceneReady(peer.id);
                             peer.send("SCENE_READY_RESULT|"+(admitted?"OK":"IGNORED"));
                         }
@@ -942,9 +971,11 @@ public final class LanServer implements AutoCloseable {
         }finally{
             if(peer.outbound!=null)peer.outbound.close();
             if(peer.authenticated) audit("logout id="+peer.id);
-            connections.remove(peer.id);
-            match.leave(peer.id);
-            broadcast("LEFT|"+peer.id,-1);
+            if(joined){
+                connections.remove(peer.id);
+                match.leave(peer.id);
+                broadcast("LEFT|"+peer.id,-1);
+            }
         }
     }
     private void audit(String event){
@@ -952,6 +983,7 @@ public final class LanServer implements AutoCloseable {
         catch(IOException ex){System.err.println("Audit write failed: "+ex);}
     }
     public int port(){return listener.getLocalPort();}
+    public String citySceneRevision(){return cityScene==null?null:cityScene.revision();}
     public String status(){
         return "mode="+(match.hardcore?"HARDCORE":"NORMAL")+
             " uptime="+((System.currentTimeMillis()-startup)/1000)+"s"+

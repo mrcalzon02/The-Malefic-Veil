@@ -11,10 +11,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import veil.CityFacadeEdit;
 import veil.CityLayout;
 import veil.HostCitySceneManifest;
+import veil.HostCitySceneSelection;
 import veil.World;
 import veil.WorldCreationConfig;
 
@@ -60,6 +63,7 @@ public final class CitySceneReviewBundleTest {
         byte[] canonical = Files.readAllBytes(file);
         var decoded = CitySceneReviewBundle.read(file);
         require(decoded.manifest().equals(manifest), "Manifest did not round-trip");
+        require(decoded.selection() == null, "An ordinary seeded review gained a facade selection");
         require(Arrays.equals(decoded.geometryDocument(), raw), "Geometry did not round-trip exactly");
         decoded.geometryDocument()[0] = 0;
         require(Arrays.equals(decoded.geometryDocument(), raw), "Bundle shares mutable geometry bytes");
@@ -88,6 +92,20 @@ public final class CitySceneReviewBundleTest {
             new HostCitySceneManifest.PlotKey(18, 4, "2x2_resource_freight-terminal"), revision);
         reject("different file already occupies", () -> CitySceneReviewBundle.write(file, warehouse, raw));
         require(Arrays.equals(canonical, Files.readAllBytes(file)), "Conflicting valid export replaced the bundle");
+        var facade = HostCitySceneSelection.prepare(rules, world, manifest,
+            CityFacadeEdit.allowedBays(world, SHOP).get(0));
+        Path facadeArchive = scratch.resolve("facade.zip");
+        CitySceneReviewBundle.writeFacade(facadeArchive, facade, raw);
+        var loaded = CitySceneReviewBundle.read(facadeArchive);
+        require(facade.equals(loaded.selection()) && Arrays.equals(raw, loaded.geometryDocument()),
+            "Facade review did not preserve exact geometry and typed choice");
+        var inconsistent = scratch.resolve("inconsistent-facade.zip");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(inconsistent))) {
+            stored(zip, CitySceneReviewBundle.MANIFEST_NAME, warehouse.encode());
+            stored(zip, CitySceneReviewBundle.GEOMETRY_NAME, raw);
+            stored(zip, HostCitySceneSelection.FILE_NAME, facade.encode());
+        }
+        reject("manifest does not match", () -> CitySceneReviewBundle.read(inconsistent));
 
         var foreign = new HostCitySceneManifest(UUID.randomUUID(), SEED, LAYOUT, SHOP, revision,
             manifest.recipeRevision());
@@ -104,7 +122,7 @@ public final class CitySceneReviewBundleTest {
         Path bad = scratch.resolve("bad.zip");
         Files.write(bad, Arrays.copyOf(canonical, canonical.length - 8));
         reject("ZIP is not canonical", () -> CitySceneReviewBundle.read(bad));
-        Files.write(bad, new byte[EditorGeometryFile.MAX_FILE_BYTES + 2000]);
+        Files.write(bad, new byte[EditorGeometryFile.MAX_FILE_BYTES + 4096]);
         reject("oversized", () -> CitySceneReviewBundle.read(bad));
 
         // Valid payloads under the wrong names or different ZIP method are not the review format.
@@ -125,6 +143,18 @@ public final class CitySceneReviewBundleTest {
             require(files.noneMatch(path -> path.getFileName().toString().endsWith(".tmp")),
                 "Export leaked a temporary file");
         }
+    }
+
+    private static void stored(ZipOutputStream zip, String name, byte[] bytes) throws IOException {
+        CRC32 checksum = new CRC32();
+        checksum.update(bytes);
+        ZipEntry entry = new ZipEntry(name);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(bytes.length);
+        entry.setCrc(checksum.getValue());
+        zip.putNextEntry(entry);
+        zip.write(bytes);
+        zip.closeEntry();
     }
 
     public static void main(String[] args) throws IOException {

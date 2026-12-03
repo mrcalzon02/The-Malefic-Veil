@@ -784,7 +784,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         this.window=window;this.net=net;this.archetype=archetype;
         localHost=net==null?new ArenaSystems(seed):null;
         // Never simulate a different solo map than the authoritative host map.
-        world=localHost==null?new World(seed,net.cityVersion):localHost.world;
+        world=localHost==null?net.createWorld():localHost.world;
         vista=new ContinentVista(world);
         localVehicles=localHost==null?new Vehicles(world):localHost.vehicles;
         localCargo=localHost==null?new CargoHaulage(world,localVehicles):localHost.cargo;
@@ -794,7 +794,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             // guest keys may not own/operate wilderness camp freight.
             localHost.assignAccount(1,"acct_"+PlayerIdentity.sha256("solo:"+seed));
         }
-        arsenalVisualHost=localHost==null?new ArenaSystems(seed,false,net.cityVersion):localHost;
+        arsenalVisualHost=localHost==null?new ArenaSystems(world,false):localHost;
         localHarvesting=net==null?new WorldHarvesting(world):null;
         try{weather=new VeilWeather(seed,java.nio.file.Path.of("."));}
         catch(java.io.IOException ex){throw new IllegalStateException("Pinned shared weather library missing",ex);}

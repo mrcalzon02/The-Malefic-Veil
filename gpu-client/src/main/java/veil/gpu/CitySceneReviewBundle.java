@@ -20,6 +20,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import veil.HostCitySceneManifest;
+import veil.HostCitySceneSelection;
 
 /** Exact local review artifact, separate from host selection and install. */
 final class CitySceneReviewBundle {
@@ -27,10 +28,11 @@ final class CitySceneReviewBundle {
     static final String GEOMETRY_NAME = "city-A.properties";
     private static final String LOCK_NAME = ".city-scene-review.lock";
     private static final int MANIFEST_LIMIT = 512;
-    private static final int ARCHIVE_LIMIT = EditorGeometryFile.MAX_FILE_BYTES + MANIFEST_LIMIT + 1024;
+    private static final int ARCHIVE_LIMIT = EditorGeometryFile.MAX_FILE_BYTES + MANIFEST_LIMIT
+        + HostCitySceneSelection.MAX_BYTES + 1024;
     private static final LocalDateTime ENTRY_TIME = LocalDateTime.of(2000, 1, 1, 0, 0);
 
-    record Bundle(HostCitySceneManifest manifest, byte[] geometryDocument) {
+    record Bundle(HostCitySceneManifest manifest, byte[] geometryDocument, HostCitySceneSelection selection) {
         Bundle {
             Objects.requireNonNull(manifest);
             geometryDocument = geometryDocument.clone();
@@ -48,9 +50,15 @@ final class CitySceneReviewBundle {
         try (var zip = new ZipInputStream(input)) {
             byte[] manifestBytes = entry(zip, MANIFEST_NAME, MANIFEST_LIMIT);
             byte[] geometry = entry(zip, GEOMETRY_NAME, EditorGeometryFile.MAX_FILE_BYTES);
-            if (zip.getNextEntry() != null) throw new IOException("Unexpected entry in City A review ZIP");
+            HostCitySceneSelection selection = null;
+            var optional = zip.getNextEntry();
+            if (optional != null) {
+                selection = HostCitySceneSelection.read(entry(zip, optional,
+                    HostCitySceneSelection.FILE_NAME, HostCitySceneSelection.MAX_BYTES));
+                if (zip.getNextEntry() != null) throw new IOException("Unexpected entry in City A review ZIP");
+            }
             var manifest = HostCitySceneManifest.read(new ByteArrayInputStream(manifestBytes));
-            bundle = checked(manifest, geometry);
+            bundle = checked(manifest, geometry, selection);
         } catch (IllegalArgumentException malformed) {
             throw new IOException("Malformed City A review ZIP", malformed);
         }
@@ -61,9 +69,19 @@ final class CitySceneReviewBundle {
         return bundle;
     }
 
-    static synchronized void write(Path selected, HostCitySceneManifest manifest,
-                                   byte[] geometryDocument) throws IOException {
-        byte[] archive = encode(checked(manifest, geometryDocument));
+    static void write(Path selected, HostCitySceneManifest manifest,
+                      byte[] geometryDocument) throws IOException {
+        writeArchive(selected, checked(manifest, geometryDocument, null));
+    }
+
+    static void writeFacade(Path selected, HostCitySceneSelection selection,
+                            byte[] geometryDocument) throws IOException {
+        if (selection == null) throw new IOException("No City A facade review selection");
+        writeArchive(selected, checked(selection.manifest(), geometryDocument, selection));
+    }
+
+    private static synchronized void writeArchive(Path selected, Bundle bundle) throws IOException {
+        byte[] archive = encode(bundle);
         Path target = selected.toAbsolutePath().normalize();
         Path parent = target.getParent();
         if (parent == null || LOCK_NAME.equalsIgnoreCase(target.getFileName().toString()))
@@ -94,10 +112,13 @@ final class CitySceneReviewBundle {
         }
     }
 
-    private static Bundle checked(HostCitySceneManifest manifest, byte[] geometry) throws IOException {
+    private static Bundle checked(HostCitySceneManifest manifest, byte[] geometry,
+                                  HostCitySceneSelection selection) throws IOException {
         if (manifest == null || geometry == null || geometry.length > EditorGeometryFile.MAX_FILE_BYTES)
             throw new IOException("Missing or oversized City A review document");
-        Bundle bundle = new Bundle(manifest, geometry);
+        if (selection != null && !manifest.equals(selection.manifest()))
+            throw new IOException("City A review manifest does not match its facade selection");
+        Bundle bundle = new Bundle(manifest, geometry, selection);
         var identity = new EditorSceneIdentity(manifest.worldId(), manifest.seed(), manifest.layout(), true);
         EditorGeometryFile.verifyReviewBytes(bundle.geometryDocument, identity, manifest.editorRevision());
         return bundle;
@@ -108,6 +129,8 @@ final class CitySceneReviewBundle {
         try (var zip = new ZipOutputStream(bytes)) {
             addEntry(zip, MANIFEST_NAME, bundle.manifest.encode());
             addEntry(zip, GEOMETRY_NAME, bundle.geometryDocument);
+            if (bundle.selection() != null)
+                addEntry(zip, HostCitySceneSelection.FILE_NAME, bundle.selection().encode());
         }
         if (bytes.size() > ARCHIVE_LIMIT) throw new IOException("City A review ZIP exceeds its size limit");
         return bytes.toByteArray();
@@ -128,7 +151,11 @@ final class CitySceneReviewBundle {
     }
 
     private static byte[] entry(ZipInputStream zip, String expected, int limit) throws IOException {
-        ZipEntry found = zip.getNextEntry();
+        return entry(zip, zip.getNextEntry(), expected, limit);
+    }
+
+    private static byte[] entry(ZipInputStream zip, ZipEntry found, String expected, int limit)
+            throws IOException {
         if (found == null || !expected.equals(found.getName()))
             throw new IOException("Expected City A review ZIP entry: " + expected);
         long size = found.getSize();

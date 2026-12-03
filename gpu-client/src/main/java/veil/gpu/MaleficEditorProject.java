@@ -6,8 +6,10 @@ import dev.mrcalzon.water.WaterEditorModel;
 import dev.mrcalzon.water.WaterPlacement;
 import veil.CityEditorParts;
 import veil.CityEditorPilot;
+import veil.CityFacadeEdit;
 import veil.GGBotCarPack;
 import veil.HostCitySceneManifest;
+import veil.HostCitySceneSelection;
 import veil.KenneyAssetPack;
 import veil.UrbanScene;
 import veil.World;
@@ -298,6 +300,73 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         var saved=savedGeometryForReview();
         review.validate(worldSettings,generatedWorld,saved.revision());
         CitySceneReviewBundle.write(file,review,geometry.reviewBytes(saved.revision()));
+    }
+
+    public List<CityFacadeEdit> facadeBays(HostCitySceneManifest.PlotKey plot) {
+        return worldSettings == null ? List.of() : CityFacadeEdit.allowedBays(generatedWorld, plot);
+    }
+
+    public synchronized HostCitySceneSelection prepareFacadeReview(CityFacadeEdit edit) throws IOException {
+        if (edit == null) throw new IOException("Choose an eligible City A facade bay");
+        var saved = savedGeometryForReview();
+        var manifest = HostCitySceneManifest.prepare(worldSettings, generatedWorld, edit.plot(), saved.revision());
+        return HostCitySceneSelection.prepare(worldSettings, generatedWorld, manifest, edit);
+    }
+
+    private void validateFacadeReview(HostCitySceneSelection expected, String savedRevision) throws IOException {
+        if (expected == null) throw new IOException("Choose a City A facade review");
+        if (!expected.manifest().editorRevision().equals(savedRevision))
+            throw new IOException("This facade review is for a different saved geometry revision");
+        expected.validate(worldSettings, generatedWorld);
+    }
+
+    public synchronized void exportFacadeReview(Path file, HostCitySceneSelection expected) throws IOException {
+        var saved = savedGeometryForReview();
+        validateFacadeReview(expected, saved.revision());
+        CitySceneReviewBundle.writeFacade(file, expected, geometry.reviewBytes(saved.revision()));
+    }
+
+    public synchronized HostCitySceneSelection readFacadeReview(Path file) throws IOException {
+        var saved = savedGeometryForReview();
+        return readFacadeReview(file, saved.revision(), geometry.reviewBytes(saved.revision()));
+    }
+
+    private HostCitySceneSelection readFacadeReview(Path file, String revision, byte[] exactGeometry)
+            throws IOException {
+        var bundle = CitySceneReviewBundle.read(file);
+        if (bundle.selection() == null)
+            throw new IOException("This review has no facade replacement. Export a facade review first.");
+        if (!Arrays.equals(exactGeometry, bundle.geometryDocument()))
+            throw new IOException("Saved editor geometry differs from this facade review");
+        validateFacadeReview(bundle.selection(), revision);
+        return bundle.selection();
+    }
+
+    public HostCitySceneSelection activeFacadeSelection() throws IOException {
+        if (worldSettings == null) throw new IOException("Open a named saved world to select a facade review.");
+        return HostCitySceneSelection.load(worldSettings);
+    }
+
+    public Path facadeSelectionPath() throws IOException {
+        if (worldSettings == null) throw new IOException("Open a named saved world to select a facade review.");
+        return worldSettings.directory().resolve(HostCitySceneSelection.FILE_NAME);
+    }
+
+    /** Repeat the review checks at commit time in case the file or scene changed during confirmation. */
+    public synchronized void activateFacadeReview(Path file, String confirmedReviewRevision,
+                                                  String expectedActiveRevision) throws IOException {
+        var saved = savedGeometryForReview();
+        geometry.useSavedReview(saved.revision(), exactGeometry -> {
+            var review = readFacadeReview(file, saved.revision(), exactGeometry);
+            if (!review.revision().equals(confirmedReviewRevision))
+                throw new IOException("Facade review changed after confirmation. Reopen it before selecting.");
+            review.activate(worldSettings, generatedWorld, expectedActiveRevision);
+        });
+    }
+
+    public synchronized void clearFacadeSelection(String expectedActiveRevision) throws IOException {
+        if (worldSettings == null) throw new IOException("Open a named saved world to reset its City A facade.");
+        HostCitySceneSelection.clear(worldSettings, expectedActiveRevision);
     }
 
     /** Import a copied, seed-only v1 snapshot into an unused target after explicit user action. */

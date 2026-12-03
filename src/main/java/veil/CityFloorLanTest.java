@@ -1,7 +1,13 @@
 package veil;
 
 import hbnet.Hbnet;
+import hbnet.Lines;
 import hbnet.Setup;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -17,6 +23,8 @@ public final class CityFloorLanTest {
     private static final double LANDING = .31;
     private static final double STEP = .125;
     private static final int FLOOR = CityLayout.SECTION;
+    private static final HostCitySceneManifest.PlotKey SHOP =
+        new HostCitySceneManifest.PlotKey(6, 18, "2x2_safe_barricaded-shop");
 
     private static void check(boolean passed, String detail) {
         if (!passed) throw new AssertionError(detail);
@@ -102,26 +110,68 @@ public final class CityFloorLanTest {
         return hit;
     }
 
-    private static void connectReady(NetLink client, CharacterRoster.Faction faction)
-            throws InterruptedException {
+    private static void connectReady(LanServer host, NetLink client, CharacterRoster.Faction faction,
+            HostCitySceneSelection scene, World baseline) throws InterruptedException {
         until(() -> client.accountKey() != null && client.cityFloors() && client.self() != null,
             "authenticated client and negotiated City A floors");
         check(client.seed == SEED && client.cityVersion == CityLayout.Version.FRONTAGE,
             "Wrong city layout in the LAN handshake");
+        check(scene.revision().equals(client.citySceneRevision())
+            && scene.revision().equals(host.citySceneRevision()), "Client and host picked different scene revisions");
+        var generated = client.createWorld();
+        check(generated.urbanProps.equals(host.match.world.urbanProps)
+            && !generated.urbanProps.equals(baseline.urbanProps), "The negotiated edit is missing from gameplay");
+        check(generated.cityTraversal.rooms().equals(baseline.cityTraversal.rooms())
+            && generated.cityTraversal.stairs().equals(baseline.cityTraversal.stairs()),
+            "The shape-preserving facade unexpectedly changed traversal");
         client.selectFaction(faction);
         until(() -> client.faction().equals(faction.name()), "faction admission");
         client.sceneReady();
+        until(() -> host.match.player(client.id).ready, "revision-bound scene ready");
+    }
+
+    private static void rejectedHandshake(LanServer host, Hbnet.Client transport,
+            HostCitySceneSelection scene, String answer, boolean validAck) throws Exception {
+        try (var socket = transport.connect("127.0.0.1", host.port());
+             var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+             var out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.US_ASCII)) {
+            socket.setSoTimeout(4000);
+            String offered = Lines.read(in, CitySceneWire.MAX_FRAME);
+            check(CitySceneWire.read(offered).equals(scene) && host.match.roster().isEmpty(),
+                "Server admitted a player before its scene acknowledgment");
+            if (validAck) {
+                out.println(CitySceneWire.ack(scene.revision()));
+                String welcome = Lines.read(in, CitySceneWire.MAX_FRAME);
+                check(welcome != null && welcome.startsWith("WELCOME|") && welcome.endsWith("|" + scene.revision()),
+                    "Valid acknowledgment did not reach selected-world WELCOME");
+            }
+            out.println(answer);
+            for (String line; (line = Lines.read(in, 16384)) != null; ) {
+                check(validAck && !line.startsWith("SCENE_READY_RESULT|OK"), "Rejected scene reached world admission");
+            }
+            until(() -> host.match.roster().isEmpty(), "rejected scene handshake released its player seat");
+        }
+    }
+
+    private static void refuseTamperedOffer(HostCitySceneSelection scene) throws IOException {
+        String changed = CitySceneWire.offer(scene).replace(scene.revision(), "0".repeat(64));
+        try {
+            CitySceneWire.read(changed);
+            throw new AssertionError("Accepted a different offered scene revision");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("revision mismatch"), "Unexpected wire proof failure");
+        }
     }
 
     private static void test(WorldCreationConfig settings, Hbnet.Server tls,
-            Hbnet.Client first, Hbnet.Client second) throws Exception {
+            Hbnet.Client first, Hbnet.Client second, HostCitySceneSelection scene, World baseline) throws Exception {
         String account;
         SeededCityBaselineTest.Point resume;
         try (var host = new LanServer(0, SEED, settings.directory(), false, HostAiSettings.defaults(), tls);
              var left = new NetLink("127.0.0.1", host.port(), first);
              var right = new NetLink("127.0.0.1", host.port(), second)) {
-            connectReady(left, CharacterRoster.Faction.THE_UNRAVELED);
-            connectReady(right, CharacterRoster.Faction.THE_PENITENT);
+            connectReady(host, left, CharacterRoster.Faction.THE_UNRAVELED, scene, baseline);
+            connectReady(host, right, CharacterRoster.Faction.THE_PENITENT, scene, baseline);
             account = left.accountKey();
             check(!account.equals(right.accountKey()), "Two sockets shared one character");
 
@@ -182,7 +232,7 @@ public final class CityFloorLanTest {
         }
         try (var host = new LanServer(0, SEED, settings.directory(), false, HostAiSettings.defaults(), tls);
              var reopened = new NetLink("127.0.0.1", host.port(), first)) {
-            connectReady(reopened, CharacterRoster.Faction.THE_UNRAVELED);
+            connectReady(host, reopened, CharacterRoster.Faction.THE_UNRAVELED, scene, baseline);
             check(account.equals(reopened.accountKey()), "Restart did not recover the original account");
             until(() -> {
                 var pose = reopened.self();
@@ -211,7 +261,21 @@ public final class CityFloorLanTest {
             try {
                 settings.saveNew();
                 try {
-                    test(settings, tls, first, second);
+                    World baseline = new World(SEED, settings.cityLayout());
+                    var review = HostCitySceneManifest.prepare(settings, baseline, SHOP, "1".repeat(64));
+                    var bay = CityFacadeEdit.allowedBays(baseline, SHOP).stream()
+                        .filter(edit -> edit.side() == CityLayout.Side.NORTH && edit.bay() == 1)
+                        .findFirst().orElseThrow();
+                    var scene = HostCitySceneSelection.prepare(settings, baseline, review, bay);
+                    scene.activate(settings, baseline, null);
+                    refuseTamperedOffer(scene);
+                    try (var host = new LanServer(0, SEED, settings.directory(), false, HostAiSettings.defaults(), tls)) {
+                        String wrongRevision = "0".repeat(64);
+                        rejectedHandshake(host, first, scene, "CITY_FLOORS|1", false);
+                        rejectedHandshake(host, first, scene, CitySceneWire.ack(wrongRevision), false);
+                        rejectedHandshake(host, first, scene, CitySceneWire.ready(wrongRevision), true);
+                    }
+                    test(settings, tls, first, second, scene, baseline);
                 } finally {
                     deleteFixture(settings.directory());
                 }
@@ -223,6 +287,6 @@ public final class CityFloorLanTest {
         } finally {
             deleteFixture(network);
         }
-        System.out.println("PASS CityFloorLanTest: two authenticated clients, shared stair and upper-room hit, cross-floor miss, durable ground resume");
+        System.out.println("PASS CityFloorLanTest: two authenticated clients, exact scene revision and facade, rejected stale or unsupported joins, shared stair, upper-room hit, cross-floor miss, durable ground resume");
     }
 }

@@ -66,7 +66,7 @@ final class CityStructures {
         var stairs = traversal.stairs(plot);
         if (rooms.isEmpty()) return;
         int front = CityTraversal.frontage(city, plot);
-        long choice = World.mix(city.seed() ^ ((long)x0 << 32) ^ y0);
+        long choice = upperWallChoice(city, plot);
         for (int level = 0; level < rooms.size(); level++) {
             var room = rooms.get(level);
             var above = level + 1 < rooms.size() ? rooms.get(level + 1) : null;
@@ -152,22 +152,54 @@ final class CityStructures {
         result.add(new World.UrbanProp(mesh,flight.x(),flight.y(),flight.heading(),1,0,flight.lowerElevation()));
     }
 
-    private static void addUpperWalls(List<World.UrbanProp> result, String family, Bays floor,
-                                      int level, int front, long choice) {
-        double inset = .015; // Avoid coincident faces between neighboring lots.
-        for (int side = 0; side < 4; side++) {
-            boolean horizontal = side % 2 == 0;
-            int length = horizontal ? floor.columns() : floor.rows();
-            for (int i = 0; i < length; i++) {
-                double x = horizontal ? floor.centerX(i) :
-                    floor.x() + (side == 1 ? floor.columns() * BAY - inset : inset);
-                double y = horizontal ? floor.y() + (side == 2 ? floor.rows() * BAY - inset : inset)
-                    : floor.centerY(i);
-                boolean window = side == front || ((i + side + level + choice) & 1) == 0;
-                String model = window ? "city-upper-" + family + "-window" : PANEL_PREFIX + family + "-7";
-                add(result, model, x, y, side, level * BAY);
+    record UpperBay(int level, CityLayout.Side side, int index, World.UrbanProp prop) {}
+
+    /** Upper bays count west to east on horizontal edges, north to south on vertical edges. */
+    static List<UpperBay> upperFacadeBays(CityLayout city, CityLayout.Plot plot, CityTraversal traversal) {
+        var result = new ArrayList<UpperBay>();
+        String family = plot.template().category() == CityLayout.Category.RESOURCE ? "b" : "a";
+        int front = CityTraversal.frontage(city, plot);
+        long choice = upperWallChoice(city, plot);
+        for (var room : traversal.rooms(plot)) {
+            if (room.level() == 0) continue;
+            Bays floor = bays(room);
+            for (var side : CityLayout.Side.values()) {
+                for (int i = 0; i < upperBayCount(floor, side.ordinal()); i++)
+                    result.add(new UpperBay(room.level(), side, i,
+                        upperWall(family, floor, room.level(), front, choice, side.ordinal(), i)));
             }
         }
+        return result;
+    }
+
+    private static long upperWallChoice(CityLayout city, CityLayout.Plot plot) {
+        int x = plot.x() * CityLayout.CELL, y = plot.y() * CityLayout.CELL;
+        return World.mix(city.seed() ^ ((long)x << 32) ^ y);
+    }
+
+    private static int upperBayCount(Bays floor, int side) {
+        return side % 2 == 0 ? floor.columns() : floor.rows();
+    }
+
+    private static World.UrbanProp upperWall(String family, Bays floor, int level,
+                                             int front, long choice, int side, int index) {
+        // Avoid coincident faces between neighboring lots.
+        double inset = .015;
+        boolean horizontal = side % 2 == 0;
+        double x = horizontal ? floor.centerX(index) :
+            floor.x() + (side == 1 ? floor.columns() * BAY - inset : inset);
+        double y = horizontal ? floor.y() + (side == 2 ? floor.rows() * BAY - inset : inset)
+            : floor.centerY(index);
+        boolean window = side == front || ((index + side + level + choice) & 1) == 0;
+        String model = window ? "city-upper-" + family + "-window" : PANEL_PREFIX + family + "-7";
+        return new World.UrbanProp(model, x, y, side * Math.PI / 2, BAY, 0, level * BAY);
+    }
+
+    private static void addUpperWalls(List<World.UrbanProp> result, String family, Bays floor,
+                                      int level, int front, long choice) {
+        for (int side = 0; side < 4; side++)
+            for (int i = 0; i < upperBayCount(floor, side); i++)
+                result.add(upperWall(family, floor, level, front, choice, side, i));
     }
 
     private static void addTerrace(List<World.UrbanProp> result, String family, Bays deck, Bays wing, int front) {

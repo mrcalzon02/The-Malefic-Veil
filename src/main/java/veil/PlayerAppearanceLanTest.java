@@ -80,8 +80,8 @@ public final class PlayerAppearanceLanTest {
     }
 
     private static void ready(LanServer host, NetLink client) throws InterruptedException {
-        await(() -> client.actorStyle() && client.cityFloors() && client.self() != null && client.accountKey() != null,
-            "authenticated actor style and floor negotiation", client);
+        await(() -> client.actorMotion() && client.actorStyle() && client.cityFloors() && client.self() != null && client.accountKey() != null,
+            "authenticated actor motion, style and floor negotiation", client);
         client.sceneReady();
         await(() -> host.match.player(client.id).ready, "scene ready", client);
     }
@@ -101,6 +101,15 @@ public final class PlayerAppearanceLanTest {
             && appearance.meshId().equals(remote.appearance().meshId())
             && remote.classId == appearance.classId() && remote.walkingPose().equals(self.walkingPose())
             && remote.angle == self.angle();
+    }
+
+    private static PlayerMotion observedMotion(NetLink observer, NetLink witness, NetLink actor,
+            PlayerMotion.Clip clip) {
+        var first = observer.others.get(actor.id);
+        var second = witness.others.get(actor.id);
+        if (first == null || second == null || first.motion() == null || !first.motion().equals(second.motion())
+                || first.motion().clip() != clip || !first.walkingPose().equals(second.walkingPose())) return null;
+        return first.motion();
     }
 
     private static void walkStair(LanServer host, NetLink actor, NetLink observer, NetLink witness)
@@ -126,14 +135,31 @@ public final class PlayerAppearanceLanTest {
             if (i == steps / 2) {
                 check(actor.self().stair() == stair.id() && actor.self().elevation() > 0
                     && actor.self().elevation() < 3, "Host never put the styled actor on the stair");
-                await(() -> observes(observer, actor, STITCHER) && observes(witness, actor, STITCHER),
-                    "identical appearance and mid-stair pose on both observers", actor, observer, witness);
+                var wanted = PlayerMotion.walk((along - bottom) % PlayerMotion.WALK_METRES);
+                await(() -> {
+                    var seen = observedMotion(observer, witness, actor, PlayerMotion.Clip.WALK);
+                    return observes(observer, actor, STITCHER) && observes(witness, actor, STITCHER)
+                        && seen != null && Math.abs(seen.sample() - wanted.sample()) <= 1;
+                }, "identical walk phase from approved stair distance", actor, observer, witness);
             }
         }
         check(actor.self().level() == 1 && actor.self().elevation() == 3 && actor.self().stair() == -1,
             "Styled actor did not reach the upper floor");
-        await(() -> observes(observer, actor, STITCHER) && observes(witness, actor, STITCHER),
-            "identical appearance and landing pose on both observers", actor, observer, witness);
+        await(() -> observes(observer, actor, STITCHER) && observes(witness, actor, STITCHER)
+                && observedMotion(observer, witness, actor, PlayerMotion.Clip.IDLE) != null,
+            "identical landing pose and host idle transition", actor, observer, witness);
+        var standing = actor.self();
+        var baseline = observer.others.get(actor.id).motion();
+        check(baseline != null, "Both clients lost the landing's idle motion");
+        for (int i = 0; i < 4; i++) {
+            actor.state(standing.x() + 20, standing.y(), standing.angle(), 2);
+            actor.state(standing.x(), standing.y(), standing.angle(), 0);
+            Thread.sleep(50);
+        }
+        await(() -> {
+            var idle = observedMotion(observer, witness, actor, PlayerMotion.Clip.IDLE);
+            return idle != null && !idle.equals(baseline) && actor.self().walkingPose().equals(standing.walkingPose());
+        }, "blocked and zero-distance moves leave the actor idle without stopping the clip", actor, observer, witness);
     }
 
     private static String packet(BufferedReader reader, Predicate<String> isExpected, NetLink... clients)
@@ -175,6 +201,8 @@ public final class PlayerAppearanceLanTest {
             writer.println("CHOOSE|3");
             writer.println("ACTOR_STYLE|1|THE_PENITENT|penitent-confessor|penitent-confessor");
             writer.println("ACTOR_STYLE|2");
+            writer.println("ACTOR_MOTION|1");
+            writer.println("ACTOR_MOTION|1|WALK|255");
             writer.println("PEER|" + legacy + "|50|50|1|100|1|3|0|0|-1|THE_PENITENT|penitent-confessor|penitent-confessor");
             writer.println("PING|771");
             packet(reader, line -> line.equals("PONG|771"), actor, observer, witness);
@@ -194,6 +222,14 @@ public final class PlayerAppearanceLanTest {
             check(styled.length == 14 && styled[8].equals("3.0") && styled[9].equals("1") && styled[10].equals("-1")
                 && PlayerAppearance.read(styled[11], Integer.parseInt(styled[7]), styled[12], styled[13]).equals(STITCHER),
                 "Negotiated 14-field peer packet lost the floor or canonical appearance");
+            writer.println("ACTOR_MOTION|1");
+            packet(reader, line -> line.equals("ACTOR_MOTION|1"), actor, observer, witness);
+            var animated = packet(reader, line -> line.startsWith(observed)
+                && line.split("\\|", -1).length == 16, actor, observer, witness).split("\\|", -1);
+            var motion = new PlayerMotion(PlayerMotion.Clip.valueOf(animated[14]), Integer.parseInt(animated[15]));
+            check(motion.clip() == PlayerMotion.Clip.IDLE
+                && PlayerAppearance.read(animated[11], Integer.parseInt(animated[7]), animated[12], animated[13]).equals(STITCHER),
+                "Negotiated 16-field packet lost the authoritative idle and appearance");
         }
     }
 
@@ -276,6 +312,6 @@ public final class PlayerAppearanceLanTest {
         } finally {
             clean(network);
         }
-        System.out.println("PASS PLAYER_APPEARANCE_LAN distinct installed meshes, same styled stair pose, 8/11/14 peer packets, canonical validation, reconnect and restart");
+        System.out.println("PASS PLAYER_APPEARANCE_LAN distinct installed meshes, same styled stair pose and motion, 8/11/14/16 peer packets, canonical validation, reconnect and restart");
     }
 }

@@ -194,6 +194,14 @@ public final class ArenaSystems {
         public double x,y,angle,visibility;
         private double floorHeight,groundX,groundY;
         private int floorLevel,stairId=-1;
+        private double walkedInCycle;
+        private long lastWalkAt=-1;
+
+        PlayerMotion motion(long now){
+            if(!dead&&lastWalkAt>=0&&now-lastWalkAt<=250)
+                return PlayerMotion.walk(walkedInCycle);
+            return PlayerMotion.idle(now,id);
+        }
 
         public double elevation(){return floorHeight;}
         public boolean onGround(){return floorLevel==0&&stairId<0;}
@@ -203,6 +211,7 @@ public final class ArenaSystems {
         /** Vehicle seats, respawns and legacy profiles use the ground plane. */
         public void resetWalkingPose(){
             floorHeight=0;floorLevel=0;stairId=-1;groundX=x;groundY=y;
+            walkedInCycle=0;lastWalkAt=-1;
         }
 
         public int hp=100,sanity=100,cash=150,scrap=4,medkits=2;
@@ -313,7 +322,9 @@ public final class ArenaSystems {
     public synchronized boolean enrollFaction(int id,CharacterRoster.Faction faction){
         Player player=players.get(id);
         if(player==null||player.dead||!player.accountKey.startsWith("acct_"))return false;
-        return factions.enroll(player.accountKey,faction);
+        if(!factions.enroll(player.accountKey,faction))return false;
+        refreshVisibility(player);
+        return true;
     }
     public synchronized boolean allied(int firstId,int secondId){
         Player a=players.get(firstId),b=players.get(secondId);
@@ -325,11 +336,14 @@ public final class ArenaSystems {
     public synchronized long time(){return clock;}
     public synchronized void choose(int id,int classId){
         Player p=player(id);
-        if(p==null||classId<0||classId>=4)return;
-        CharacterRoster.Faction affiliation=factions.faction(p.accountKey);
-        if(affiliation!=null&&affiliation!=(classId==3?
-            CharacterRoster.Faction.THE_PENITENT:CharacterRoster.Faction.THE_UNRAVELED))return;
+        if(p==null||!legacyClassAllowed(p,classId))return;
         p.classId=classId;
+    }
+    private boolean legacyClassAllowed(Player p,int classId){
+        if(classId<0||classId>=4)return false;
+        CharacterRoster.Faction affiliation=factions.faction(p.accountKey);
+        return affiliation==null||affiliation==(classId==3?
+            CharacterRoster.Faction.THE_PENITENT:CharacterRoster.Faction.THE_UNRAVELED);
     }
     public static double clamp(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
     public static double opacity(double visibility){return clamp(visibility,0,1);}
@@ -386,6 +400,10 @@ public final class ArenaSystems {
             pose=next;
         }
         double travelled=distance;
+        if(travelled>1e-4){
+            p.walkedInCycle=(p.walkedInCycle+travelled)%PlayerMotion.WALK_METRES;
+            p.lastWalkAt=clock;
+        }
         p.x=x;p.y=y;p.angle=angle;p.flags=flags&3;p.moveAt=clock;
         p.floorHeight=pose.elevation();p.floorLevel=pose.level();p.stairId=pose.stair();
         p.groundX=groundX;p.groundY=groundY;
@@ -403,7 +421,7 @@ public final class ArenaSystems {
         if((p.flags&1)!=0)v-=.28;
         if((p.flags&2)!=0)v+=.29;
         if(clock-p.shotAt<250)v+=.38;
-        if(p.classId==2&&p.shadeUntil>clock)v-=.72;
+        if(p.classId==2&&p.shadeUntil>clock&&legacyClassAllowed(p,2))v-=.72;
         p.visibility=opacity(v)*thrown.visibilityFactor(p);
     }
     public synchronized void damage(Player p,int hp,int sanity) {
@@ -541,7 +559,7 @@ public final class ArenaSystems {
     }
     public synchronized boolean ability(int id){
         Player p=player(id);
-        if(p==null||p.dead||clock-p.abilityAt<18000)return false;
+        if(p==null||p.dead||!legacyClassAllowed(p,p.classId)||clock-p.abilityAt<18000)return false;
         p.abilityAt=clock;
         breakGrace(p);
         switch(p.classId){

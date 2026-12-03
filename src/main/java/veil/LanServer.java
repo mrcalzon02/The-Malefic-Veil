@@ -42,7 +42,7 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
-        volatile boolean cityFloors,actorStyle;
+        volatile boolean cityFloors,actorStyle,actorMotion;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
@@ -286,8 +286,9 @@ public final class LanServer implements AutoCloseable {
     private static String walkingSuffix(CityTraversal.Pose pose,boolean cityFloors){
         return cityFloors?"|"+pose.elevation()+"|"+pose.level()+"|"+pose.stair():"";
     }
-    private record PeerPackets(String legacy,String floors,String styled){
+    private record PeerPackets(String legacy,String floors,String styled,String animated){
         String forPeer(Peer peer){
+            if(peer.actorMotion)return animated;
             return peer.actorStyle?styled:peer.cityFloors?floors:legacy;
         }
     }
@@ -297,10 +298,11 @@ public final class LanServer implements AutoCloseable {
             String prefix="PEER|"+actor.id+"|"+pose.x()+"|"+pose.y()+"|"+actor.angle+"|"+actor.hp+"|";
             String legacy=prefix+(actor.onGround()?actor.visibility:0)+"|"+actor.classId;
             String floors=prefix+actor.visibility+"|"+actor.classId+walkingSuffix(pose,true);
-            if(actor.id<=0)return new PeerPackets(legacy,floors,floors);
+            if(actor.id<=0)return new PeerPackets(legacy,floors,floors,floors);
             var appearance=PlayerAppearance.resolve(match.factions.faction(actor.accountKey),actor.classId);
-            return new PeerPackets(legacy,floors,floors+"|"+appearance.factionId()
-                +"|"+appearance.roleId()+"|"+appearance.appearanceId());
+            String styled=floors+"|"+appearance.factionId()+"|"+appearance.roleId()+"|"+appearance.appearanceId();
+            PlayerMotion motion=actor.motion(match.time());
+            return new PeerPackets(legacy,floors,styled,styled+"|"+motion.clip()+"|"+motion.sample());
         }
     }
     private void broadcastPlayer(ArenaSystems.Player actor){
@@ -370,9 +372,12 @@ public final class LanServer implements AutoCloseable {
             "|"+(p.dead?1:0)+"|"+p.frags+"|"+pose.x()+"|"+pose.y()+"|"+p.angle+"|"+p.visibility+
             walkingSuffix(pose,cityFloors);
     }
-    private void sendWorld(Peer peer){
+    private void sendRoster(Peer peer){
         for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)
             peer.send(peerPackets(other).forPeer(peer));
+    }
+    private void sendWorld(Peer peer){
+        sendRoster(peer);
         for(var bot:ai.views())peer.send(aiPacket(bot));
         for(int i=0;i<match.arsenal.loot.size();i++)
             if(match.arsenal.loot.get(i).taken)peer.send("ARS_PICKED|"+i);
@@ -698,8 +703,13 @@ public final class LanServer implements AutoCloseable {
                             // The acknowledgement enters the FIFO before any styled pose.
                             peer.send("ACTOR_STYLE|1");
                             peer.actorStyle=true;
-                            for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)
-                                peer.send(peerPackets(other).forPeer(peer));
+                            sendRoster(peer);
+                        }
+                        case "ACTOR_MOTION" -> {
+                            if(!peer.actorStyle||peer.actorMotion||!line.equals("ACTOR_MOTION|1"))continue;
+                            peer.send("ACTOR_MOTION|1");
+                            peer.actorMotion=true;
+                            sendRoster(peer);
                         }
                         case "STATE" -> {
                             if(s.length!=5)continue;

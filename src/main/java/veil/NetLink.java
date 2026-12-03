@@ -13,14 +13,17 @@ public final class NetLink implements AutoCloseable {
         public final double elevation;
         private final int level,stair;
         private final PlayerAppearance appearance;
+        private final PlayerMotion motion;
         Remote(double x,double y,double a,int hp,double opacity,int classId,
-               double elevation,int level,int stair,PlayerAppearance appearance){
+               double elevation,int level,int stair,PlayerAppearance appearance,PlayerMotion motion){
             this.x=x;this.y=y;this.angle=a;this.hp=hp;this.opacity=opacity;this.classId=classId;
             this.elevation=elevation;this.level=level;this.stair=stair;
-            this.appearance=appearance;
+            this.appearance=appearance;this.motion=motion;
         }
         /** Null for legacy hosts and actors without a negotiated appearance. */
         public PlayerAppearance appearance(){return appearance;}
+        /** Null until the host negotiates authoritative animation phase. */
+        public PlayerMotion motion(){return motion;}
         public CityTraversal.Pose walkingPose(){return new CityTraversal.Pose(x,y,elevation,level,stair);}
     }
     public record Rpg(int level,long experience,long next,long aliveMs,double streakBonus,
@@ -137,9 +140,10 @@ public final class NetLink implements AutoCloseable {
     private volatile Self self;
     private volatile String accountKey;
     private volatile boolean connected=true;
-    private volatile boolean cityFloors,actorStyle;
+    private volatile boolean cityFloors,actorStyle,actorMotion;
     public boolean cityFloors(){return cityFloors;}
     public boolean actorStyle(){return actorStyle;}
+    public boolean actorMotion(){return actorMotion;}
     private volatile long roundTripMs=-1;
     private final AtomicLong pingIds=new AtomicLong();
     private volatile long waitingPing=-1,pingSentNanos=0;
@@ -207,6 +211,7 @@ public final class NetLink implements AutoCloseable {
         waterReceiver=new HostWaterWire.Receiver(seed);
         send("CITY_FLOORS|1");
         send("ACTOR_STYLE|1");
+        send("ACTOR_MOTION|1");
         Thread t=new Thread(()->{
             String line;
             try{
@@ -224,24 +229,31 @@ public final class NetLink implements AutoCloseable {
                             case "ACTOR_STYLE" -> {
                                 if(cityFloors&&line.equals("ACTOR_STYLE|1"))actorStyle=true;
                             }
+                            case "ACTOR_MOTION" -> {
+                                if(actorStyle&&line.equals("ACTOR_MOTION|1"))actorMotion=true;
+                            }
                             case "PEER" -> {
-                                boolean styled=s.length==14;
+                                boolean animated=s.length==16;
+                                boolean styled=animated||s.length==14;
                                 if(!styled&&s.length!=8&&s.length!=11)continue;
                                 int pid=Integer.parseInt(s[1]);
-                                if(pid==id||pid==0||styled&&(!actorStyle||pid<0||line.endsWith("|"))
-                                    ||!styled&&actorStyle&&pid>0)continue;
+                                if(pid==id||pid==0||line.endsWith("|"))continue;
+                                if(pid>0&&(styled!=actorStyle||animated!=actorMotion))continue;
+                                if(pid<0&&styled)continue;
                                 CityTraversal.Pose pose=decodeWalk(s,2,8);
                                 if(pose==null)continue;
                                 double angle=Double.parseDouble(s[4]),opacity=Double.parseDouble(s[6]);
                                 if(!Double.isFinite(angle)||!Double.isFinite(opacity))continue;
                                 int health=Integer.parseInt(s[5]),classId=Integer.parseInt(s[7]);
                                 PlayerAppearance appearance=null;
+                                PlayerMotion motion=null;
                                 if(styled)try{
                                     appearance=PlayerAppearance.read(s[11],classId,s[12],s[13]);
+                                    if(animated)motion=new PlayerMotion(PlayerMotion.Clip.valueOf(s[14]),Integer.parseInt(s[15]));
                                 }catch(IllegalArgumentException invalid){continue;}
                                 others.put(pid,new Remote(pose.x(),pose.y(),angle,health,
                                     ArenaSystems.opacity(opacity),classId,pose.elevation(),pose.level(),pose.stair(),
-                                    appearance));
+                                    appearance,motion));
                             }
                             case "LEFT" -> {
                                 if(s.length==2){

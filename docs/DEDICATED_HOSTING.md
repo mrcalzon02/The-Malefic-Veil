@@ -58,7 +58,9 @@ doorway, reopen the widened world, move it clear, save, and stop the host before
 Clients that negotiate floor-aware poses can also request `ACTOR_STYLE|1`. The host
 then sends roster faction, role and appearance IDs with each human peer pose.
 The host derives these values from faction enrollment and equipped class.
-Older clients continue to receive their original pose packets.
+Clients with actor style can negotiate `ACTOR_MOTION|1` to receive an idle
+or walk phase in the same snapshot. The host advances the walk cycle from
+accepted movement. Older clients continue to receive their original pose packets.
 
 ## Offline base vulnerability
 

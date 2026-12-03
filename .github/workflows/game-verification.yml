@@ -90,6 +90,8 @@ jobs:
       - name: Verify authoritative player appearance, pose and legacy LAN framing
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.PlayerAppearanceLanTest
+      - name: Reject cross-faction legacy abilities over authenticated LAN
+        run: java -Djava.awt.headless=true -cp build/classes veil.LegacyAbilityFactionLanTest
       - name: Import all 124 CC0 GLBs and render seeded district models
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.UrbanAssetTest

@@ -60,8 +60,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private long respawnRequestAt=0;
     private long ticks=0;
     private final String[] names={"WARDEN","MEDIC","SHADE","OCCULTIST"};
-    private String notice="THE VEIL HAS THINNED";
-    private int noticeTicks=120;
+    private String notice="";
+    private int noticeTicks;
     private final JFrame window;
     /** OpenGL presents this authoritative, immutable-at-publication simulation view. */
     public record GpuFrame(double x,double z,double yaw,double pitch,double hour,

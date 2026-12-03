@@ -382,8 +382,15 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                 try{
                     final MaleficVeil[] result={null};
                     SwingUtilities.invokeAndWait(()->{
-                        try{result[0]=MaleficVeil.createGpuSession(request);}
-                        catch(IOException failure){throw new RuntimeException(failure);}
+                        try {
+                            result[0]=MaleficVeil.createGpuSession(request);
+                            if (flowSmoke && !result[0].gpuFrame().notice().isBlank()) {
+                                result[0].gpuShutdown();
+                                throw new IllegalStateException("Gameplay started with an unsolicited notice");
+                            }
+                        } catch (IOException failure) {
+                            throw new RuntimeException(failure);
+                        }
                     });
                     if(ticket!=connectionAttempt.get()){
                         if(result[0]!=null)result[0].gpuShutdown();

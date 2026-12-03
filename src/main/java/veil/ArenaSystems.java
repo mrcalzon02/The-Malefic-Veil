@@ -2241,7 +2241,9 @@ public final class ArenaSystems {
         return player!=null&&!player.dead&&player.onGround()&&
             cargo.recover(playerId,player.x,player.y,carId,droppedId);
     }
-    public record CargoUnloadResult(boolean accepted,int laydownLoads) {
+    public enum FreightBayDeliveryStatus { STORED, NO_CRATE, BLOCKED, FULL }
+    public record CargoUnloadResult(boolean accepted,int laydownLoads,FreightBayDeliveryStatus freightBayStatus) {
+        private CargoUnloadResult(boolean accepted,int laydownLoads){this(accepted,laydownLoads,null);}
         public boolean usedLaydown(){return laydownLoads>=0;}
     }
 
@@ -2249,14 +2251,18 @@ public final class ArenaSystems {
         return unloadTruckResult(playerId,carId).accepted();
     }
 
-    /** An eligible owned laydown receives freight before ordinary camp staging. */
+    /** An eligible permanent bay or laydown receives freight before ordinary camp staging. */
     public synchronized CargoUnloadResult unloadTruckResult(int playerId,int carId){
         Player p=players.get(playerId);
         if(p==null||p.dead||!p.onGround()||p.accountKey==null||
            !p.accountKey.matches("acct_[a-f0-9]{64}")||
            vehicles.carDrivenBy(playerId)>=0)return new CargoUnloadResult(false,-1);
+        World.Device bay=world.devices.stream().filter(d->d.hp>0&&d.kind==FREIGHT_BAY&&
+            p.accountKey.equals(d.ownerKey)&&cargo.canUnloadAtReceiver(playerId,p.x,p.y,carId,d.x,d.y))
+            .min(Comparator.comparingDouble(d->Math.hypot(p.x-d.x,p.y-d.y))).orElse(null);
+        if(bay!=null)return unloadAtFreightBay(p,carId,bay);
         World.Device laydown=world.devices.stream().filter(d->d.hp>0&&d.kind==CARGO_LAYDOWN&&
-            p.accountKey.equals(d.ownerKey)&&cargo.canUnloadAtLaydown(playerId,p.x,p.y,carId,d.x,d.y))
+            p.accountKey.equals(d.ownerKey)&&cargo.canUnloadAtReceiver(playerId,p.x,p.y,carId,d.x,d.y))
             .min(Comparator.comparingDouble(d->Math.hypot(p.x-d.x,p.y-d.y))).orElse(null);
         if(laydown!=null){
             int loads=laydown.storage.units();
@@ -2273,7 +2279,7 @@ public final class ArenaSystems {
             for(World.Device d:world.devices)
                 if(d.hp>0&&d.kind==STORAGE_CRATE&&
                    p.accountKey.equals(d.ownerKey)&&
-                   Math.hypot(d.x-camp.x,d.y-camp.y)<=6&&
+                   Math.hypot(d.x-camp.x,d.y-camp.y)<=CargoHaulage.MAX_STORAGE_DISTANCE&&
                    cargo.unloadToStorage(playerId,p.x,p.y,carId,
                        camp.x,camp.y,d.x,d.y,d.storage)){
                     recordCargoDelivery(p);
@@ -2285,6 +2291,27 @@ public final class ArenaSystems {
             }
         }
         return new CargoUnloadResult(false,-1);
+    }
+    private CargoUnloadResult unloadAtFreightBay(Player player,int carId,World.Device bay){
+        Vehicles.State truck=vehicles.state(carId);
+        if(truck==null||!clear(player.x,player.y,bay.x,bay.y)||
+           !clear(player.x,player.y,truck.x(),truck.y())||!clear(truck.x(),truck.y(),bay.x,bay.y))
+            return new CargoUnloadResult(false,-1,FreightBayDeliveryStatus.BLOCKED);
+        var crates=world.devices.stream().filter(crate->crate.hp>0&&crate.kind==STORAGE_CRATE&&
+            player.accountKey.equals(crate.ownerKey)&&!world.detailedCity(crate.x,crate.y)&&
+            Math.hypot(crate.x-bay.x,crate.y-bay.y)<=CargoHaulage.MAX_STORAGE_DISTANCE)
+            .sorted(Comparator.comparingDouble(crate->Math.hypot(crate.x-bay.x,crate.y-bay.y))).toList();
+        if(crates.isEmpty())return new CargoUnloadResult(false,-1,FreightBayDeliveryStatus.NO_CRATE);
+        boolean crateReachable=false;
+        for(World.Device crate:crates){
+            if(!clear(bay.x,bay.y,crate.x,crate.y))continue;
+            crateReachable=true;
+            if(cargo.unloadToStorage(player.id,player.x,player.y,carId,bay.x,bay.y,crate.storage)){
+                recordCargoDelivery(player);
+                return new CargoUnloadResult(true,-1,FreightBayDeliveryStatus.STORED);
+            }
+        }
+        return new CargoUnloadResult(false,-1,crateReachable?FreightBayDeliveryStatus.FULL:FreightBayDeliveryStatus.BLOCKED);
     }
     private void recordCargoDelivery(Player player){
         breakGrace(player);

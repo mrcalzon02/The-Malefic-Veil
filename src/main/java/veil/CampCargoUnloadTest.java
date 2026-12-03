@@ -30,6 +30,34 @@ public final class CampCargoUnloadTest {
           }
         throw new AssertionError("No physically legal wilderness camp and truck parking");
     }
+    static void verifyBlockedFreightBay(){
+        ArenaSystems game=new ArenaSystems(20261020L,false,CityLayout.Version.FRONTAGE);
+        ArenaSystems.Player player=game.join(1);
+        String owner="acct_"+"1".repeat(64);
+        check(game.assignAccount(1,owner),"bind bay owner");
+        World.Device bay=new World.Device(-40.8,-9.4,ArenaSystems.FREIGHT_BAY);
+        World.Device crate=new World.Device(-37.6,-12.6,ArenaSystems.STORAGE_CRATE);
+        bay.ownerKey=owner;
+        crate.ownerKey=owner;
+        game.world.devices.add(bay);
+        game.world.devices.add(crate);
+        player.x=-40.3;player.y=-11;player.angle=0;player.resetWalkingPose();
+        check(game.build(1,ArenaSystems.BARRICADE),"place real barricade between bay and crate");
+        World.Device barricade=game.world.devices.get(game.world.devices.size()-1);
+        check(game.world.lineClear(bay.x,bay.y,crate.x,crate.y)&&!game.clear(bay.x,bay.y,crate.x,crate.y),
+            "fixture must block gameplay sight while leaving terrain sight clear");
+        player.x=-41.9;player.y=-9.4;player.angle=Math.PI;player.resetWalkingPose();
+        check(game.vehicles.restore(0,-43.3,-9.4,0,100,200),"park truck at bay");
+        check(game.vehicles.loadCargo(0,"MACHINE_PARTS"),"load parked truck");
+        var blocked=game.unloadTruckResult(1,0);
+        check(!blocked.accepted()&&blocked.freightBayStatus()==ArenaSystems.FreightBayDeliveryStatus.BLOCKED&&
+            crate.storage.units()==0&&"MACHINE_PARTS".equals(game.vehicles.cargo(0).resourceType()),
+            "blocked bay consumed its load or modified its crate");
+        game.world.devices.remove(barricade);
+        check(game.unloadTruckResult(1,0).freightBayStatus()==ArenaSystems.FreightBayDeliveryStatus.STORED&&
+            crate.storage.count(SurvivalCrafting.Item.MACHINE_PARTS)==1&&game.vehicles.cargo(0).resourceType()==null,
+            "clear bay failed to move exactly the retained load");
+    }
     public static void main(String[] args)throws Exception{
         long seed=20261026L;
         String owner="acct_"+"a".repeat(64);
@@ -81,6 +109,7 @@ public final class CampCargoUnloadTest {
             check(fresh.vehicles.cargo(0).resourceType()==null,
                 "cargo duplicated when server restarted");
         }finally{clean(dir);}
-        System.out.println("PASS CampCargoUnloadTest: real camp, bounded material delivery, no remote/unowned/replayed cargo, crafted output, persisted account and truck");
+        verifyBlockedFreightBay();
+        System.out.println("PASS CampCargoUnloadTest: real camp, bounded delivery, no remote/unowned/replayed cargo, crafted output, persisted account and truck, blocked freight bay");
     }
 }

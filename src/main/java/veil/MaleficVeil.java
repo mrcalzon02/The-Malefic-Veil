@@ -1383,6 +1383,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             NetLink.CargoLaydownResult laydown;
             while((laydown=net.cargoLaydownResults.poll())!=null)
                 toast(cargoLaydownNotice(laydown.stored(),laydown.loads()));
+            ArenaSystems.FreightBayDeliveryStatus freightBay;
+            while((freightBay=net.freightBayResults.poll())!=null)
+                toast(freightBayDeliveryNotice(freightBay));
             NetLink.CargoLaydownWithdrawal withdrawal;
             while((withdrawal=net.cargoLaydownWithdrawals.poll())!=null)
                 toast(cargoLaydownWithdrawalNotice(withdrawal.status(),withdrawal.item(),withdrawal.loads()));
@@ -2782,7 +2785,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         menuAction(vehicleMenu,"Enter / exit (Q)",this::toggleCar);
         menuAction(vehicleMenu,"Vehicle inspection",this::vehicleInspection);
         menuAction(vehicleMenu,"Load cargo (L)",this::loadNearestCargo);
-        menuAction(vehicleMenu,"Unload at camp or laydown (.)",this::unloadNearestCargo);
+        menuAction(vehicleMenu,"Unload cargo (.)",this::unloadNearestCargo);
         menuAction(vehicleMenu,"Recover cargo (G)",this::recoverNearestCargo);
         menuAction(vehicleMenu,"Take one metal stock from laydown",()->gpuWithdrawLaydownFreight(SurvivalCrafting.Item.METAL_STOCK));
         menuAction(vehicleMenu,"Take one machine parts load from laydown",()->gpuWithdrawLaydownFreight(SurvivalCrafting.Item.MACHINE_PARTS));
@@ -2914,6 +2917,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         return (stored?"CARGO STORED AT LAYDOWN":"CARGO LAYDOWN FULL")+" ("+loads+"/"
             +CargoHaulage.LAYDOWN_CAPACITY+")";
     }
+    static String freightBayDeliveryNotice(ArenaSystems.FreightBayDeliveryStatus status){
+        return switch(status){
+            case STORED -> "FREIGHT BAY STORED THE LOAD IN YOUR CRATE";
+            case NO_CRATE -> "FREIGHT BAY NEEDS AN OWNED CRATE NEARBY";
+            case BLOCKED -> "FREIGHT BAY ROUTE BLOCKED. LOAD KEPT IN TRUCK";
+            case FULL -> "FREIGHT BAY CRATES FULL. LOAD KEPT IN TRUCK";
+        };
+    }
     static String cargoLaydownWithdrawalNotice(ArenaSystems.LaydownWithdrawalStatus status,
                                                SurvivalCrafting.Item item,int loads){
         return switch(status){
@@ -2929,25 +2940,30 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private void unloadNearestCargo(){
         if(net!=null){
             if(net.drivenCar()>=0){toast("EXIT TRUCK TO UNLOAD");return;}
-            for(NetLink.Car car:net.cars.values())
-                if(car.hp()>CargoHaulage.CARGO_DAMAGE_THRESHOLD&&
-                   car.driverId()<0&&Math.abs(car.speed())<=.10&&
-                   net.truckCargo.containsKey(car.id())&&
-                   Math.hypot(px-car.x(),py-car.y())<=4.5){
-                    net.unloadCargo(car.id());
-                    toast("REQUESTING CARGO UNLOAD");return;
-                }
+            NetLink.Car truck=net.cars.values().stream().filter(car->car.hp()>CargoHaulage.CARGO_DAMAGE_THRESHOLD&&
+                car.driverId()<0&&Math.abs(car.speed())<=.10&&net.truckCargo.containsKey(car.id())&&
+                Math.hypot(px-car.x(),py-car.y())<=4.5)
+                .min(java.util.Comparator.<NetLink.Car>comparingDouble(car->Math.hypot(px-car.x(),py-car.y()))
+                    .thenComparingInt(NetLink.Car::id)).orElse(null);
+            if(truck!=null){
+                net.unloadCargo(truck.id());
+                toast("REQUESTING CARGO UNLOAD");return;
+            }
         }else if(localHost!=null){
             if(localVehicles.carDrivenBy(1)>=0){toast("EXIT TRUCK TO UNLOAD");return;}
-            for(Vehicles.State car:localVehicles.states()){
+            var trucks=localVehicles.states().stream()
+                .sorted(java.util.Comparator.<Vehicles.State>comparingDouble(car->Math.hypot(px-car.x(),py-car.y()))
+                    .thenComparingInt(Vehicles.State::id)).toList();
+            for(Vehicles.State car:trucks){
                 var result=localHost.unloadTruckResult(1,car.id());
+                if(result.freightBayStatus()!=null){toast(freightBayDeliveryNotice(result.freightBayStatus()));return;}
                 if(result.usedLaydown()){
                     toast(cargoLaydownNotice(result.accepted(),result.laydownLoads()));return;
                 }
                 if(result.accepted()){toast("CARGO STAGED AT CAMP");return;}
             }
         }
-        toast("NEED PARKED LOADED TRUCK AND OWN CAMP OR LAYDOWN");
+        toast("NEED PARKED LOADED TRUCK AND OWN CAMP, LAYDOWN OR FREIGHT BAY");
     }
     /** Ground cargo is reloaded onto an intact nearby parked truck, never hand-carried. */
     private void recoverNearestCargo(){

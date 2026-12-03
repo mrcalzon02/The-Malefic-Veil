@@ -33,6 +33,7 @@ public final class CargoHaulage {
     public static final int DROP_CAP=128;
     public static final int CARGO_DAMAGE_THRESHOLD=80;
     public static final int LAYDOWN_CAPACITY=3;
+    static final double MAX_STORAGE_DISTANCE=6;
     public CargoHaulage(World world,Vehicles vehicles){
         this.world=Objects.requireNonNull(world);
         this.vehicles=Objects.requireNonNull(vehicles);
@@ -167,7 +168,7 @@ public final class CargoHaulage {
     public synchronized boolean unloadToStorage(int id,double px,double py,int carId,
                      double campX,double campY,double crateX,double crateY,
                      CampStockpile storage){
-        if(world.detailedCity(campX,campY)||Math.hypot(crateX-campX,crateY-campY)>6)return false;
+        if(world.detailedCity(campX,campY)||Math.hypot(crateX-campX,crateY-campY)>MAX_STORAGE_DISTANCE)return false;
         return unloadToStorage(id,px,py,carId,crateX,crateY,storage);
     }
     private boolean canUnloadAt(int id,double px,double py,int carId,double x,double y){
@@ -181,7 +182,7 @@ public final class CargoHaulage {
             Math.hypot(px-x,py-y)<=3&&Math.hypot(car.x()-x,car.y()-y)<=4.2&&world.lineClear(px,py,x,y)&&
             world.lineClear(px,py,car.x(),car.y());
     }
-    synchronized boolean canUnloadAtLaydown(int id,double px,double py,int carId,double x,double y){
+    synchronized boolean canUnloadAtReceiver(int id,double px,double py,int carId,double x,double y){
         if(!canUnloadAt(id,px,py,carId,x,y))return false;
         Vehicles.State car=vehicles.state(carId);
         return Math.hypot(px-car.x(),py-car.y())<=4.5;

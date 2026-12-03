@@ -1031,6 +1031,8 @@ public final class LanServer implements AutoCloseable {
                             peer.send("CARGO_RESULT|UNLOAD|"+(changed?"OK":"REJECTED"));
                             if(delivery.usedLaydown())peer.send("CARGO_LAYDOWN_RESULT|"
                                 +(changed?"STORED":"FULL")+"|"+delivery.laydownLoads());
+                            if(delivery.freightBayStatus()!=null)
+                                peer.send("FREIGHT_BAY_RESULT|"+delivery.freightBayStatus());
                             if(changed){
                                 broadcast(cargoTruckPacket(match.vehicles.state(car)),-1);
                                 peer.send(inventoryPacket(match.player(peer.id)));

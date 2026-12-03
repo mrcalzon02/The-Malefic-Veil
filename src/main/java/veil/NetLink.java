@@ -150,6 +150,8 @@ public final class NetLink implements AutoCloseable {
     public final ConcurrentLinkedQueue<String> cargoResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentLinkedQueue<CargoLaydownResult> cargoLaydownResults=
         new hbnet.BoundedEventQueue<>(32,this::overflow);
+    public final ConcurrentLinkedQueue<ArenaSystems.FreightBayDeliveryStatus> freightBayResults=
+        new hbnet.BoundedEventQueue<>(32,this::overflow);
     public final ConcurrentLinkedQueue<CargoLaydownWithdrawal> cargoLaydownWithdrawals=
         new hbnet.BoundedEventQueue<>(32,this::overflow);
     public final ConcurrentHashMap<String,Integer> campStock=new ConcurrentHashMap<>();
@@ -704,6 +706,9 @@ public final class NetLink implements AutoCloseable {
                                     cargoLaydownResults.add(new CargoLaydownResult(true,loads));
                                 else if(s[1].equals("FULL")&&loads==CargoHaulage.LAYDOWN_CAPACITY)
                                     cargoLaydownResults.add(new CargoLaydownResult(false,loads));
+                            }
+                            case "FREIGHT_BAY_RESULT" -> {
+                                if(s.length==2)freightBayResults.add(ArenaSystems.FreightBayDeliveryStatus.valueOf(s[1]));
                             }
                             case "CARGO_LAYDOWN_TAKE_RESULT" -> {
                                 if(s.length!=4)continue;

@@ -53,6 +53,13 @@ opening review in the editor. The current saved realm must fit the narrower
 collision before the editor changes the selection. If a vehicle occupies the
 doorway, reopen the widened world, move it clear, save, and stop the host before retrying.
 
+## Human player appearance
+
+Clients that negotiate floor-aware poses can also request `ACTOR_STYLE|1`. The host
+then sends roster faction, role and appearance IDs with each human peer pose.
+The host derives these values from faction enrollment and equipped class.
+Older clients continue to receive their original pose packets.
+
 ## Offline base vulnerability
 
 - Build ownership is bound to the hashed authenticated account ID, not the ephemeral socket player number.

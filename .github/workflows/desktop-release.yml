@@ -54,7 +54,7 @@ jobs:
         run: |
           set -e
           python3 tools/validate_economy_csv.py
-          for test in ArsenalDeathInventoryTest ArsenalSystemsTest ArsenalNetworkTest SurvivalConsumptionTest WorldSelfTest CityLayoutTest CityEditorPilotTest CityFloorInteractionTest CityFacadeEditTest CityOpeningEditTest CityOpeningLanTest CityOpeningHostLeaseTest HostCitySceneSelectionTest CityFloorLanTest CityShopPickupLanTest WarehouseCargoLanTest ArenaSystemsTest PickupInteractionRangeTest InteractionFocusTest SurvivalCraftingTest SurvivalNeedsIntegrationTest SurvivalPersistenceTest CraftingEraRegistryTest IndustrialWorkstationTest CargoHaulageTest CampCargoUnloadTest CampStockpileIntegrationTest HostCheckpointTest FactionWorksiteConstructionTest FactionFirstProductionTest SecondEraFactionProductionTest PhysicalFacilityDependencyTest SteamEraProductionTest ElectricEraProductionTest ConveyorLogisticsTest AutomaticSorterIntegrationTest AutomationEraFactionTest AutomationQueueTest CityLootEconomyTest SettlementSustenanceTest LoadedConvoyRiskTest ReleaseCatalogTest DesktopUpdaterTest DesktopDiagnosticsTest GGBotCarPackTest WorldCreationConfigTest WorldCreationEndToEndTest LanSmokeTest RenderSmokeTest; do
+          for test in ArsenalDeathInventoryTest ArsenalSystemsTest ArsenalNetworkTest PlayerAppearanceLanTest SurvivalConsumptionTest WorldSelfTest CityLayoutTest CityEditorPilotTest CityFloorInteractionTest CityFacadeEditTest CityOpeningEditTest CityOpeningLanTest CityOpeningHostLeaseTest HostCitySceneSelectionTest CityFloorLanTest CityShopPickupLanTest WarehouseCargoLanTest ArenaSystemsTest PickupInteractionRangeTest InteractionFocusTest SurvivalCraftingTest SurvivalNeedsIntegrationTest SurvivalPersistenceTest CraftingEraRegistryTest IndustrialWorkstationTest CargoHaulageTest CampCargoUnloadTest CampStockpileIntegrationTest HostCheckpointTest FactionWorksiteConstructionTest FactionFirstProductionTest SecondEraFactionProductionTest PhysicalFacilityDependencyTest SteamEraProductionTest ElectricEraProductionTest ConveyorLogisticsTest AutomaticSorterIntegrationTest AutomationEraFactionTest AutomationQueueTest CityLootEconomyTest SettlementSustenanceTest LoadedConvoyRiskTest ReleaseCatalogTest DesktopUpdaterTest DesktopDiagnosticsTest GGBotCarPackTest WorldCreationConfigTest WorldCreationEndToEndTest LanSmokeTest RenderSmokeTest; do
             java -Djava.awt.headless=true -cp build/classes "veil.$test"
           done
       - name: Resolve pinned standalone editor module
@@ -437,7 +437,10 @@ jobs:
           if (-not (Test-Path native-runtime/bin/javaw.exe)) { throw 'Bundled runtime lacks Java launcher' }
           & jpackage --type app-image --name 'The Malefic Veil' --input native-source --dest native-app --main-jar Launcher.jar --main-class veil.InstalledLauncher --vendor 'The Malefic Veil' --app-version "0.1.$env:GITHUB_RUN_NUMBER" --icon native-source/TheMaleficVeil.ico --runtime-image native-runtime
           if ($LASTEXITCODE -ne 0) { throw 'Native launcher build failed' }
-          $image = Join-Path $PWD 'native-app/The Malefic Veil'
+          # Keep updater diagnostics out of the image later embedded in the installer.
+          $cleanImage = Join-Path $PWD 'native-app/The Malefic Veil'
+          $image = Join-Path $PWD 'native-app-check'
+          Copy-Item -LiteralPath $cleanImage -Destination $image -Recurse
           $exe = Join-Path $image 'The Malefic Veil.exe'
           if (-not (Test-Path $exe)) { throw 'Game EXE missing' }
           if (-not (Test-Path (Join-Path $image 'runtime/bin/javaw.exe'))) { throw 'Embedded Java missing' }
@@ -473,6 +476,95 @@ jobs:
             if ($data.Length -lt 1000000 -or $head[0] -ne 77 -or $head[1] -ne 90) { throw 'Invalid Windows setup PE executable' }
           } finally { $data.Dispose() }
           Write-Host "REAL WINDOWS INSTALLER CREATED: $name"
+      - name: Install and test the exact Windows setup on the runner
+        shell: pwsh
+        timeout-minutes: 7
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+            throw 'The installer test requires a disposable GitHub-hosted Windows runner'
+          }
+          function Wait-CandidateProcess([System.Diagnostics.Process]$process, [int]$timeoutMs, [string]$label) {
+            if (-not $process.WaitForExit($timeoutMs)) {
+              if (-not $process.HasExited) { $process.Kill($true) }
+              throw "$label timed out after $($timeoutMs / 1000) seconds"
+            }
+            if ($process.ExitCode -ne 0) { throw "$label exited with code $($process.ExitCode)" }
+          }
+
+          $appName = 'The Malefic Veil'
+          $installerName = 'MaleficVeil-Setup-' + $env:GITHUB_SHA.Substring(0,12) + '.exe'
+          $installer = (Resolve-Path -LiteralPath "native-setup/$installerName").Path
+          $evidence = Join-Path $PWD 'native-install-evidence'
+          New-Item -ItemType Directory -Path $evidence | Out-Null
+          $msiLog = Join-Path $evidence 'install-msi.log'
+          $userUninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $installRoot = Join-Path $env:LOCALAPPDATA $appName
+          $existing = @(Get-ItemProperty -Path $userUninstall -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -eq $appName })
+          if ((Test-Path -LiteralPath $installRoot) -or $existing.Count -ne 0) {
+            throw 'The Windows installer gate requires a fresh user profile'
+          }
+
+          # The JDK 17 EXE wrapper forwards these options to its embedded MSI.
+          # https://github.com/openjdk/jdk17u/blob/master/src/jdk.jpackage/windows/native/msiwrapper/MsiWrapper.cpp
+          # JDK 17 uses LocalAppData for the default per-user install directory.
+          # https://docs.oracle.com/en/java/javase/17/jpackage/basic-packaging.html
+          $arguments = @('/quiet', '/norestart', '/L*v', ('"{0}"' -f $msiLog))
+          $setup = Start-Process -FilePath $installer -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          Wait-CandidateProcess $setup 180000 'Native setup'
+          if (-not (Test-Path -LiteralPath $msiLog -PathType Leaf)) { throw 'MSI diagnostics missing' }
+
+          $entries = @(Get-ItemProperty -Path $userUninstall -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -eq $appName })
+          if ($entries.Count -ne 1 -or [string]::IsNullOrWhiteSpace($entries[0].UninstallString)) {
+            throw 'Expected one current-user uninstall registration'
+          }
+          $entry = $entries[0]
+          $expectedVersion = "0.1.$env:GITHUB_RUN_NUMBER"
+          if ($entry.DisplayVersion -cne $expectedVersion) {
+            throw "Unexpected installed MSI version: $($entry.DisplayVersion)"
+          }
+          $registeredRoot = (Get-Item -LiteralPath $entry.InstallLocation).FullName
+          if ($registeredRoot -ne $installRoot) { throw "Unexpected installed location: $registeredRoot" }
+          $exe = Join-Path $installRoot "$appName.exe"
+          $java = Join-Path $installRoot 'runtime/bin/java.exe'
+          $app = Join-Path $installRoot 'app'
+          $jar = Join-Path $app 'MaleficVeil.jar'
+          $version = Join-Path $app 'version.txt'
+          foreach ($file in @($exe, $java, $jar, $version)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Installed file missing: $file" }
+          }
+          $jarHash = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash
+          $sourceHash = (Get-FileHash -LiteralPath 'native-source/MaleficVeil.jar' -Algorithm SHA256).Hash
+          if ($jarHash -ne $sourceHash -or (Get-Content -LiteralPath $version -Raw).Trim() -cne $env:GITHUB_SHA) {
+            throw 'Installed JAR or revision differs from the candidate'
+          }
+
+          # Run the game code directly with the installed JVM so the updater cannot change the tested revision.
+          $stdout = Join-Path $evidence 'installed-city-opening.log'
+          $stderr = Join-Path $evidence 'installed-city-opening-stderr.log'
+          $gameTest = Start-Process -FilePath $java -WorkingDirectory $app -WindowStyle Hidden -PassThru -ArgumentList @(
+            '-Djava.awt.headless=true', '-cp', 'MaleficVeil.jar', 'veil.CityOpeningEditTest'
+          ) -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Wait-CandidateProcess $gameTest 120000 'Installed game test'
+          if (-not (Select-String -LiteralPath $stdout -Pattern '^PASS CITY_OPENING_EDIT ' -Quiet)) {
+            throw 'Installed game test did not report the approved City A opening'
+          }
+          if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne $jarHash -or
+              (Get-Content -LiteralPath $version -Raw).Trim() -cne $env:GITHUB_SHA) {
+            throw 'The installed revision changed during verification'
+          }
+          [ordered]@{
+            commit = $env:GITHUB_SHA
+            setupSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+            gameJarSha256 = $jarHash
+            installation = $registeredRoot
+            msiVersion = $entry.DisplayVersion
+            test = 'veil.CityOpeningEditTest'
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'installed-candidate.json')
+          Get-Content -LiteralPath $stdout
+          Write-Host "PASS WINDOWS_INSTALLED_CANDIDATE commit=$env:GITHUB_SHA"
       - name: Publish installer and verify release download by SHA-256
         if: github.event_name == 'push' || inputs.publish_release
         continue-on-error: true
@@ -497,4 +589,12 @@ jobs:
         with:
           name: malefic-native-setup-${{ github.sha }}
           path: native-setup/MaleficVeil-Setup-*.exe
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: malefic-native-install-evidence-${{ github.sha }}
+          path: |
+            native-install-evidence/
+            native-app-check/app/logs/
           if-no-files-found: warn

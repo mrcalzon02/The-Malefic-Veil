@@ -42,7 +42,7 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
-        volatile boolean cityFloors;
+        volatile boolean cityFloors,actorStyle;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
@@ -286,16 +286,26 @@ public final class LanServer implements AutoCloseable {
     private static String walkingSuffix(CityTraversal.Pose pose,boolean cityFloors){
         return cityFloors?"|"+pose.elevation()+"|"+pose.level()+"|"+pose.stair():"";
     }
-    private static String peerPacket(ArenaSystems.Player p,boolean cityFloors){
-        CityTraversal.Pose pose=p.walkingPose();
-        double visibility=cityFloors||p.onGround()?p.visibility:0;
-        return "PEER|"+p.id+"|"+pose.x()+"|"+pose.y()+"|"+p.angle+"|"+p.hp+
-            "|"+visibility+"|"+p.classId+walkingSuffix(pose,cityFloors);
+    private record PeerPackets(String legacy,String floors,String styled){
+        String forPeer(Peer peer){
+            return peer.actorStyle?styled:peer.cityFloors?floors:legacy;
+        }
+    }
+    private PeerPackets peerPackets(ArenaSystems.Player actor){
+        synchronized(match){
+            CityTraversal.Pose pose=actor.walkingPose();
+            String prefix="PEER|"+actor.id+"|"+pose.x()+"|"+pose.y()+"|"+actor.angle+"|"+actor.hp+"|";
+            String legacy=prefix+(actor.onGround()?actor.visibility:0)+"|"+actor.classId;
+            String floors=prefix+actor.visibility+"|"+actor.classId+walkingSuffix(pose,true);
+            if(actor.id<=0)return new PeerPackets(legacy,floors,floors);
+            var appearance=PlayerAppearance.resolve(match.factions.faction(actor.accountKey),actor.classId);
+            return new PeerPackets(legacy,floors,floors+"|"+appearance.factionId()
+                +"|"+appearance.roleId()+"|"+appearance.appearanceId());
+        }
     }
     private void broadcastPlayer(ArenaSystems.Player actor){
-        String legacy=peerPacket(actor,false),current=peerPacket(actor,true);
-        for(Peer peer:connections.values())if(peer.id!=actor.id)
-            peer.send(peer.cityFloors?current:legacy);
+        var packets=peerPackets(actor);
+        for(Peer peer:connections.values())if(peer.id!=actor.id)peer.send(packets.forPeer(peer));
     }
     private static String carPacket(Vehicles.State car){
         return "CAR|"+car.id()+"|"+car.x()+"|"+car.y()+"|"+car.heading()+"|"+
@@ -361,7 +371,8 @@ public final class LanServer implements AutoCloseable {
             walkingSuffix(pose,cityFloors);
     }
     private void sendWorld(Peer peer){
-        for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)peer.send(peerPacket(other,peer.cityFloors));
+        for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)
+            peer.send(peerPackets(other).forPeer(peer));
         for(var bot:ai.views())peer.send(aiPacket(bot));
         for(int i=0;i<match.arsenal.loot.size();i++)
             if(match.arsenal.loot.get(i).taken)peer.send("ARS_PICKED|"+i);
@@ -502,6 +513,7 @@ public final class LanServer implements AutoCloseable {
                             peer.send("FACTION_RESULT|"+(ok?"OK":"LOCKED"));
                             factionStateTo(match.player(peer.id),peer);
                             if(ok&&dataDirectory!=null)saveAll();
+                            changed=ok;
                         }
                         case "CREW_CREATE" -> {
                             if(s.length!=2||!peer.authenticated)continue;
@@ -680,6 +692,14 @@ public final class LanServer implements AutoCloseable {
                             peer.cityFloors=true;
                             peer.send("CITY_FLOORS|1");
                             changed=true;
+                        }
+                        case "ACTOR_STYLE" -> {
+                            if(!peer.cityFloors||peer.actorStyle||!line.equals("ACTOR_STYLE|1"))continue;
+                            // The acknowledgement enters the FIFO before any styled pose.
+                            peer.send("ACTOR_STYLE|1");
+                            peer.actorStyle=true;
+                            for(ArenaSystems.Player other:match.roster())if(other.id!=peer.id)
+                                peer.send(peerPackets(other).forPeer(peer));
                         }
                         case "STATE" -> {
                             if(s.length!=5)continue;

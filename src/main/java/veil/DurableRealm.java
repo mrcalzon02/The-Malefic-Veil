@@ -231,16 +231,19 @@ public final class DurableRealm {
                 cars.add(new CarSave(id,x,y,heading,fuel,hp));
             }
             int pickupCount=count(in,10000);
-            // Migration from the briefly-published 178-slot substitute
-            // catalog: first 170 original pickups stay stable, invented
-            // weapon slots are discarded rather than pretending to be arsenal.
-            int legacy=target.world.pickups.size();
-            if(pickupCount!=legacy&&pickupCount!=legacy+8)
+            int current=target.world.pickups.size();
+            int original=World.ORIGINAL_PICKUP_COUNT;
+            int retained=pickupCount;
+            // The historic 178-slot catalog stored substitute weapons at 170–177.
+            // Import only its original flags so old slot 170 cannot deplete the new kit.
+            if(pickupCount==original+8&&(current==original||current==original+1))
+                retained=original;
+            else if(pickupCount!=current&&!(pickupCount==original&&current==original+1))
                 throw new IOException("Pickup catalog changed");
-            boolean[] picked=new boolean[legacy];
+            boolean[] picked=new boolean[current];
             for(int i=0;i<pickupCount;i++){
                 boolean flag=in.readBoolean();
-                if(i<legacy)picked[i]=flag;
+                if(i<retained)picked[i]=flag;
             }
             int npcCount=count(in,5000);
             if(npcCount!=target.world.npcs.size())throw new IOException("NPC catalog changed");

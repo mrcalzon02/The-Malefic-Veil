@@ -20,6 +20,7 @@ public final class CargoHaulage {
         int id,x,y,stock=1;
         long refillAt;
         String plot,resource;
+        boolean needsOpenTruckAccess;
     }
     private final World world;
     private final Vehicles vehicles;
@@ -39,7 +40,7 @@ public final class CargoHaulage {
             int x0=plot.x()*CityLayout.CELL,y0=plot.y()*CityLayout.CELL;
             int x1=plot.right()*CityLayout.CELL,y1=plot.bottom()*CityLayout.CELL;
             List<int[]> frontage=new ArrayList<>();
-            // A truck on an adjacent road must actually reach the loading bay.
+            // Find potential yard positions within loading range of a street.
             for(int x=x0+1;x<x1-1;x++)for(int y=y0+1;y<y1-1;y++){
                 if(!world.canWalk(x+.5,y+.5))continue;
                 boolean adjacent=false;
@@ -60,6 +61,7 @@ public final class CargoHaulage {
             yard.x=at[0];yard.y=at[1];
             yard.plot=plot.template().id();
             yard.resource=metal?"METAL_STOCK":"MACHINE_PARTS";
+            if (isReferenceFreightTerminal(plot)) useEastLoadingDoor(plot, yard);
             yards.add(yard);
         }
         if(yards.size()<4)throw new IllegalStateException("Insufficient roadside cargo yards");
@@ -69,6 +71,29 @@ public final class CargoHaulage {
         // Ground stacks are dynamically rendered by the client from live yard
         // stock. They must DISAPPEAR when loaded, not persist as static props.
     }
+
+    private boolean isReferenceFreightTerminal(CityLayout.Plot plot) {
+        return world.seed == 20261020L && world.city.version() == CityLayout.Version.FRONTAGE
+            && plot.x() == 18 && plot.y() == 4 && plot.template().id().equals("2x2_resource_freight-terminal");
+    }
+
+    private void useEastLoadingDoor(CityLayout.Plot plot, Yard yard) {
+        var door = world.city.entrances(plot).stream()
+            .filter(entry -> entry.roadFacing() && entry.side() == CityLayout.Side.EAST)
+            .findFirst().orElseThrow(() -> new IllegalStateException("Freight terminal has no east loading door"));
+        int loadingX = (int)Math.floor(door.x() - 1.5), loadingZ = (int)Math.floor(door.y());
+        double roadX = door.x() + 1.5;
+        if (!world.city.road((int)roadX / CityLayout.CELL, loadingZ / CityLayout.CELL)
+                || !world.canWalk(loadingX + .5, loadingZ + .5)
+                || !world.canWalk(roadX, door.y())
+                || !world.lineClear(loadingX + .5, loadingZ + .5, roadX, door.y()))
+            throw new IllegalStateException("Freight terminal east loading lane is obstructed");
+        // Keep the generated ID and resource, which are already referenced by saved loads.
+        yard.x = loadingX;
+        yard.y = loadingZ;
+        yard.needsOpenTruckAccess = true;
+    }
+
     private static String groundMesh(String type){
         return "METAL_STOCK".equals(type)?"pallet":"pallet-small";
     }
@@ -90,6 +115,8 @@ public final class CargoHaulage {
             Math.hypot(px-car.x(),py-car.y())>4.5||
             vehicles.carDrivenBy(playerId)>=0||Math.abs(car.speed())>.10)return false;
         if(!world.lineClear(px,py,yard.x+.5,yard.y+.5))return false;
+        if (yard.needsOpenTruckAccess && (!world.lineClear(yard.x + .5, yard.y + .5, car.x(), car.y())
+                || !world.lineClear(px, py, car.x(), car.y()))) return false;
         if(!vehicles.loadCargo(carId,yard.resource))return false;
         yard.stock--;yard.refillAt=clock+REFILL_MS;
         return true;

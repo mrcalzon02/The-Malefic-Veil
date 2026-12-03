@@ -7,6 +7,7 @@ import java.util.Random;
 /** Reproducible tile/collision authority shared by the renderer and LAN shot tests. */
 public final class World {
     public static final int SIZE = 132;
+    static final int ORIGINAL_PICKUP_COUNT = 170;
     public static final int PARCEL_METERS = CityLayout.CELL; // One actual world, one metre-scale coordinate system.
     public final long seed;
     private final byte[][] walls = new byte[SIZE][SIZE];
@@ -44,8 +45,15 @@ public final class World {
     public static final class Pickup {
         public final double x,y;
         public final int kind; // health, sanity, pistol, shotgun, cash, material, medkit
+        public final int level;
         public boolean taken;
-        Pickup(double x,double y,int kind){this.x=x;this.y=y;this.kind=kind;}
+        Pickup(double x,double y,int kind){this(x,y,kind,0);}
+        Pickup(double x,double y,int kind,int level){this.x=x;this.y=y;this.kind=kind;this.level=level;}
+        double elevation(){return level*CityLayout.SECTION;}
+        boolean reachableFrom(CityTraversal.Pose pose){
+            return !taken&&pose.stair()<0&&pose.level()==level
+                &&Math.hypot(x-pose.x(),y-pose.y())<=InteractionFocus.PICKUP_REACH;
+        }
     }
     public static final class Device {
         public final double x,y;
@@ -98,16 +106,42 @@ public final class World {
         generateUrbanProps(fixedDressing);
         if (edit != null) edit.applyTo(this);
         Random r=new Random(seed^0x4D414C45464943L);
-        for(int i=0;i<170;i++) {
+        for(int i=0;i<ORIGINAL_PICKUP_COUNT;i++) {
             int kind=i%7;
             CityLayout.Category preferred=kind==0||kind==6?CityLayout.Category.SAFE:
                 kind==2||kind==3||kind==4||kind==5?CityLayout.Category.RESOURCE:null;
             double[] p=randomOpen(r,preferred);
             pickups.add(new Pickup(p[0],p[1],kind));
         }
+        addReferenceShopPickup();
         // Every initial hostile Lost NPC now belongs to a concrete ruin site.
         // Site-local caps, persistent slot identity and cooldowns govern respawns.
         lostSites=new LostSpawnSites(this);
+    }
+    private void addReferenceShopPickup() {
+        if(seed!=20261020L||city.version()!=CityLayout.Version.FRONTAGE)return;
+        double x=43.1,z=116.1;
+        var room=cityTraversal.roomAt(1,x,z);
+        if(room==null||room.plot().x()!=6||room.plot().y()!=18
+            ||!room.plot().template().id().equals("2x2_safe_barricaded-shop")
+            ||!cityTraversal.supports(1,x,z))
+            throw new IllegalStateException("Reference shop medkit requires its supported upper room");
+        // The 170 original pickups retain their existing protocol and save indices.
+        pickups.add(new Pickup(x,z,6,1));
+    }
+    List<InteractionFocus.Candidate> pickupCandidates(CityTraversal.Pose pose){
+        var candidates=new ArrayList<InteractionFocus.Candidate>();
+        for(int i=0;i<pickups.size();i++){
+            Pickup item=pickups.get(i);
+            if(item.reachableFrom(pose))
+                candidates.add(new InteractionFocus.Candidate(InteractionFocus.Kind.PICKUP,
+                    i,InteractionFocus.pickupName(item.kind),item.x,item.y,
+                    InteractionFocus.PICKUP_RADIUS,InteractionFocus.PICKUP_REACH));
+        }
+        return candidates;
+    }
+    boolean interactionSight(int level,double x,double y,double tx,double ty){
+        return level==0?lineClear(x,y,tx,ty):cityTraversal.clearOnLevel(level,x,y,tx,ty);
     }
     private void generateUrbanProps(List<UrbanProp> fixedDressing) {
         // Kenney's original modular assets are the physical city construction grammar.

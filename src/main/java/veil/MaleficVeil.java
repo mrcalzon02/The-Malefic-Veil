@@ -670,7 +670,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         for(World.Pickup pickup:world.pickups)
             if(!pickup.taken&&pickup.kind>=0&&pickup.kind<GameplayMeshes.PICKUP.length)
                 actors.add(new UrbanScene.ModelInstance(GameplayMeshes.PICKUP[pickup.kind],
-                    pickup.x,pickup.y,ticks*.018,1.15,1,.86+.10*Math.sin(ticks*.11+pickup.kind)));
+                    pickup.x,pickup.y,ticks*.018,1.15,1,pickup.elevation()+.86+.10*Math.sin(ticks*.11+pickup.kind)));
         actors.addAll(fieldVisuals());
         for(World.Device device:world.devices)
             if(device.hp>0&&device.kind>=0&&device.kind<GameplayMeshes.DEVICE.length)
@@ -1617,15 +1617,10 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         return list;
     }
     private InteractionFocus.Target focusTarget(){
-        if(dead||!atGroundLevel())return null;
-        java.util.List<InteractionFocus.Candidate> objects=new java.util.ArrayList<>();
-        for(int i=0;i<world.pickups.size();i++){
-            var p=world.pickups.get(i);
-            if(!p.taken&&Math.hypot(p.x-px,p.y-py)<=InteractionFocus.PICKUP_REACH)
-                objects.add(new InteractionFocus.Candidate(InteractionFocus.Kind.PICKUP,
-                    i,InteractionFocus.pickupName(p.kind),p.x,p.y,
-                    InteractionFocus.PICKUP_RADIUS,InteractionFocus.PICKUP_REACH));
-        }
+        if(dead||cityStair>=0)return null;
+        var objects=world.pickupCandidates(walkingPose());
+        if(cityLevel!=0)return InteractionFocus.pick(px,py,angle,objects,
+            (x,y,a,b)->world.interactionSight(cityLevel,x,y,a,b));
         if(net!=null){
             for(var car:net.cars.values())if(car.driverId()<0&&car.hp()>0)
                 objects.add(new InteractionFocus.Candidate(InteractionFocus.Kind.VEHICLE,
@@ -1782,7 +1777,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 if(net!=null){net.state(px,py,angle,0);net.pickup(t.id());}
                 else{
                     World.Pickup item=world.pickups.get(t.id());
-                    if(item.taken)return;
+                    if(!item.reachableFrom(walkingPose()))return;
                     item.taken=true;
                     switch(item.kind){
                         case 0 -> {health=Math.min(100,health+30);toast("+30 HEALTH");}
@@ -1897,7 +1892,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<UrbanScene.ModelInstance> gameplay=new java.util.ArrayList<>();
         for(World.Pickup p:world.pickups)if(!p.taken&&p.kind>=0&&p.kind<GameplayMeshes.PICKUP.length)
             gameplay.add(new UrbanScene.ModelInstance(GameplayMeshes.PICKUP[p.kind],p.x,p.y,
-                ticks*.018+p.kind,1.15,1.0,.86+.10*Math.sin(ticks*.11+p.kind)));
+                ticks*.018+p.kind,1.15,1.0,p.elevation()+.86+.10*Math.sin(ticks*.11+p.kind)));
         gameplay.addAll(fieldVisuals());
         for(World.Device d:world.devices)if(d.hp>0&&d.kind>=0&&d.kind<GameplayMeshes.DEVICE.length)
             gameplay.add(new UrbanScene.ModelInstance(GameplayMeshes.DEVICE[d.kind],d.x,d.y,0,1.0));

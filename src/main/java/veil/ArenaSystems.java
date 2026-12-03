@@ -488,9 +488,9 @@ public final class ArenaSystems {
     }
     public synchronized boolean pickup(int id,int itemIndex){
         Player p=player(id);
-        if(p==null||p.dead||!p.onGround()||itemIndex<0||itemIndex>=world.pickups.size())return false;
+        if(p==null||p.dead||itemIndex<0||itemIndex>=world.pickups.size())return false;
         World.Pickup item=world.pickups.get(itemIndex);
-        if(item.taken||Math.hypot(item.x-p.x,item.y-p.y)>InteractionFocus.PICKUP_REACH)return false;
+        if(!item.reachableFrom(p.walkingPose()))return false;
         item.taken=true;
         breakGrace(p);
         p.progression.reward(CharacterProgression.Skill.SCAVENGING,8,clock,3000);
@@ -509,17 +509,10 @@ public final class ArenaSystems {
     /** The city pickup packet must match the object under the actual host-owned aim. */
     public synchronized boolean interactPickup(int playerId,int index){
         Player p=players.get(playerId);
-        if(p==null||p.dead||!p.onGround()||index<0||index>=world.pickups.size())return false;
-        List<InteractionFocus.Candidate> candidates=new ArrayList<>();
-        for(int i=0;i<world.pickups.size();i++){
-            World.Pickup item=world.pickups.get(i);
-            if(!item.taken&&Math.hypot(item.x-p.x,item.y-p.y)<=InteractionFocus.PICKUP_REACH)
-                candidates.add(new InteractionFocus.Candidate(InteractionFocus.Kind.PICKUP,
-                    i,InteractionFocus.pickupName(item.kind),item.x,item.y,
-                    InteractionFocus.PICKUP_RADIUS,InteractionFocus.PICKUP_REACH));
-        }
-        InteractionFocus.Target target=InteractionFocus.pick(p.x,p.y,p.angle,candidates,
-            (x,y,a,b)->world.lineClear(x,y,a,b));
+        if(p==null||p.dead||index<0||index>=world.pickups.size())return false;
+        var pose=p.walkingPose();
+        InteractionFocus.Target target=InteractionFocus.pick(p.x,p.y,p.angle,world.pickupCandidates(pose),
+            (x,y,a,b)->world.interactionSight(pose.level(),x,y,a,b));
         return target!=null&&target.id()==index&&pickup(playerId,index);
     }
     public synchronized boolean useMedkit(int id){

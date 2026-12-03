@@ -116,6 +116,9 @@ jobs:
       - name: Verify private direction-only Harrower awareness and legacy peers
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.HarrowerFearScentTest
+      - name: Verify host-owned Listening Horror pulses and compatible role input
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.HarrowerListeningHorrorTest
       - name: Reject cross-faction legacy abilities over authenticated LAN
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LegacyAbilityFactionLanTest

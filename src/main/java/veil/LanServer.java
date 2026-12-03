@@ -42,8 +42,8 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
-        volatile boolean cityFloors,actorStyle,actorMotion,actorRole,fearScent;
-        long lastSkitter;
+        volatile boolean cityFloors,actorStyle,actorMotion,actorRole,fearScent,listeningHorror;
+        long lastSkitter,lastListeningHorror;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
@@ -165,6 +165,10 @@ public final class LanServer implements AutoCloseable {
                         if (sampleFearScent && p.fearScent && match.selectedRoleId(p.id) != null) {
                             FearScent scent = match.fearScent(p.id);
                             p.send("FEAR_SCENT|" + (scent == null ? "NONE" : scent.name()));
+                        }
+                        if (p.listeningHorror) {
+                            var pulse = match.pollListeningHorror(p.id);
+                            if (pulse != null) p.send("LISTEN_HORROR_PULSE|" + pulse.sequence() + "|" + pulse.directions());
                         }
                         // Hunger, hydration and life-streak XP change over time,
                         // even with no new player command. Keep UI status live.
@@ -763,6 +767,8 @@ public final class LanServer implements AutoCloseable {
                             if(changed&&dataDirectory!=null)saveAll();
                             roleStateTo(peer);
                             peer.send("ROLE_RESULT|"+s[1]+"|"+(accepted?"OK":"DENIED"));
+                            if (changed && peer.listeningHorror)
+                                peer.send("LISTEN_HORROR_COOLDOWN|" + match.listeningHorrorCooldownMs(peer.id));
                         }
                         case "FEAR_SCENT_CAP" -> {
                             if (!peer.actorRole || !peer.authenticated || peer.fearScent
@@ -783,6 +789,24 @@ public final class LanServer implements AutoCloseable {
                                 peer.send("SKITTER_RESULT|"+sequence+"|"+result.reason()+"|"+pose.x()+"|"+pose.y()+
                                     walkingSuffix(pose,true)+"|"+result.cooldownMs());
                             if(moved!=null)broadcastPlayer(moved);
+                        }
+                        case "LISTEN_HORROR_CAP" -> {
+                            if (!peer.actorRole || !peer.authenticated || peer.listeningHorror
+                                || !line.equals("LISTEN_HORROR_CAP|1")) continue;
+                            peer.send("LISTEN_HORROR_CAP|1");
+                            peer.send("LISTEN_HORROR_COOLDOWN|" + match.listeningHorrorCooldownMs(peer.id));
+                            peer.listeningHorror = true;
+                        }
+                        case "LISTEN_HORROR" -> {
+                            if (!peer.listeningHorror || s.length != 2 || line.endsWith("|")) continue;
+                            long sequence = Long.parseLong(s[1]);
+                            if (sequence <= peer.lastListeningHorror) continue;
+                            peer.lastListeningHorror = sequence;
+                            var cast = match.beginListeningHorror(peer.id, sequence);
+                            boolean queued = peer.outbound.sendReliable("LISTEN_HORROR_RESULT|" + sequence + "|" + cast.status().name() + "|"
+                                + cast.activeMs() + "|" + cast.cooldownMs());
+                            if (queued && cast.status() == ListeningHorror.Status.OK)
+                                match.armListeningHorror(peer.id, sequence);
                         }
                         case "STATE" -> {
                             if(s.length!=5)continue;

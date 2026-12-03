@@ -179,6 +179,12 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -Path $scentReceipt -Pattern '^PASS FEAR_SCENT_HUD ')) {
               throw 'Packaged Harrower awareness verification failed'
             }
+            $listeningReceipt = Join-Path (Split-Path -Parent $receipt) 'harrower-listening.log'
+            java '-Djava.awt.headless=true' "-Duser.home=$profile" -cp $jar veil.HarrowerListeningHorrorTest --desktop |
+              Tee-Object -FilePath $listeningReceipt
+            if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -Path $listeningReceipt -Pattern '^PASS LISTENING_HORROR_INPUT ')) {
+              throw 'Packaged Harrower listening verification failed'
+            }
           } finally {
             Pop-Location
           }
@@ -399,6 +405,7 @@ jobs:
             build/test-visuals/psx-source-audit.log
             build/test-visuals/role-revive.log
             build/test-visuals/harrower-scent.log
+            build/test-visuals/harrower-listening.log
             build/test-visuals/gpu-psx-ui-menu.log
             build/test-visuals/unified-menu.log
             build/test-visuals/unified-live-session.log

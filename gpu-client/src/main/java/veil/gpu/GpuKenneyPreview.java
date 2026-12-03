@@ -744,7 +744,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         {Input.Keys.SHIFT_LEFT,KeyEvent.VK_SHIFT},{Input.Keys.C,KeyEvent.VK_C},
         {Input.Keys.SPACE,KeyEvent.VK_SPACE},{Input.Keys.E,KeyEvent.VK_E},
         {Input.Keys.Q,KeyEvent.VK_Q},{Input.Keys.R,KeyEvent.VK_R},
-        {Input.Keys.F,KeyEvent.VK_F},{Input.Keys.T,KeyEvent.VK_T},
+        {Input.Keys.CONTROL_LEFT,KeyEvent.VK_CONTROL},{Input.Keys.F,KeyEvent.VK_F},{Input.Keys.T,KeyEvent.VK_T},
         {Input.Keys.V,KeyEvent.VK_V},{Input.Keys.B,KeyEvent.VK_B},
         {Input.Keys.H,KeyEvent.VK_H},{Input.Keys.G,KeyEvent.VK_G},
         {Input.Keys.L,KeyEvent.VK_L},{Input.Keys.PERIOD,KeyEvent.VK_PERIOD},
@@ -851,7 +851,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             audioBus.audioFrame(audioDelta);
         }
         for(int[] binding:LIVE_BINDINGS){
-            boolean pressed=active&&Gdx.input.isKeyPressed(binding[0]);
+            boolean pressed=active&&(Gdx.input.isKeyPressed(binding[0]) ||
+                binding[1]==KeyEvent.VK_CONTROL&&Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT));
             boolean wasDown=liveHeld.contains(binding[1]);
             if(pressed!=wasDown){
                 if(pressed)liveHeld.add(binding[1]);else liveHeld.remove(binding[1]);
@@ -956,20 +957,21 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                 var arsenal=frame.arsenalState();
                 String rounds=arsenal==null?"--/--":
                     arsenal.clip()[frame.weapon()]+"/"+arsenal.reserve()[frame.weapon()];
-                String field=gameplay.gpuFieldStatus();
-                String primary=frame.primaryAbility();
-                String passive=frame.passiveAbility();
-                int actionRows=(field.isEmpty()?0:16)+(primary.isEmpty()?0:16);
-                int extra=actionRows+(passive.isEmpty()?0:16);
+                String[] abilities={gameplay.gpuFieldStatus(),frame.primaryAbility(),frame.passiveAbility(),
+                    frame.secondaryAbility(),frame.movementCue()};
+                int extra=0;
+                for(String text:abilities)if(!text.isEmpty())extra+=16;
                 menu.panel(sprites,left,352-extra,258,40+extra);
                 String weapon=ArsenalCatalog.get(frame.weapon()).name().toUpperCase(Locale.ROOT);
                 font.draw(sprites,weapon,left+9,383);
                 font.draw(sprites,rounds,left+9,383,240,Align.right,false);
                 font.draw(sprites,"MED "+frame.medkits()+"  CASH "+frame.cash()+
                     "  SCRAP "+frame.scrap(),left+9,367);
-                if(!field.isEmpty())font.draw(sprites,field,left+9,351);
-                if(!primary.isEmpty())font.draw(sprites,primary,left+9,field.isEmpty()?351:335);
-                if(!passive.isEmpty())font.draw(sprites,passive,left+9,351-actionRows);
+                int abilityY=351;
+                for(String text:abilities)if(!text.isEmpty()){
+                    font.draw(sprites,text,left+9,abilityY);
+                    abilityY-=16;
+                }
                 menu.marker(sprites,renderWidth/2f-4,HEIGHT/2f-4);
                 if(!frame.interactPrompt().isBlank())
                     drawHudTooltip(frame.interactPrompt(),HEIGHT/2f-39);

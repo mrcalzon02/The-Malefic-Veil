@@ -45,19 +45,21 @@ final class LanOutbox implements AutoCloseable {
     void send(String message) { enqueue(message, false); }
 
     /** Backpressure for one peer's initial snapshot and direct command replies. */
-    void sendReliable(String message) { enqueue(message, true); }
+    boolean sendReliable(String message) { return enqueue(message, true); }
 
-    private void enqueue(String message, boolean reliable) {
-        if (closed) return;
-        if (message == null || message.length() > MAX_LINE) { close(); return; }
+    private boolean enqueue(String message, boolean reliable) {
+        if (closed) return false;
+        if (message == null || message.length() > MAX_LINE) { close(); return false; }
         try {
             boolean queued = reliable
                 ? pending.offer(message, RELIABLE_WAIT_SECONDS, TimeUnit.SECONDS)
                 : pending.offer(message);
             if (!queued) close();
+            return queued;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             close();
+            return false;
         }
     }
 

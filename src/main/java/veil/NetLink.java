@@ -143,6 +143,12 @@ public final class NetLink implements AutoCloseable {
     private volatile boolean connected=true;
     private volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
     private volatile boolean fearScentSupported;
+    private volatile boolean listeningHorrorSupported;
+    private final AtomicLong listeningHorrorRequests = new AtomicLong();
+    private volatile long listeningSequence, listeningActiveUntil, listeningCooldownUntil;
+    private long lastListeningResult;
+    private record ListeningPulse(long sequence, int directions, long expiresAt) {}
+    private volatile ListeningPulse listeningPulse;
     private record FearScentReceipt(FearScent direction, long receivedAt) {}
     private volatile FearScentReceipt fearScentReceipt;
     private static final long MAX_SKITTER_COOLDOWN_MS=20_000;
@@ -163,6 +169,20 @@ public final class NetLink implements AutoCloseable {
     public boolean actorStyle(){return actorStyle;}
     public boolean actorMotion(){return actorMotion;}
     public boolean actorRole(){return actorRole;}
+    public boolean listeningHorrorSupported() { return listeningHorrorSupported; }
+    public long listeningHorrorCooldownMs() { return remainingMs(listeningCooldownUntil); }
+    public long listeningHorrorActiveMs() { return remainingMs(listeningActiveUntil); }
+    public int listeningHorrorDirections() {
+        var current = self;
+        var pulse = listeningPulse;
+        return connected && current != null && !current.dead() && current.stair() < 0
+            && PlayerAppearance.isHarrower(selectedRoleId) && pulse != null && pulse.sequence() == listeningSequence
+            && System.nanoTime() < pulse.expiresAt() && listeningHorrorActiveMs() > 0 ? pulse.directions() : 0;
+    }
+
+    private static long remainingMs(long deadline) {
+        return deadline == 0 ? 0 : Math.max(0, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+    }
     public boolean fearScentSupported() { return fearScentSupported; }
     public FearScent fearScent() {
         var receipt = fearScentReceipt;
@@ -261,6 +281,7 @@ public final class NetLink implements AutoCloseable {
         send("ACTOR_MOTION|1");
         send("ACTOR_ROLE|1");
         send("FEAR_SCENT_CAP|1");
+        send("LISTEN_HORROR_CAP|1");
         Thread t=new Thread(()->{
             String line;
             try{
@@ -316,6 +337,12 @@ public final class NetLink implements AutoCloseable {
                                 } catch (IllegalArgumentException invalid) {
                                     // Ignore malformed optional cues without disturbing the session.
                                 }
+                            }
+                            case "LISTEN_HORROR_CAP" -> {
+                                if (actorRole && line.equals("LISTEN_HORROR_CAP|1")) listeningHorrorSupported = true;
+                            }
+                            case "LISTEN_HORROR_COOLDOWN", "LISTEN_HORROR_RESULT", "LISTEN_HORROR_PULSE" -> {
+                                if (listeningHorrorSupported && !line.endsWith("|")) decodeListeningHorror(s);
                             }
                             case "PEER" -> {
                                 boolean animated=s.length==16;
@@ -681,7 +708,11 @@ public final class NetLink implements AutoCloseable {
                                     ArenaSystems.opacity(Double.parseDouble(s[15])),
                                     pose.elevation(),pose.level(),pose.stair());
                                 if (received.dead() || received.stair() >= 0 ||
-                                    (previous != null && previous.level() != received.level())) fearScentReceipt = null;
+                                    (previous != null && previous.level() != received.level())) {
+                                    fearScentReceipt = null;
+                                    listeningPulse = null;
+                                }
+                                if (received.dead()) listeningActiveUntil = 0;
                                 self = received;
                             }
                             default -> {}
@@ -693,6 +724,49 @@ public final class NetLink implements AutoCloseable {
         },"Veil-LAN-reader");
         t.setDaemon(true);t.start();
     }
+    private void decodeListeningHorror(String[] packet) {
+        long now = System.nanoTime();
+        switch (packet[0]) {
+            case "LISTEN_HORROR_COOLDOWN" -> {
+                if (packet.length != 2 || !PlayerAppearance.isHarrower(selectedRoleId)) return;
+                long cooldown = Long.parseLong(packet[1]);
+                if (cooldown >= 0 && cooldown <= ListeningHorror.COOLDOWN_MS)
+                    listeningCooldownUntil = now + TimeUnit.MILLISECONDS.toNanos(cooldown);
+            }
+            case "LISTEN_HORROR_RESULT" -> {
+                if (packet.length != 5) return;
+                long sequence = Long.parseLong(packet[1]), active = Long.parseLong(packet[3]);
+                long cooldown = Long.parseLong(packet[4]);
+                if (sequence <= lastListeningResult || sequence > listeningHorrorRequests.get() || active < 0
+                    || active > ListeningHorror.ACTIVE_MS || cooldown < 0 || cooldown > ListeningHorror.COOLDOWN_MS)
+                    return;
+                ListeningHorror.Status status;
+                try { status = ListeningHorror.Status.valueOf(packet[2]); }
+                catch (IllegalArgumentException invalid) { return; }
+                if ((status == ListeningHorror.Status.OK) != (active > 0) ||
+                    (status == ListeningHorror.Status.OK && !PlayerAppearance.isHarrower(selectedRoleId))) return;
+                lastListeningResult = sequence;
+                listeningCooldownUntil = now + TimeUnit.MILLISECONDS.toNanos(cooldown);
+                if (status == ListeningHorror.Status.OK) {
+                    listeningSequence = sequence;
+                    listeningActiveUntil = now + TimeUnit.MILLISECONDS.toNanos(active);
+                }
+            }
+            case "LISTEN_HORROR_PULSE" -> {
+                var current = self;
+                if (packet.length != 3 || current == null || current.dead() || current.stair() >= 0
+                    || !PlayerAppearance.isHarrower(selectedRoleId)) return;
+                long sequence = Long.parseLong(packet[1]);
+                int directions = Integer.parseInt(packet[2]);
+                if (sequence > 0 && (sequence == listeningSequence || sequence == listeningHorrorRequests.get())
+                    && directions >= 0 && directions <= ListeningHorror.MAX_MASK)
+                    listeningPulse = new ListeningPulse(sequence, directions,
+                        now + TimeUnit.MILLISECONDS.toNanos(ListeningHorror.PULSE_MS));
+            }
+            default -> { }
+        }
+    }
+
     private void decodeSkitterReceipt(String[] packet){
         long sequence=Long.parseLong(packet[1]),cooldown=Long.parseLong(packet[8]);
         if(sequence<=lastSkitterReceipt||sequence>skitterIds.get()||cooldown<0||cooldown>MAX_SKITTER_COOLDOWN_MS)
@@ -728,6 +802,12 @@ public final class NetLink implements AutoCloseable {
         if(!connected||!actorRole||!PlayerAppearance.isHarrower(roleId))return false;
         send("ROLE_SELECT|"+roleId);
         return true;
+    }
+    public synchronized long listenHorror() {
+        if (!connected || !listeningHorrorSupported || !PlayerAppearance.isHarrower(selectedRoleId)) return 0;
+        long sequence = listeningHorrorRequests.incrementAndGet();
+        send("LISTEN_HORROR|" + sequence);
+        return sequence;
     }
     public synchronized long skitter(){
         if(!connected||!actorRole)return 0;

@@ -25,6 +25,19 @@ public final class ArenaSystems {
     private final Map<String,CharacterProgression.Snapshot> accountSkills=new LinkedHashMap<>();
     private final Map<String,SurvivalCrafting.Status> accountSurvival=new LinkedHashMap<>();
     private final Map<String,SelectedRole> accountRoles=new LinkedHashMap<>();
+    private final Map<String,ListeningCast> listeningCasts = new HashMap<>();
+    private static final class ListeningCast {
+        final int playerId;
+        final long sequence;
+        long startedAt, nextPulseAt;
+        boolean armed, cancelled;
+
+        ListeningCast(int playerId, long sequence, long now) {
+            this.playerId = playerId;
+            this.sequence = sequence;
+            startedAt = nextPulseAt = now;
+        }
+    }
     private static final double WALK_SWEEP_METRES=.09,SKITTER_METRES=3;
     private static final long SKITTER_COOLDOWN_MS=20_000;
     private record SelectedRole(String roleId,long readyAt){}
@@ -422,22 +435,25 @@ public final class ArenaSystems {
         double nearestDistance = FearScent.RANGE;
         List<Vehicles.State> cars = source.onGround() ? vehicles.states() : List.of();
         for (Player target : players.values()) {
-            if (target == source || target.dead || !target.ready || target.sanity >= FearScent.SANITY_THRESHOLD
-                || target.floorLevel != source.floorLevel || target.stairId >= 0
-                || factions.allied(source.accountKey, target.accountKey)) continue;
+            if (target.sanity >= FearScent.SANITY_THRESHOLD || !harrowerCanSense(source, target)) continue;
             double dx = target.x - source.x, dy = target.y - source.y;
             double distance = Math.hypot(dx, dy);
             if (!Double.isFinite(distance) || distance < .01 || distance > nearestDistance
                 || (distance == nearestDistance && nearest != null && target.id > nearest.id)
                 || !clearOnLevel(source.floorLevel, source.x, source.y, target.x, target.y)
-                || scentBlockedByVehicle(cars, source, dx, dy)) continue;
+                || awarenessBlockedByVehicle(cars, source, dx, dy)) continue;
             nearest = target;
             nearestDistance = distance;
         }
         return nearest == null ? null : FearScent.direction(nearest.x - source.x, nearest.y - source.y);
     }
 
-    private static boolean scentBlockedByVehicle(List<Vehicles.State> cars, Player source, double dx, double dy) {
+    private boolean harrowerCanSense(Player source, Player target) {
+        return target != source && !target.dead && target.ready && target.floorLevel == source.floorLevel
+            && target.stairId < 0 && !factions.allied(source.accountKey, target.accountKey);
+    }
+
+    private static boolean awarenessBlockedByVehicle(List<Vehicles.State> cars, Player source, double dx, double dy) {
         for (var car : cars) {
             if (car.hp() <= 0) continue;
             double fraction = ((car.x() - source.x) * dx + (car.y() - source.y) * dy) / (dx * dx + dy * dy);
@@ -445,6 +461,66 @@ public final class ArenaSystems {
                     car.y() - source.y - fraction * dy) < .90) return true;
         }
         return false;
+    }
+
+    synchronized long listeningHorrorCooldownMs(int id) {
+        Player source = players.get(id);
+        if (selectedRole(source) == null) return 0;
+        ListeningCast cast = listeningCasts.get(source.accountKey);
+        return cast == null ? 0 : Math.max(0, cast.startedAt + ListeningHorror.COOLDOWN_MS - clock);
+    }
+
+    synchronized ListeningHorror.Result beginListeningHorror(int id, long sequence) {
+        Player source = players.get(id);
+        if (selectedRole(source) == null || sequence <= 0)
+            return new ListeningHorror.Result(ListeningHorror.Status.ROLE_REQUIRED, 0, 0);
+        long cooldown = listeningHorrorCooldownMs(id);
+        if (source.dead || !source.ready || source.stairId >= 0 || vehicles.carDrivenBy(id) >= 0)
+            return new ListeningHorror.Result(ListeningHorror.Status.NOT_READY, 0, cooldown);
+        if (cooldown > 0) return new ListeningHorror.Result(ListeningHorror.Status.COOLDOWN, 0, cooldown);
+        listeningCasts.put(source.accountKey, new ListeningCast(id, sequence, clock));
+        return new ListeningHorror.Result(ListeningHorror.Status.OK, ListeningHorror.ACTIVE_MS,
+            ListeningHorror.COOLDOWN_MS);
+    }
+
+    /** Arm only after the connection worker has queued the activation result in the peer's FIFO. */
+    synchronized void armListeningHorror(int id, long sequence) {
+        Player source = players.get(id);
+        if (selectedRole(source) == null) return;
+        ListeningCast cast = listeningCasts.get(source.accountKey);
+        if (cast == null || cast.armed || cast.playerId != id || cast.sequence != sequence) return;
+        cast.startedAt = cast.nextPulseAt = clock;
+        cast.armed = true;
+        breakGrace(source);
+    }
+
+    synchronized ListeningHorror.Pulse pollListeningHorror(int id) {
+        Player source = players.get(id);
+        if (selectedRole(source) == null) return null;
+        ListeningCast cast = listeningCasts.get(source.accountKey);
+        if (cast == null || !cast.armed || cast.cancelled || cast.playerId != id
+            || clock >= cast.startedAt + ListeningHorror.ACTIVE_MS)
+            return null;
+        if (source.dead) {
+            cast.cancelled = true;
+            return null;
+        }
+        if (clock < cast.nextPulseAt) return null;
+        cast.nextPulseAt = clock + ListeningHorror.PULSE_MS;
+        int directions = 0;
+        if (source.ready && source.stairId < 0 && vehicles.carDrivenBy(id) < 0) {
+            List<Vehicles.State> cars = source.onGround() ? vehicles.states() : List.of();
+            for (Player target : players.values()) {
+                if (!harrowerCanSense(source, target) || target.motion(clock).clip() != PlayerMotion.Clip.WALK) continue;
+                double dx = target.x - source.x, dy = target.y - source.y;
+                double distance = Math.hypot(dx, dy);
+                if (!(distance >= .01 && distance <= ListeningHorror.RANGE)
+                    || !clearOnLevel(source.floorLevel, source.x, source.y, target.x, target.y)
+                    || awarenessBlockedByVehicle(cars, source, dx, dy)) continue;
+                directions |= 1 << FearScent.direction(dx, dy).ordinal();
+            }
+        }
+        return new ListeningHorror.Pulse(cast.sequence, directions);
     }
 
     public static double clamp(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
@@ -2274,6 +2350,7 @@ public final class ArenaSystems {
     public synchronized void advance(long ms){
         if(ms<=0||ms>1000)throw new IllegalArgumentException("bounded fixed tick required");
         clock+=ms;
+        listeningCasts.values().removeIf(cast -> clock - cast.startedAt >= ListeningHorror.COOLDOWN_MS);
         lastUtilityTickMs=ms;
         thrown.advance(ms);
         arsenal.advance(ms);

@@ -77,6 +77,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         ArsenalSystems.View arsenalState,boolean arsenalMenu,int arsenalChoice,
         String weatherPreset,double rain,double snow,double flash,
         double sprintEnergy,String interactPrompt,String primaryAbility,String passiveAbility,
+        String secondaryAbility,String movementCue,
         java.util.List<GpuMachineAudio> audioMachines,
         java.util.List<GpuVehicleAudio> audioVehicles,
         java.util.List<GpuFieldAudio> audioFields,
@@ -792,6 +793,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             equipped,arsenalMenuVisible,arsenalMenuChoice,
             weather.current(),weather.rain(),weather.snow(),weather.flash(),
             sprintEnergy,gpuInteractionPrompt(),skitterStatus(),fearScentStatus(),
+            listeningHorrorStatus(),listeningMovementCue(),
             java.util.List.copyOf(audioMachines),
             java.util.List.copyOf(audioVehicles),
             java.util.List.copyOf(audioFields),
@@ -1645,6 +1647,20 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         return scent == null ? "" : "SCENT OF FEAR  " + scent.relativeLabel(angle);
     }
 
+    private boolean hasListeningHorror() { return hasSkitter() && net.listeningHorrorSupported(); }
+
+    private String listeningHorrorStatus() {
+        if (!hasListeningHorror() || dead || !net.connected()) return "";
+        long active = net.listeningHorrorActiveMs();
+        if (active > 0) return "LISTENING HORROR  " + (active + 999) / 1000 + "s";
+        long cooldown = net.listeningHorrorCooldownMs();
+        return "CTRL+F LISTENING HORROR  " + (cooldown == 0 ? "READY" : (cooldown + 999) / 1000 + "s");
+    }
+
+    private String listeningMovementCue() {
+        return hasListeningHorror() && !dead ? ListeningHorror.movementLabel(net.listeningHorrorDirections(), angle) : "";
+    }
+
     private void completeSkitter(){
         NetLink.SkitterResult result;
         while((result=net.skitterResults.poll())!=null){
@@ -2169,7 +2185,9 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         g.drawImage(buffer,0,0,getWidth(),getHeight(),null);
         int h=getHeight(),w=getWidth();
         g.setFont(new Font(Font.MONOSPACED,Font.BOLD,15));
-        g.setColor(new Color(10,11,16,225));g.fillRect(0,h-70,w,70);
+        String listening = listeningHorrorStatus(), movementCue = listeningMovementCue();
+        int extraHudHeight = (listening.isEmpty() ? 0 : 15) + (movementCue.isEmpty() ? 0 : 15);
+        g.setColor(new Color(10,11,16,225));g.fillRect(0,h-70-extraHudHeight,w,70+extraHudHeight);
         // Software fallback mirrors the GPU HUD's REAL depletion/recovery.
         g.setColor(new Color(33,29,32));g.fillRect(105,h-68,178,8);
         g.setColor(sprintExhausted?new Color(155,53,49):new Color(181,154,93));
@@ -2179,6 +2197,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         g.setColor(new Color(215,215,207));
         g.drawString("HP "+health+"   SAN "+sanity+"   CASH $"+cash+"   SUP "+scrap+"   MED "+medkits+"   KILLS "+frags,105,h-44);
         g.drawString(fearScentStatus(),105,h-30);
+        if (!listening.isEmpty()) g.drawString(listening,105,h-74);
+        if (!movementCue.isEmpty()) g.drawString(movementCue,105,h-89);
         ArsenalSystems.View arsenal=arsenalView();int equippedIndex=arsenal==null?0:arsenal.selected();
         g.drawString(ArsenalCatalog.get(equippedIndex).name()+" "+
             (arsenal==null?0:arsenal.clip()[equippedIndex])+"/"+
@@ -2437,7 +2457,11 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             case KeyEvent.VK_L -> loadNearestCargo();
             case KeyEvent.VK_PERIOD -> unloadNearestCargo();
             case KeyEvent.VK_G -> recoverNearestCargo();
-            case KeyEvent.VK_F -> ability();
+            case KeyEvent.VK_F -> {
+                if (hasListeningHorror() && (down(KeyEvent.VK_CONTROL) || e.isControlDown())) {
+                    if (net.listeningHorrorCooldownMs() == 0) net.listenHorror();
+                } else ability();
+            }
             case KeyEvent.VK_T -> deploy(0);
             case KeyEvent.VK_H -> deploy(1);
             case KeyEvent.VK_V -> deploy(2);

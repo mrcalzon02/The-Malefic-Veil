@@ -92,4 +92,4 @@ Update and publish from the authoring workspace after each render batch: `python
 
 ## Superseded renders
 
-127 earlier test images retained. [Browse the history gallery](history.md).
+149 earlier test images retained. [Browse the history gallery](history.md).

@@ -126,7 +126,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         // The Begotten stand-in shares authored geometry with a Lost enemy.
         // Its separate identity keeps the player out of the Lost proximity cue.
         models.put("hero-begotten-harrower", models.get("enemy-walker"));
-        models.putAll(PsxCharacterMeshes.models());
+        PsxCharacterMeshes.register(models);
         var warden = WardenAsset.ANIMATION;
         if (warden != null) {
             var bind = warden.bindPose();
@@ -1795,8 +1795,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         var appearance = actor.appearance();
         String mesh;
         if (actorId > 0 && appearance != null) {
-            mesh = appearance.meshId();
-            if (appearance.appearanceId().equals("unraveled-warden") && WardenAsset.ANIMATION != null)
+            mesh = PsxCharacterMeshes.playerId(appearance);
+            if (mesh.equals("hero-warden") && WardenAsset.ANIMATION != null)
                 mesh = WardenAsset.ANIMATION.pose(actor.motion()).modelId();
         } else {
             var ai = net.aiActors.get(actorId);

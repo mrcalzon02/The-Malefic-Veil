@@ -63,7 +63,9 @@ public final class RenderSmokeTest {
                 check(List.of(actor.accountKey(), firstViewer.accountKey(), secondViewer.accountKey())
                         .stream().distinct().count() == 3,
                     "The two viewers and subject need independently authenticated accounts");
-                String mesh = appearance.meshId();
+                String privateModel = "psx-begotten-harrower";
+                boolean sourceAvailable = PsxCharacterMeshes.models().containsKey(privateModel);
+                String mesh = sourceAvailable ? "player-psx-begotten-harrower" : "hero-begotten-harrower";
                 SwingUtilities.invokeAndWait(() -> {
                     UrbanScene.ModelInstance firstView = null;
                     for (var viewer : viewers) {
@@ -80,11 +82,13 @@ public final class RenderSmokeTest {
                             if (firstView == null) firstView = rendered;
                             else check(firstView.equals(rendered), "The two viewers rendered different remote actors");
                             var meshes = game.gpuDynamicMeshes();
-                            check(mesh.equals("hero-begotten-harrower") && meshes.get(mesh) != null
-                                    && meshes.get(mesh) == meshes.get("enemy-walker"),
-                                "The Begotten player alias must use the packaged authored geometry");
-                            check(!PsxCharacterMeshes.isEnemy(mesh) && PsxCharacterMeshes.isEnemy("enemy-walker"),
+                            String enemyMesh = sourceAvailable ? privateModel : "enemy-walker";
+                            check(meshes.get(mesh) != null && meshes.get(mesh) == meshes.get(enemyMesh),
+                                "The player alias did not use the selected geometry available to this client");
+                            check(!PsxCharacterMeshes.isEnemy(mesh) && PsxCharacterMeshes.isEnemy(enemyMesh),
                                 "The player alias must preserve the Lost proximity cue for NPCs only");
+                            if (sourceAvailable) check(PsxCharacterMeshes.isImported(mesh),
+                                "The software renderer must use the selected player atlas");
                         } finally {
                             game.gpuShutdown();
                         }

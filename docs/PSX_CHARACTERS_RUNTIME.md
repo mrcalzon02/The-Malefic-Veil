@@ -10,9 +10,12 @@ run Blender 5.0 with the following command.
 The converter reads the existing ignored
 `assets/private/quality-references/characters.zip`. Use the same command with
 `-- --archive 'D:/path/to/Characters_psx_1.2.zip'` to select another copy of
-that archive. The generated GLBs and source/hash manifest stay in
-`build/runtime-characters`. The game loads them from the repository root at
-startup. The earlier models remain available when the local conversion is absent.
+that archive. The converted files and source hashes are recorded in
+`build/runtime-characters/manifest.json`. The game loads the cast from that
+checkout path or from `~/.malefic-veil/runtime-characters` for installed and
+portable launches. Put the ten generated GLBs and the manifest directly in
+that user directory. Clients without the local cast use the bundled fallback
+models.
 
 The [creator's Characters PSX 1.2 listing](https://elbolilloduro.itch.io/characters-psx)
 allows use in games and prohibits re-uploading the asset files, including
@@ -21,9 +24,22 @@ keep its FBXs, PNGs, and standalone GLBs in ignored local directories.
 
 The import uses the original authored standing posture and 512×512 UV atlases.
 Baked transforms place the feet at the renderer's ground level and orient the
-characters forward. The cast uses static poses. The nominally rigged archive
-contains a two-frame static pose on checked rigged examples, and some monster
-files in that category lack an armature.
+characters forward. The cast uses static poses. Seven of the selected source
+files have weighted rigs with two identical keys. The Harrower, Devourer and
+Wailer have no skeleton in the source's Rig folder. The exact Drive archive's
+SHA-256 matches the conversion manifest.
+
+| Faction | Selected role | Exact model under `Models/No-Rig/` |
+| --- | --- | --- |
+| Unraveled | Warden | `Male/Character_17_Police.fbx` |
+| Unraveled | Stitcher | `Female/Character_23_Female_Doctor.fbx` |
+| Unraveled | Hollow | `Male/Character_31.fbx` |
+| Penitent | Confessor | `Killer_M/Character_Killer_03.fbx` |
+| Penitent | Flagellant | `Killer_M/Character_Killer_06.fbx` |
+| Penitent | Votary | `Killer_M/Character_Killer_09.fbx` |
+| Begotten | Harrower | `Killer_M/Character_Monster_02.fbx` |
+| Begotten | Devourer | `Killer_M/Character_Monster_05.fbx` |
+| Begotten | Mourner | `Killer_M/Character_Monster_08.fbx` |
 
 | Live Lost enemy | Exact model under `Models/No-Rig/Killer_M/` |
 | --- | --- |
@@ -32,6 +48,9 @@ files in that category lack an armature.
 | Wailer | `Character_Monster.fbx` |
 | Brute | `Character_Monster_08.fbx` |
 
-The Lost draw their model from the existing host-supplied archetype. Faction AI
-draws from its existing faction and class. Remote players use the class-to-model
-mapping until the LAN protocol carries independently selected appearances.
+The Lost use the host-supplied archetype. Faction NPCs draw from their faction
+and role. Remote players use the existing cast entry for the canonical appearance
+ID supplied by the host. This assigns model identity and leaves role eligibility
+and combat rules to the host. Legacy LAN hosts still use class-to-model mapping.
+A Begotten player's render ID stays distinct from the Lost enemy using the same
+source geometry.

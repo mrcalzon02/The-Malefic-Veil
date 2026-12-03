@@ -22,14 +22,45 @@ public final class PsxCharacterMeshes {
     private static final List<String> IDS = List.of(WARDEN, MEDIC, SHADE, PENITENT.get(0),
         PENITENT.get(1), PENITENT.get(2), HARROWER, DEVOURER, MOURNER, WAILER);
     private static final String ENEMY_FALLBACK = "enemy-walker";
+    private static final String PLAYER_PREFIX = "player-";
 
     private PsxCharacterMeshes() {}
 
     private static final class LocalCast {
-        private static final Map<String, GlbMesh> MODELS = load(Path.of("build", "runtime-characters"));
+        private static final Map<String, GlbMesh> MODELS = loadLocal();
+        private static final Map<String, GlbMesh> PLAYER_ALIASES = playerAliases();
+    }
+
+    private static Map<String, GlbMesh> loadLocal() {
+        var local = load(Path.of("build", "runtime-characters"));
+        if (local.size() == IDS.size()) return local;
+        var profile = new LinkedHashMap<>(load(Path.of(System.getProperty("user.home"), ".malefic-veil", "runtime-characters")));
+        profile.putAll(local);
+        return Map.copyOf(profile);
+    }
+
+    private static Map<String, GlbMesh> playerAliases() {
+        var aliases = new LinkedHashMap<String, GlbMesh>();
+        for (String id : BEGOTTEN) {
+            var mesh = models().get(id);
+            if (mesh != null) aliases.put(PLAYER_PREFIX + id, mesh);
+        }
+        return Map.copyOf(aliases);
     }
 
     public static Map<String, GlbMesh> models() { return LocalCast.MODELS; }
+
+    static void register(Map<String, GlbMesh> meshes) {
+        meshes.putAll(models());
+        meshes.putAll(LocalCast.PLAYER_ALIASES);
+    }
+
+    /** Resolve the host roster ID to its locally installed source without affecting gameplay identity. */
+    static String playerId(PlayerAppearance appearance) {
+        String selected = "psx-" + appearance.appearanceId();
+        if (!models().containsKey(selected)) return appearance.meshId();
+        return BEGOTTEN.contains(selected) ? PLAYER_PREFIX + selected : selected;
+    }
 
     static Map<String, GlbMesh> load(Path source) {
         Map<String, GlbMesh> models = new LinkedHashMap<>();
@@ -52,7 +83,9 @@ public final class PsxCharacterMeshes {
         return Map.copyOf(models);
     }
 
-    public static boolean isImported(String modelId) { return modelId != null && models().containsKey(modelId); }
+    public static boolean isImported(String modelId) {
+        return modelId != null && (models().containsKey(modelId) || LocalCast.PLAYER_ALIASES.containsKey(modelId));
+    }
 
     public static boolean isEnemy(String modelId) {
         return modelId != null &&

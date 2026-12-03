@@ -260,7 +260,7 @@
       "provenance": "third_party/beckenburg-water/reference/provenance.json",
       "source_prefix": "third_party/beckenburg-water",
       "files": {
-        "LICENSE": "b65c06c1bb71c2cfbb1fdb4c5268670ad3448f7c110813731bdf2684cfda2e3a"
+        "LICENSE": "3539da1c6019c7755b8bd4ec61869d3eddc6285fa342fc35aa2cc0fdbdecebda"
       },
       "loose_prefix": "assets/game/licenses/beckenburg-water",
       "jar_prefix": "META-INF/licenses/beckenburg-water"

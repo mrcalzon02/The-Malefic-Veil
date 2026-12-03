@@ -342,6 +342,15 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             }
         });
     }
+    public void gpuWithdrawLaydownFreight(SurvivalCrafting.Item item){
+        SwingUtilities.invokeLater(()->{
+            if(net!=null)net.withdrawLaydownFreight(item);
+            else if(localHost!=null){
+                var result=localHost.withdrawLaydownFreight(1,item);
+                toast(cargoLaydownWithdrawalNotice(result.status(),item,result.loads()));
+            }
+        });
+    }
     /** Authoritative first-tier work orders; all three progress through
      * independent faction-specific operating conditions, not one factory. */
     public void gpuProgramConveyor(String item){gpuProgramConveyor(item,false);}
@@ -1371,6 +1380,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 toast(cargoMessage.endsWith("|OK")?
                     "TRUCK "+cargoMessage.substring(0,cargoMessage.indexOf('|'))+" COMPLETE":
                     "CARGO "+cargoMessage.substring(0,cargoMessage.indexOf('|'))+" REJECTED");
+            NetLink.CargoLaydownResult laydown;
+            while((laydown=net.cargoLaydownResults.poll())!=null)
+                toast(cargoLaydownNotice(laydown.stored(),laydown.loads()));
+            NetLink.CargoLaydownWithdrawal withdrawal;
+            while((withdrawal=net.cargoLaydownWithdrawals.poll())!=null)
+                toast(cargoLaydownWithdrawalNotice(withdrawal.status(),withdrawal.item(),withdrawal.loads()));
             String factoryMessage;
             while((factoryMessage=net.factoryResults.poll())!=null)
                 toast("FACTORY "+factoryMessage.replace('_',' '));
@@ -2767,8 +2782,10 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         menuAction(vehicleMenu,"Enter / exit (Q)",this::toggleCar);
         menuAction(vehicleMenu,"Vehicle inspection",this::vehicleInspection);
         menuAction(vehicleMenu,"Load cargo (L)",this::loadNearestCargo);
-        menuAction(vehicleMenu,"Unload at camp (.)",this::unloadNearestCargo);
+        menuAction(vehicleMenu,"Unload at camp or laydown (.)",this::unloadNearestCargo);
         menuAction(vehicleMenu,"Recover cargo (G)",this::recoverNearestCargo);
+        menuAction(vehicleMenu,"Take one metal stock from laydown",()->gpuWithdrawLaydownFreight(SurvivalCrafting.Item.METAL_STOCK));
+        menuAction(vehicleMenu,"Take one machine parts load from laydown",()->gpuWithdrawLaydownFreight(SurvivalCrafting.Item.MACHINE_PARTS));
         JMenu production=new JMenu("Production");
         menuAction(production,"Industrial recipe catalog",this::productionCatalog);
         JMenu settings=new JMenu("Settings");
@@ -2893,7 +2910,22 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         }
         toast("NO LOADING BAY / PARKED TRUCK IN REACH");
     }
-    /** On-foot field transfer requires a loaded truck and an owned camp. */
+    static String cargoLaydownNotice(boolean stored,int loads){
+        return (stored?"CARGO STORED AT LAYDOWN":"CARGO LAYDOWN FULL")+" ("+loads+"/"
+            +CargoHaulage.LAYDOWN_CAPACITY+")";
+    }
+    static String cargoLaydownWithdrawalNotice(ArenaSystems.LaydownWithdrawalStatus status,
+                                               SurvivalCrafting.Item item,int loads){
+        return switch(status){
+            case TAKEN -> "TOOK 1 "+item.name().replace('_',' ')+" FROM LAYDOWN ("+loads+"/"
+                +CargoHaulage.LAYDOWN_CAPACITY+")";
+            case EMPTY -> "NO "+item.name().replace('_',' ')+" IN LAYDOWN";
+            case PACK_FULL -> "PACK TOO FULL FOR FREIGHT";
+            case NO_REACHABLE_LAYDOWN -> "STAND BESIDE YOUR WILDERNESS LAYDOWN";
+            case INVALID_ITEM -> "ONLY METAL STOCK OR MACHINE PARTS CAN BE TAKEN";
+        };
+    }
+    /** On-foot field transfer requires a loaded truck and an owned receiver. */
     private void unloadNearestCargo(){
         if(net!=null){
             if(net.drivenCar()>=0){toast("EXIT TRUCK TO UNLOAD");return;}
@@ -2903,16 +2935,19 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                    net.truckCargo.containsKey(car.id())&&
                    Math.hypot(px-car.x(),py-car.y())<=4.5){
                     net.unloadCargo(car.id());
-                    toast("REQUESTING CAMP UNLOAD");return;
+                    toast("REQUESTING CARGO UNLOAD");return;
                 }
         }else if(localHost!=null){
             if(localVehicles.carDrivenBy(1)>=0){toast("EXIT TRUCK TO UNLOAD");return;}
-            for(Vehicles.State car:localVehicles.states())
-                if(localHost.unloadTruck(1,car.id())){
-                    toast("CARGO STAGED AT CAMP");return;
+            for(Vehicles.State car:localVehicles.states()){
+                var result=localHost.unloadTruckResult(1,car.id());
+                if(result.usedLaydown()){
+                    toast(cargoLaydownNotice(result.accepted(),result.laydownLoads()));return;
                 }
+                if(result.accepted()){toast("CARGO STAGED AT CAMP");return;}
+            }
         }
-        toast("NEED LOADED TRUCK AND OWN WILDERNESS CAMP");
+        toast("NEED PARKED LOADED TRUCK AND OWN CAMP OR LAYDOWN");
     }
     /** Ground cargo is reloaded onto an intact nearby parked truck, never hand-carried. */
     private void recoverNearestCargo(){

@@ -32,6 +32,7 @@ public final class CargoHaulage {
     public static final long DROP_LIFETIME_MS=1_800_000L;
     public static final int DROP_CAP=128;
     public static final int CARGO_DAMAGE_THRESHOLD=80;
+    public static final int LAYDOWN_CAPACITY=3;
     public CargoHaulage(World world,Vehicles vehicles){
         this.world=Objects.requireNonNull(world);
         this.vehicles=Objects.requireNonNull(vehicles);
@@ -166,27 +167,44 @@ public final class CargoHaulage {
     public synchronized boolean unloadToStorage(int id,double px,double py,int carId,
                      double campX,double campY,double crateX,double crateY,
                      CampStockpile storage){
+        if(world.detailedCity(campX,campY)||Math.hypot(crateX-campX,crateY-campY)>6)return false;
+        return unloadToStorage(id,px,py,carId,crateX,crateY,storage);
+    }
+    private boolean canUnloadAt(int id,double px,double py,int carId,double x,double y){
         Vehicles.State car=vehicles.state(carId);
         Vehicles.Load load=vehicles.cargo(carId);
-        if(storage==null||car==null||load==null||load.resourceType()==null||
-           !Double.isFinite(px)||!Double.isFinite(py)||
-           world.detailedCity(car.x(),car.y())||
-           world.detailedCity(campX,campY)||world.detailedCity(crateX,crateY)||
-           car.hp()<=CARGO_DAMAGE_THRESHOLD||car.driverId()>=0||
-           vehicles.carDrivenBy(id)>=0||Math.abs(car.speed())>.10||
-           Math.hypot(px-crateX,py-crateY)>3.0||
-           Math.hypot(car.x()-crateX,car.y()-crateY)>4.2||
-           Math.hypot(crateX-campX,crateY-campY)>6||
-           !world.lineClear(px,py,crateX,crateY)||
-           !world.lineClear(px,py,car.x(),car.y()))return false;
+        return car!=null&&load!=null&&load.resourceType()!=null&&
+            Double.isFinite(px)&&Double.isFinite(py)&&Double.isFinite(x)&&Double.isFinite(y)&&
+            !world.detailedCity(car.x(),car.y())&&!world.detailedCity(x,y)&&
+            car.hp()>CARGO_DAMAGE_THRESHOLD&&car.driverId()<0&&
+            vehicles.carDrivenBy(id)<0&&Math.abs(car.speed())<=.10&&
+            Math.hypot(px-x,py-y)<=3&&Math.hypot(car.x()-x,car.y()-y)<=4.2&&world.lineClear(px,py,x,y)&&
+            world.lineClear(px,py,car.x(),car.y());
+    }
+    synchronized boolean canUnloadAtLaydown(int id,double px,double py,int carId,double x,double y){
+        if(!canUnloadAt(id,px,py,carId,x,y))return false;
+        Vehicles.State car=vehicles.state(carId);
+        return Math.hypot(px-car.x(),py-car.y())<=4.5;
+    }
+    synchronized boolean unloadToStorage(int id,double px,double py,int carId,
+                                          double x,double y,CampStockpile storage){
+        if(storage==null||!canUnloadAt(id,px,py,carId,x,y))return false;
+        Vehicles.Load load=vehicles.cargo(carId);
         SurvivalCrafting.Item kind=SurvivalCrafting.Item.valueOf(load.resourceType());
         if(!storage.canAdd(kind,1))return false;
         String removed=vehicles.takeCargo(carId);
         if(!load.resourceType().equals(removed))
             throw new IllegalStateException("Truck cargo changed before transfer");
         if(!storage.delivered(kind,1))
-            throw new IllegalStateException("Crate stock changed before transfer");
+            throw new IllegalStateException("Receiving stock changed before transfer");
         return true;
+    }
+    static boolean validLaydownStock(Map<SurvivalCrafting.Item,Integer> stock){
+        return CampStockpile.valid(stock)&&stock.keySet().stream().allMatch(CargoHaulage::laydownFreight)&&
+            stock.values().stream().mapToInt(Integer::intValue).sum()<=LAYDOWN_CAPACITY;
+    }
+    static boolean laydownFreight(SurvivalCrafting.Item item){
+        return item==SurvivalCrafting.Item.METAL_STOCK||item==SurvivalCrafting.Item.MACHINE_PARTS;
     }
     /** Damage checks always take the truck's load only once. */
     public synchronized void advance(long ms){

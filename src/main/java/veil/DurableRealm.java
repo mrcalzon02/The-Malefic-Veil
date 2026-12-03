@@ -11,7 +11,7 @@ import java.util.zip.CRC32;
  * Corrupt snapshots fail closed and may recover from an independently validated .bak.
  */
 public final class DurableRealm {
-    private static final int MAGIC=0x5645494c, VERSION=13, LIMIT=2_000_000;
+    private static final int MAGIC=0x5645494c, VERSION=14, PRIOR_VERSION=13, LIMIT=2_000_000;
     private DurableRealm(){}
     private record DeviceSave(int kind,double x,double y,int hp,String owner,int tier,
                               Map<SurvivalCrafting.Item,Integer> stock,
@@ -28,7 +28,8 @@ public final class DurableRealm {
         for(World.Device d:game.world.devices)
             devices.add(new DeviceSave(d.kind,d.x,d.y,d.hp,
                 d.ownerKey!=null&&d.ownerKey.startsWith("acct_")?d.ownerKey:"",d.tier,
-                    d.kind==ArenaSystems.STORAGE_CRATE?d.storage.snapshot():Map.of(),
+                    d.kind==ArenaSystems.STORAGE_CRATE||d.kind==ArenaSystems.CARGO_LAYDOWN
+                        ?d.storage.snapshot():Map.of(),
                     d.productionActive,d.productionMs,d.productionCompleted,d.productionRecipeId,d.steamMs,d.electricMs,
                     d.routeItem,d.routeMs,d.queuedRecipeId,d.routeReverse));
         List<CarSave> cars=new ArrayList<>();
@@ -45,7 +46,11 @@ public final class DurableRealm {
     private static byte[] serialize(Snapshot snap)throws IOException{
         ByteArrayOutputStream payload=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(payload)){
-            out.writeInt(MAGIC);out.writeInt(VERSION);out.writeLong(snap.seed);
+            // V14 recognizes bounded freight in laydown device stock entries.
+            // An empty laydown retains the preceding on-disk format.
+            boolean stockedLaydown=snap.devices.stream().anyMatch(d->
+                d.kind()==ArenaSystems.CARGO_LAYDOWN&&!d.stock().isEmpty());
+            out.writeInt(MAGIC);out.writeInt(stockedLaydown?VERSION:PRIOR_VERSION);out.writeLong(snap.seed);
             out.writeLong(snap.timestamp);
             out.writeInt(snap.devices.size());
             for(DeviceSave d:snap.devices){
@@ -151,11 +156,14 @@ public final class DurableRealm {
                     if(ordinal<0||ordinal>=SurvivalCrafting.Item.values().length||
                        qty<1||stock.putIfAbsent(
                            SurvivalCrafting.Item.values()[ordinal],qty)!=null)
-                        throw new IOException("Invalid crate item");
+                        throw new IOException("Invalid device stock item");
                 }
-                if((kind!=ArenaSystems.STORAGE_CRATE&&!stock.isEmpty())||
-                   !CampStockpile.valid(stock)||(hp<=0&&!stock.isEmpty()))
-                    throw new IOException("Invalid crate stock or destroyed warehouse");
+                if(!stock.isEmpty()){
+                    boolean validStock=kind==ArenaSystems.STORAGE_CRATE&&CampStockpile.valid(stock)
+                        ||version>=14&&kind==ArenaSystems.CARGO_LAYDOWN&&!owner.isEmpty()
+                            &&!target.world.detailedCity(x,y)&&CargoHaulage.validLaydownStock(stock);
+                    if(hp<=0||!validStock)throw new IOException("Invalid device stock or destroyed receiver");
+                }
                 boolean active=version>=5&&in.readBoolean();
                 long elapsed=version>=5?in.readLong():0;
                 int finished=version>=5?in.readInt():0;

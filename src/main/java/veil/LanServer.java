@@ -520,7 +520,7 @@ public final class LanServer implements AutoCloseable {
                     if(moderation!=null&&peer.authenticated&&
                        match.factions.faction(match.player(peer.id).accountKey)==null&&
                        Set.of("FIRE","ABILITY","PICKUP","MEDKIT","RELOAD","BUILD",
-                           "RIDE","DRIVE","CARGO_LOAD","CARGO_RECOVER","CARGO_UNLOAD",
+                           "RIDE","DRIVE","CARGO_LOAD","CARGO_RECOVER","CARGO_UNLOAD","CARGO_LAYDOWN_TAKE",
                            "STOCK_PUT","STOCK_TAKE","FACTION_PRODUCE","REFUEL_STEAM","CHARGE_GENERATOR","AUTOMATION_ROUTE","AUTOMATION_QUEUE","CRAFT_HAND","CRAFT_FIRE","CRAFT_BENCH",
                            "HARVEST","SCAVENGE","CONSUME","DROP_ITEM","GET_DROP","TRADE_ITEM",
                            "ARS_FIRE","ARS_SELECT","ARS_RELOAD","ARS_PICKUP","ARS_CRAFT",
@@ -1026,14 +1026,30 @@ public final class LanServer implements AutoCloseable {
                         case "CARGO_UNLOAD" -> {
                             if(s.length!=2)continue;
                             int car=Integer.parseInt(s[1]);
-                            changed=match.unloadTruck(peer.id,car);
+                            var delivery=match.unloadTruckResult(peer.id,car);
+                            changed=delivery.accepted();
                             peer.send("CARGO_RESULT|UNLOAD|"+(changed?"OK":"REJECTED"));
+                            if(delivery.usedLaydown())peer.send("CARGO_LAYDOWN_RESULT|"
+                                +(changed?"STORED":"FULL")+"|"+delivery.laydownLoads());
                             if(changed){
                                 broadcast(cargoTruckPacket(match.vehicles.state(car)),-1);
                                 peer.send(inventoryPacket(match.player(peer.id)));
                                 peer.send(progressionPacket(match.player(peer.id)));
                                 peer.send(campStockPacket(peer.id));
                             }
+                        }
+                        case "CARGO_LAYDOWN_TAKE" -> {
+                            if(s.length!=2)continue;
+                            SurvivalCrafting.Item item=switch(s[1]){
+                                case "METAL_STOCK" -> SurvivalCrafting.Item.METAL_STOCK;
+                                case "MACHINE_PARTS" -> SurvivalCrafting.Item.MACHINE_PARTS;
+                                default -> null;
+                            };
+                            var withdrawal=match.withdrawLaydownFreight(peer.id,item);
+                            changed=withdrawal.status()==ArenaSystems.LaydownWithdrawalStatus.TAKEN;
+                            peer.send("CARGO_LAYDOWN_TAKE_RESULT|"+withdrawal.status()+"|"
+                                +(item==null?"-":item.name())+"|"+withdrawal.loads());
+                            if(changed)peer.send(inventoryPacket(match.player(peer.id)));
                         }
                         case "CARGO_RECOVER" -> {
                             if(s.length!=3)continue;

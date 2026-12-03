@@ -2127,7 +2127,7 @@ public final class ArenaSystems {
         if(device.ownerKey!=null&&device.ownerKey.startsWith("acct_")&&
            raidProtection.protectedOffline(device.ownerKey,utcMillis))return false;
         device.hp=Math.max(0,device.hp-amount);
-        if(device.hp==0&&device.kind==STORAGE_CRATE)device.storage.destroy();
+        if(device.hp==0&&(device.kind==STORAGE_CRATE||device.kind==CARGO_LAYDOWN))device.storage.destroy();
         if((device.kind==BEGOTTEN_BROOD_NEST||
             device.kind==BEGOTTEN_SPORE_BASIN||
             device.kind==BEGOTTEN_CHITIN_VAT||
@@ -2241,13 +2241,31 @@ public final class ArenaSystems {
         return player!=null&&!player.dead&&player.onGround()&&
             cargo.recover(playerId,player.x,player.y,carId,droppedId);
     }
-    /** Only a live authenticated owner beside their wilderness camp
-     * may unload into carried staging stock. No city or remote transfer. */
+    public record CargoUnloadResult(boolean accepted,int laydownLoads) {
+        public boolean usedLaydown(){return laydownLoads>=0;}
+    }
+
     public synchronized boolean unloadTruck(int playerId,int carId){
+        return unloadTruckResult(playerId,carId).accepted();
+    }
+
+    /** An eligible owned laydown receives freight before ordinary camp staging. */
+    public synchronized CargoUnloadResult unloadTruckResult(int playerId,int carId){
         Player p=players.get(playerId);
         if(p==null||p.dead||!p.onGround()||p.accountKey==null||
            !p.accountKey.matches("acct_[a-f0-9]{64}")||
-           vehicles.carDrivenBy(playerId)>=0)return false;
+           vehicles.carDrivenBy(playerId)>=0)return new CargoUnloadResult(false,-1);
+        World.Device laydown=world.devices.stream().filter(d->d.hp>0&&d.kind==CARGO_LAYDOWN&&
+            p.accountKey.equals(d.ownerKey)&&cargo.canUnloadAtLaydown(playerId,p.x,p.y,carId,d.x,d.y))
+            .min(Comparator.comparingDouble(d->Math.hypot(p.x-d.x,p.y-d.y))).orElse(null);
+        if(laydown!=null){
+            int loads=laydown.storage.units();
+            if(loads>=CargoHaulage.LAYDOWN_CAPACITY)return new CargoUnloadResult(false,loads);
+            if(!cargo.unloadToStorage(playerId,p.x,p.y,carId,laydown.x,laydown.y,laydown.storage))
+                throw new IllegalStateException("Eligible laydown rejected verified freight");
+            recordCargoDelivery(p);
+            return new CargoUnloadResult(true,loads+1);
+        }
         for(World.Device camp:world.devices){
             if(camp.hp<=0||camp.kind!=CAMP_STAKE||
                !p.accountKey.equals(camp.ownerKey))continue;
@@ -2258,18 +2276,45 @@ public final class ArenaSystems {
                    Math.hypot(d.x-camp.x,d.y-camp.y)<=6&&
                    cargo.unloadToStorage(playerId,p.x,p.y,carId,
                        camp.x,camp.y,d.x,d.y,d.storage)){
-                    breakGrace(p);
-                    p.progression.reward(CharacterProgression.Skill.SCAVENGING,
-                        18,clock,3000);
-                    return true;
+                    recordCargoDelivery(p);
+                    return new CargoUnloadResult(true,-1);
                 }
             if(cargo.unload(playerId,p.x,p.y,carId,camp.x,camp.y,p.survival)){
-                breakGrace(p);
-                p.progression.reward(CharacterProgression.Skill.SCAVENGING,18,clock,3000);
-                return true;
+                recordCargoDelivery(p);
+                return new CargoUnloadResult(true,-1);
             }
         }
-        return false;
+        return new CargoUnloadResult(false,-1);
+    }
+    private void recordCargoDelivery(Player player){
+        breakGrace(player);
+        player.progression.reward(CharacterProgression.Skill.SCAVENGING,18,clock,3000);
+    }
+
+    public enum LaydownWithdrawalStatus { TAKEN, NO_REACHABLE_LAYDOWN, EMPTY, PACK_FULL, INVALID_ITEM }
+    public record LaydownWithdrawal(LaydownWithdrawalStatus status,int loads){}
+
+    /** Only the live owner on foot can move one genuine stored load to carried stock. */
+    public synchronized LaydownWithdrawal withdrawLaydownFreight(int id,SurvivalCrafting.Item item){
+        if(!CargoHaulage.laydownFreight(item))
+            return new LaydownWithdrawal(LaydownWithdrawalStatus.INVALID_ITEM,-1);
+        Player player=players.get(id);
+        if(player==null||player.dead||!player.onGround()||player.accountKey==null||
+           !player.accountKey.matches("acct_[a-f0-9]{64}")||vehicles.carDrivenBy(id)>=0)
+            return new LaydownWithdrawal(LaydownWithdrawalStatus.NO_REACHABLE_LAYDOWN,-1);
+        for(World.Device device:world.devices){
+            if(device.hp<=0||device.kind!=CARGO_LAYDOWN||!player.accountKey.equals(device.ownerKey)||
+               world.detailedCity(device.x,device.y)||Math.hypot(player.x-device.x,player.y-device.y)>2.6||
+               !world.lineClear(player.x,player.y,device.x,device.y))continue;
+            if(device.storage.count(item)==0)return new LaydownWithdrawal(LaydownWithdrawalStatus.EMPTY,-1);
+            if(!player.survival.canAcquire(item,1,true))
+                return new LaydownWithdrawal(LaydownWithdrawalStatus.PACK_FULL,-1);
+            if(!device.storage.withdraw(player.survival,item,1))
+                throw new IllegalStateException("Verified laydown withdrawal changed before transfer");
+            breakGrace(player);
+            return new LaydownWithdrawal(LaydownWithdrawalStatus.TAKEN,device.storage.units());
+        }
+        return new LaydownWithdrawal(LaydownWithdrawalStatus.NO_REACHABLE_LAYDOWN,-1);
     }
     /** Damage originates at host-verified attack events, never client HP reports. */
     public synchronized boolean damageTruck(int attackerId,int carId,int amount){

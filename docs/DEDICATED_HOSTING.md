@@ -21,6 +21,8 @@ Each persistent save directory supports one running host, including the default 
 
 Realm V13 commits city salvage, wilderness depletion and regeneration alongside the corresponding player and bot inventories. The host reads prior realm formats and imports the legacy wilderness and AI inventory journals when opening an older save. For rollback to a prior host, restore the coherent save directory taken before the upgrade.
 
+A stocked freight laydown uses Realm V14 to save its owned freight alongside the same player and truck accounts. Empty laydowns retain the V13 format. To roll back to a host that only understands V13, open a coherent save taken before the first stocked laydown.
+
 `moderation.properties` persists allowlist and ban decisions separately; `audit.log` appends timestamped administrative actions and connection events. Backup `server-data/` outside the game process as well. The single rotating `.bak` is not a historical retention policy. For a 24/7 service use a filesystem with atomic rename, persistent storage, off-machine backups, dedicated unprivileged service identity, disk monitoring and crash-loop bounds.
 
 ## Console administration

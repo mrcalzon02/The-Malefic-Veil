@@ -23,6 +23,56 @@ public final class CargoRealmPersistenceTest {
         }
         throw new AssertionError("No valid resource depot and truck frontage");
     }
+
+    private static int realmVersion(Path root)throws IOException{
+        try(var file=new DataInputStream(Files.newInputStream(DurableRealm.file(root)))){
+            file.readInt();
+            return file.readInt();
+        }
+    }
+
+    private static void verifyLaydownCheckpoint(Path root)throws Exception{
+        long seed=20261020L;
+        String account="acct_"+"d".repeat(64);
+        var metal=SurvivalCrafting.Item.METAL_STOCK;
+        var machine=SurvivalCrafting.Item.MACHINE_PARTS;
+        var game=new ArenaSystems(new World(seed,CityLayout.Version.FRONTAGE),false);
+        var owner=game.join(10);
+        check(game.assignAccount(owner.id,account),"Laydown fixture account");
+        owner.x=-30.5;
+        owner.y=-1.5;
+        var laydown=new World.Device(-31.6,-1.5,ArenaSystems.CARGO_LAYDOWN);
+        laydown.ownerKey=account;
+        game.world.devices.add(laydown);
+        check(game.vehicles.restore(0,-29.995,1.321,0,90,200),"Parked freight fixture");
+        HostCheckpoint.save(game,root);
+        check(realmVersion(root)==13,"Empty laydown must remain readable as V13");
+
+        for(var item:List.of(metal,machine,machine)){
+            check(game.vehicles.loadCargo(0,item.name()),"Load fixture freight");
+            check(game.unloadTruck(owner.id,0),"Laydown refused a load below its cap");
+        }
+        check(game.vehicles.loadCargo(0,machine.name()),"Load fixture fourth truckload");
+        var refused=game.unloadTruckResult(owner.id,0);
+        check(!refused.accepted()&&refused.laydownLoads()==3,"Laydown did not report its full capacity");
+        check(game.withdrawLaydownFreight(owner.id,metal).status()==ArenaSystems.LaydownWithdrawalStatus.TAKEN,
+            "Owner could not withdraw stored metal beside the laydown");
+        HostCheckpoint.save(game,root);
+        check(realmVersion(root)==14,"Stocked laydown must retain its versioned freight");
+
+        var restored=new ArenaSystems(new World(seed,CityLayout.Version.FRONTAGE),false);
+        check(HostCheckpoint.load(restored,root),"V14 paired laydown and account restore");
+        var resumed=restored.join(10);
+        check(restored.assignAccount(resumed.id,account),"Laydown fixture account reopened");
+        var sameLaydown=restored.world.devices.stream().filter(d->d.kind==ArenaSystems.CARGO_LAYDOWN)
+            .findFirst().orElseThrow();
+        check(sameLaydown.storage.snapshot().equals(Map.of(machine,2))&&
+            resumed.survival.inventory().equals(Map.of(metal,1))&&
+            machine.name().equals(restored.vehicles.cargo(0).resourceType()),
+            "Cold restore changed the exact laydown, carried or refused truck load");
+        System.out.println("PASS CARGO_LAYDOWN_CHECKPOINT V13 empty, V14 stock, capped receipts and exact custody");
+    }
+
     public static void main(String[] args)throws Exception {
         Path root=Files.createTempDirectory("malefic-cargo-realm-");
         try{
@@ -60,6 +110,7 @@ public final class CargoRealmPersistenceTest {
             check(backup.cargo.sites().get(yard.id()).stock()==0,
                 "Backup recovery minted depleted yard cargo");
             System.out.println("PASS CargoRealmPersistenceTest: v2 truck load, yard cooldown, drop and CRC recovery");
+            verifyLaydownCheckpoint(root.resolve("laydown"));
         }finally{
             try(var files=Files.walk(root)) {
                 files.sorted(Comparator.reverseOrder()).forEach(path->{

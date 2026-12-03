@@ -90,6 +90,9 @@ public final class NetLink implements AutoCloseable {
     public record Car(int id,double x,double y,double heading,double speed,double fuel,int hp,int driverId){}
     public record CargoYard(int id,int x,int y,String type,int stock){}
     public record CargoDrop(int id,double x,double y,String type){}
+    public record CargoLaydownResult(boolean stored,int loads){}
+    public record CargoLaydownWithdrawal(ArenaSystems.LaydownWithdrawalStatus status,
+                                         SurvivalCrafting.Item item,int loads){}
     public record ResourceNode(int id,double x,double y,String type,int remaining,int capacity){}
     public record SalvageNode(int id,String source,double x,double y,boolean depleted){}
     public record LooseItem(long id,double x,double y,String item,int quantity,long expiry){}
@@ -145,6 +148,10 @@ public final class NetLink implements AutoCloseable {
     public final ConcurrentHashMap<Integer,CargoYard> cargoYards=new ConcurrentHashMap<>();
     public final ConcurrentHashMap<Integer,CargoDrop> cargoDrops=new ConcurrentHashMap<>();
     public final ConcurrentLinkedQueue<String> cargoResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final ConcurrentLinkedQueue<CargoLaydownResult> cargoLaydownResults=
+        new hbnet.BoundedEventQueue<>(32,this::overflow);
+    public final ConcurrentLinkedQueue<CargoLaydownWithdrawal> cargoLaydownWithdrawals=
+        new hbnet.BoundedEventQueue<>(32,this::overflow);
     public final ConcurrentHashMap<String,Integer> campStock=new ConcurrentHashMap<>();
     public final ConcurrentLinkedQueue<String> campStockResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentLinkedQueue<String> factoryResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
@@ -690,6 +697,25 @@ public final class NetLink implements AutoCloseable {
                             case "CARGO_RESULT" -> {
                                 if(s.length==3)cargoResults.add(s[1]+"|"+s[2]);
                             }
+                            case "CARGO_LAYDOWN_RESULT" -> {
+                                if(s.length!=3)continue;
+                                int loads=Integer.parseInt(s[2]);
+                                if(s[1].equals("STORED")&&loads>=1&&loads<=CargoHaulage.LAYDOWN_CAPACITY)
+                                    cargoLaydownResults.add(new CargoLaydownResult(true,loads));
+                                else if(s[1].equals("FULL")&&loads==CargoHaulage.LAYDOWN_CAPACITY)
+                                    cargoLaydownResults.add(new CargoLaydownResult(false,loads));
+                            }
+                            case "CARGO_LAYDOWN_TAKE_RESULT" -> {
+                                if(s.length!=4)continue;
+                                var status=ArenaSystems.LaydownWithdrawalStatus.valueOf(s[1]);
+                                SurvivalCrafting.Item item=s[2].equals("-")?null:SurvivalCrafting.Item.valueOf(s[2]);
+                                int loads=Integer.parseInt(s[3]);
+                                boolean taken=status==ArenaSystems.LaydownWithdrawalStatus.TAKEN;
+                                if((status==ArenaSystems.LaydownWithdrawalStatus.INVALID_ITEM?item==null:
+                                    CargoHaulage.laydownFreight(item))&&
+                                    (taken?loads>=0&&loads<CargoHaulage.LAYDOWN_CAPACITY:loads==-1))
+                                    cargoLaydownWithdrawals.add(new CargoLaydownWithdrawal(status,item,loads));
+                            }
                             case "RIDE_RESULT" -> {
                                 if(s.length==2)rideResults.add(s[1]);
                             }
@@ -908,6 +934,7 @@ public final class NetLink implements AutoCloseable {
     public void drive(double throttle,double steering){send("DRIVE|"+throttle+"|"+steering);}
     public void loadCargo(int truck,int yard){send("CARGO_LOAD|"+truck+"|"+yard);}
     public void unloadCargo(int truck){send("CARGO_UNLOAD|"+truck);}
+    public void withdrawLaydownFreight(SurvivalCrafting.Item item){send("CARGO_LAYDOWN_TAKE|"+item.name());}
     public void requestCampStock(){send("STOCK_QUERY");}
     public void refuelSteam(){send("REFUEL_STEAM");}
     public void chargeGenerator(){send("CHARGE_GENERATOR");}

@@ -5,6 +5,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import veil.MaleficVeil;
+import veil.SurvivalCrafting;
 
 import java.io.IOException;
 import java.util.*;
@@ -15,7 +16,7 @@ import java.util.*;
  * never client-side item minting or unilateral faction changes.
  */
 public final class GpuOverlayMenu {
-    public enum Screen { GAME,PAUSE,VIDEO,AUDIO,CONTROLS,ITEMS,HANDOFF,CRAFT,INDUSTRY,PRODUCTION_OVERVIEW,FACTORY_STATUS,UTILITIES,CONVEYOR,CONVEYOR_STATUS,SITES,WORK_ORDERS,QUEUE_ORDERS,STORAGE,BOOK,CREW,FACTION,CREW_INPUT,CONFIRM_DISBAND }
+    public enum Screen { GAME,PAUSE,VIDEO,AUDIO,CONTROLS,ITEMS,HANDOFF,CRAFT,INDUSTRY,PRODUCTION_OVERVIEW,FACTORY_STATUS,UTILITIES,CONVEYOR,CONVEYOR_STATUS,SITES,WORK_ORDERS,QUEUE_ORDERS,STORAGE,LAYDOWN,BOOK,CREW,FACTION,CREW_INPUT,CONFIRM_DISBAND }
     private static final int WIDTH=640,HEIGHT=400,MAX_RECIPES_PER_PAGE=4;
     private record Item(String label,Runnable action,Runnable prev,Runnable next){}
     private final PsxHorrorMenu skin;
@@ -83,6 +84,10 @@ public final class GpuOverlayMenu {
         pageOffset=0;
         gameplay.gpuRequestCampStock();
         show(Screen.STORAGE);
+    }
+    private void takeLaydownFreight(SurvivalCrafting.Item item){
+        gameplay.gpuWithdrawLaydownFreight(item);
+        show(Screen.GAME);
     }
     public void openBook(){book.reset();show(Screen.BOOK);}
     public void openCrew(){show(Screen.CREW);}
@@ -224,6 +229,7 @@ public final class GpuOverlayMenu {
                 add("CITY / CONTINENT MAP",()->quickPanel(java.awt.event.KeyEvent.VK_M));
                 add("FIELD CRAFTING",this::openCraft);
                 add("PERMANENT CAMP CRATE",this::openStorage);
+                add("CARGO LAYDOWN",()->show(Screen.LAYDOWN));
                 add("RECIPE / INGREDIENT INDEX",this::openBook);
                 add("FACTION / CREW",this::openCrew);
                 add("VIDEO / GRAPHICS",()->show(Screen.VIDEO));
@@ -504,6 +510,11 @@ public final class GpuOverlayMenu {
                 add("REFRESH CAMP STOCK",()->{gameplay.gpuRequestCampStock();build();});
                 add("BACK TO PAUSE",()->show(Screen.PAUSE));
             }
+            case LAYDOWN->{
+                add("TAKE 1 METAL STOCK",()->takeLaydownFreight(SurvivalCrafting.Item.METAL_STOCK));
+                add("TAKE 1 MACHINE PARTS LOAD",()->takeLaydownFreight(SurvivalCrafting.Item.MACHINE_PARTS));
+                add("BACK TO PAUSE",()->show(Screen.PAUSE));
+            }
             case BOOK->{} // Owns its list and detail navigation; never crafts items.
             case CREW->{
                 if(gameplay.gpuCraftFaction()==veil.CraftingEraRegistry.Faction.ALL)
@@ -647,6 +658,8 @@ public final class GpuOverlayMenu {
                 "HOST CHECKS REAL COSTS / LOCATION / DEPENDENCIES",43,331);
         }else if(screen==Screen.STORAGE){
             skin.font().draw(sprites,"OWN CRATE / HOST VALIDATES BULK TRANSFERS",43,331);
+        }else if(screen==Screen.LAYDOWN){
+            skin.font().draw(sprites,"STAND BESIDE YOUR LAYDOWN TO WITHDRAW",43,331);
         }else if(screen==Screen.HANDOFF){
             skin.font().draw(sprites,"GIVE CARRIED ITEMS TO PLAYER "+handoffRecipient,43,331);
         }

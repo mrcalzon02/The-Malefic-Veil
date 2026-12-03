@@ -2,6 +2,8 @@ package veil;
 
 import java.io.*;
 import java.net.*;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -55,6 +57,25 @@ public final class NetLink implements AutoCloseable {
     public record FieldBurst(double x,double y,int faction){}
     /** Host-only NPC pose and attack intent; legacy five-field NPCs remain readable. */
     public record NpcEvent(int index,double x,double y,int hp,int attackPhase,int attackTargetId){}
+    /** Complete snapshots replace older poses for the same stable slot during loading. */
+    public static final class NpcSnapshots {
+        private static final int MAX_SLOTS = 2048;
+        private final LinkedHashMap<Integer, NpcEvent> pending = new LinkedHashMap<>();
+
+        synchronized void add(NpcEvent event) {
+            if (event.index() >= 0 && event.index() < MAX_SLOTS) pending.put(event.index(), event);
+        }
+
+        synchronized List<NpcEvent> drain() {
+            if (pending.isEmpty()) return List.of();
+            var snapshots = List.copyOf(pending.values());
+            pending.clear();
+            return snapshots;
+        }
+
+        public synchronized void clear() { pending.clear(); }
+        public synchronized int size() { return pending.size(); }
+    }
     static NpcEvent decodeNpc(String[] fields){
         if(fields.length!=5&&fields.length!=7)return null;
         int phase=fields.length==7?Integer.parseInt(fields[5]):0;
@@ -136,7 +157,7 @@ public final class NetLink implements AutoCloseable {
     public final ConcurrentHashMap<Integer,FieldEvent> activeFields=new ConcurrentHashMap<>();
     public final ConcurrentLinkedQueue<FieldBurst> fieldBursts=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentLinkedQueue<String> fieldResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
-    public final ConcurrentLinkedQueue<NpcEvent> npcs=new hbnet.BoundedEventQueue<>(2048,this::overflow);
+    public final NpcSnapshots npcs = new NpcSnapshots();
     public final ConcurrentLinkedQueue<ShotEvent> shots=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     public final ConcurrentLinkedQueue<BuildEvent> buildResults=new hbnet.BoundedEventQueue<>(2048,this::overflow);
     private final AtomicLong shotIds=new AtomicLong();

@@ -1455,8 +1455,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                         device.hp=built.hp();
                 }
             }
-            NetLink.NpcEvent npc;
-            while((npc=net.npcs.poll())!=null){
+            for(var npc:net.npcs.drain()){
                 if(npc.index()>=0&&npc.index()<world.npcs.size()){
                     World.Npc n=world.npcs.get(npc.index());
                     n.x=npc.x();n.y=npc.y();n.hp=npc.hp();

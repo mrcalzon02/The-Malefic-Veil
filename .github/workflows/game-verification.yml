@@ -94,6 +94,9 @@ jobs:
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest
+      - name: Keep NPC snapshots bounded through delayed desktop startup
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.NpcSnapshotBacklogTest
       - name: Detect a silent host and recover the same signed account after restart
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.HostSilenceRejoinTest

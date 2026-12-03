@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "scope": "Authored construction test renders",
-  "image_count": 2149,
-  "total_bytes": 1228804356,
+  "image_count": 2152,
+  "total_bytes": 1230666202,
   "status_counts": {
     "OVERVIEW_OR_HISTORICAL_STUDY": 232,
     "ROUGH_STAGE_PASS": 522,
     "REJECTED": 476,
     "UNREVIEWED": 672,
-    "LIVE_RENDER_STUDY": 38,
+    "LIVE_RENDER_STUDY": 41,
     "ART_REVIEW_REQUIRED": 200,
     "GENERATED_LAYOUT_STUDY": 4,
     "STAGED_LAYOUT_STUDY": 5
@@ -30032,6 +30032,45 @@
       "status": "LIVE_RENDER_STUDY",
       "view": "seeded-day",
       "asset_id": "city-a-host-facade"
+    },
+    {
+      "source": "previews/city-sections/runtime-buildings/city-a-shop-south-door/seeded-day.png",
+      "file": "images/city-sections/runtime-buildings/city-a-shop-south-door/seeded-day.png",
+      "group": "city-sections",
+      "faction": "shared",
+      "sha256": "459e5d442e289dc6a6a88a52d43865ab2c7e9ba668507a79998c2fed01e1d830",
+      "bytes": 587908,
+      "width": 1280,
+      "height": 720,
+      "status": "LIVE_RENDER_STUDY",
+      "view": "seeded-day",
+      "asset_id": "city-a-shop-south-door"
+    },
+    {
+      "source": "previews/city-sections/runtime-buildings/city-a-shop-south-door/widened-day.png",
+      "file": "images/city-sections/runtime-buildings/city-a-shop-south-door/widened-day.png",
+      "group": "city-sections",
+      "faction": "shared",
+      "sha256": "811f41d5cf4f8b986ad99e57da8fd43f23680654b77ce2a2b05b8f36ec629454",
+      "bytes": 620477,
+      "width": 1280,
+      "height": 720,
+      "status": "LIVE_RENDER_STUDY",
+      "view": "widened-day",
+      "asset_id": "city-a-shop-south-door"
+    },
+    {
+      "source": "previews/city-sections/runtime-buildings/city-a-shop-south-door/widened-night.png",
+      "file": "images/city-sections/runtime-buildings/city-a-shop-south-door/widened-night.png",
+      "group": "city-sections",
+      "faction": "shared",
+      "sha256": "ec81fe2a64715b54f6a2656b1b301d2220e6c3d2418983679a016e149c339987",
+      "bytes": 653461,
+      "width": 1280,
+      "height": 720,
+      "status": "LIVE_RENDER_STUDY",
+      "view": "widened-night",
+      "asset_id": "city-a-shop-south-door"
     },
     {
       "source": "previews/city-sections/runtime-buildings/final-frontage-gpu-city-multistory-framed.png",

@@ -112,6 +112,10 @@ public final class ActorAnimationTest {
                 && movingFace.cv() == face.cv()
                 && Arrays.equals(bind.mesh().textureBytes(face.texture()), walk.mesh().textureBytes(face.texture())),
             "sampling lost the original atlas or UVs");
+        var atlas = bind.mesh().textureImage(face.texture());
+        require(atlas != null && atlas == idle.mesh().textureImage(face.texture())
+                && atlas == walk.mesh().textureImage(face.texture()),
+            "All sampled poses should share one decoded source atlas");
         var ids = new HashSet<String>();
         ids.add(bind.modelId());
         for (var clip : PlayerMotion.Clip.values())
@@ -135,6 +139,14 @@ public final class ActorAnimationTest {
         reject("Nonfinite GLB animation", () -> ActorAnimation.precompute(PREFIX, fixture("walk", 0, Float.NaN, 0)));
         if (args.length == 1) {
             var candidate = ActorAnimation.precompute(PREFIX, RigidGlb.read(Files.readAllBytes(Path.of(args[0]))));
+            var bind = candidate.bindPose().mesh();
+            var texture = bind.surfaces().stream().map(GlbMesh.Surface::texture)
+                .filter(java.util.Objects::nonNull).findFirst().orElseThrow();
+            var atlas = bind.textureImage(texture);
+            require(atlas != null, "Staged Warden must load its embedded atlas");
+            for (var clip : PlayerMotion.Clip.values())
+                for (var sample : candidate.frames(clip))
+                    require(atlas == sample.mesh().textureImage(texture), "Staged poses decoded separate atlases");
             System.out.printf("PASS authored candidate parts rendered into %d poses, %d triangles per pose, bind %s%n",
                 1 + candidate.frames(PlayerMotion.Clip.IDLE).size() + candidate.frames(PlayerMotion.Clip.WALK).size(),
                 candidate.bindPose().mesh().triangleCount(), Arrays.toString(candidate.bindPose().mesh().bounds()));

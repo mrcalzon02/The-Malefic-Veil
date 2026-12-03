@@ -28,7 +28,8 @@ public final class GlbMesh {
     private final List<Surface> surfaces;
     private final float[] bounds;
     private final Map<String,byte[]> embeddedTextures;
-    private final Map<String,java.awt.image.BufferedImage> decodedTextures=new HashMap<>();
+    // Rigid pose meshes share their source PNG bytes. Release the decoded atlas when its source is no longer used.
+    private static final Map<byte[],java.awt.image.BufferedImage> DECODED_ATLASES=new WeakHashMap<>();
     private GlbMesh(List<Triangle> tris,float[] b,List<Surface> materials){
         this(tris,b,materials,Map.of());
     }
@@ -42,16 +43,21 @@ public final class GlbMesh {
         byte[] bytes=embeddedTextures.get(texture);
         return bytes==null?null:bytes.clone();
     }
-    public synchronized java.awt.image.BufferedImage textureImage(String texture)throws IOException{
-        if(!embeddedTextures.containsKey(texture))return null;
-        java.awt.image.BufferedImage image=decodedTextures.get(texture);
-        if(image!=null)return image;
-        image=javax.imageio.ImageIO.read(new ByteArrayInputStream(embeddedTextures.get(texture)));
-        if(image==null||image.getWidth()>4096||image.getHeight()>4096)
-            throw new IOException("Invalid embedded source atlas");
+    public java.awt.image.BufferedImage textureImage(String texture)throws IOException{
+        byte[] png=embeddedTextures.get(texture);
+        if(png==null)return null;
+        java.awt.image.BufferedImage image;
+        synchronized(DECODED_ATLASES){
+            image=DECODED_ATLASES.get(png);
+            if(image==null){
+                image=javax.imageio.ImageIO.read(new ByteArrayInputStream(png));
+                if(image==null||image.getWidth()>4096||image.getHeight()>4096)
+                    throw new IOException("Invalid embedded source atlas");
+                DECODED_ATLASES.put(png,image);
+            }
+        }
         if(texture.startsWith("ggbot-")&&(image.getWidth()!=128||image.getHeight()!=128))
             throw new IOException("Invalid GGBot 128x128 source atlas");
-        decodedTextures.put(texture,image);
         return image;
     }
     public static GlbMesh authored(List<Triangle> faces){

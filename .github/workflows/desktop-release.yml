@@ -370,6 +370,8 @@ jobs:
 
   windows-native-setup:
     name: Native Windows EXE installer (bundled Java, shortcuts and uninstaller)
+    env:
+      MALEFIC_WINDOWS_UPGRADE_ID: 'C0B86E30-48EA-4B42-ABBD-6C1557028993'
     needs: release
     if: always()
     runs-on: windows-latest
@@ -462,7 +464,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & jpackage --type exe --name 'The Malefic Veil' --app-image (Join-Path $PWD 'native-app/The Malefic Veil') --dest native-setup --vendor 'The Malefic Veil' --app-version "0.1.$env:GITHUB_RUN_NUMBER" --win-per-user-install --win-dir-chooser --win-menu --win-menu-group 'The Malefic Veil' --win-shortcut --win-upgrade-uuid 'C0B86E30-48EA-4B42-ABBD-6C1557028993'
+          & jpackage --type exe --name 'The Malefic Veil' --app-image (Join-Path $PWD 'native-app/The Malefic Veil') --dest native-setup --vendor 'The Malefic Veil' --app-version "0.1.$env:GITHUB_RUN_NUMBER" --win-per-user-install --win-dir-chooser --win-menu --win-menu-group 'The Malefic Veil' --win-shortcut --win-upgrade-uuid $env:MALEFIC_WINDOWS_UPGRADE_ID
           if ($LASTEXITCODE -ne 0) { throw 'Installer jpackage failed' }
           $created = @(Get-ChildItem native-setup -Filter '*.exe')
           if ($created.Count -ne 1) { throw 'Expected exactly one installer executable' }
@@ -492,16 +494,59 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "$label exited with code $($process.ExitCode)" }
           }
 
+          # Check the Windows Installer product database for this upgrade family and current user.
+          # https://learn.microsoft.com/windows/win32/api/msi/nf-msi-msienumrelatedproductsw
+          # https://learn.microsoft.com/windows/win32/api/msi/nf-msi-msigetproductinfoexw
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Collections.Generic;
+          using System.ComponentModel;
+          using System.Runtime.InteropServices;
+          using System.Text;
+
+          public static class CandidateMsi
+          {
+              [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+              private static extern int MsiEnumRelatedProductsW(string upgrade, uint reserved, uint index, StringBuilder product);
+
+              [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+              private static extern int MsiGetProductInfoExW(string product, string sid, uint context, string property,
+                  StringBuilder value, ref uint length);
+
+              public static string[] RelatedProducts(string upgrade)
+              {
+                  var products = new List<string>();
+                  for (uint index = 0; ; index++)
+                  {
+                      var product = new StringBuilder(39);
+                      int result = MsiEnumRelatedProductsW(upgrade, 0, index, product);
+                      if (result == 259) return products.ToArray(); // ERROR_NO_MORE_ITEMS
+                      if (result != 0) throw new Win32Exception(result);
+                      products.Add(product.ToString());
+                  }
+              }
+
+              public static string CurrentUserProperty(string product, string property)
+              {
+                  const uint perUserUnmanaged = 2;
+                  var value = new StringBuilder(32768);
+                  uint length = (uint)value.Capacity;
+                  int result = MsiGetProductInfoExW(product, null, perUserUnmanaged, property, value, ref length);
+                  if (result != 0) throw new Win32Exception(result, "MSI property " + property + " query error " + result);
+                  return value.ToString();
+              }
+          }
+          '@
+
           $appName = 'The Malefic Veil'
+          $upgrade = ([guid]$env:MALEFIC_WINDOWS_UPGRADE_ID).ToString('B').ToUpperInvariant()
           $installerName = 'MaleficVeil-Setup-' + $env:GITHUB_SHA.Substring(0,12) + '.exe'
           $installer = (Resolve-Path -LiteralPath "native-setup/$installerName").Path
           $evidence = Join-Path $PWD 'native-install-evidence'
           New-Item -ItemType Directory -Path $evidence | Out-Null
           $msiLog = Join-Path $evidence 'install-msi.log'
-          $userUninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
           $installRoot = Join-Path $env:LOCALAPPDATA $appName
-          $existing = @(Get-ItemProperty -Path $userUninstall -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -eq $appName })
+          $existing = @([CandidateMsi]::RelatedProducts($upgrade))
           if ((Test-Path -LiteralPath $installRoot) -or $existing.Count -ne 0) {
             throw 'The Windows installer gate requires a fresh user profile'
           }
@@ -515,17 +560,18 @@ jobs:
           Wait-CandidateProcess $setup 180000 'Native setup'
           if (-not (Test-Path -LiteralPath $msiLog -PathType Leaf)) { throw 'MSI diagnostics missing' }
 
-          $entries = @(Get-ItemProperty -Path $userUninstall -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -eq $appName })
-          if ($entries.Count -ne 1 -or [string]::IsNullOrWhiteSpace($entries[0].UninstallString)) {
-            throw 'Expected one current-user uninstall registration'
+          $products = @([CandidateMsi]::RelatedProducts($upgrade))
+          if ($products.Count -ne 1) { throw "Expected one related MSI product, found $($products.Count)" }
+          $product = $products[0]
+          if ([CandidateMsi]::CurrentUserProperty($product, 'State') -ne '5' -or
+              [CandidateMsi]::CurrentUserProperty($product, 'InstalledProductName') -cne $appName) {
+            throw 'Expected the installed game in the current-user MSI context'
           }
-          $entry = $entries[0]
           $expectedVersion = "0.1.$env:GITHUB_RUN_NUMBER"
-          if ($entry.DisplayVersion -cne $expectedVersion) {
-            throw "Unexpected installed MSI version: $($entry.DisplayVersion)"
-          }
-          $registeredRoot = (Get-Item -LiteralPath $entry.InstallLocation).FullName
+          $msiVersion = [CandidateMsi]::CurrentUserProperty($product, 'VersionString')
+          if ($msiVersion -cne $expectedVersion) { throw "Unexpected installed MSI version: $msiVersion" }
+          $location = [CandidateMsi]::CurrentUserProperty($product, 'InstallLocation')
+          $registeredRoot = (Get-Item -LiteralPath $location).FullName.TrimEnd('\')
           if ($registeredRoot -ne $installRoot) { throw "Unexpected installed location: $registeredRoot" }
           $exe = Join-Path $installRoot "$appName.exe"
           $java = Join-Path $installRoot 'runtime/bin/java.exe'
@@ -542,14 +588,22 @@ jobs:
           }
 
           # Run the game code directly with the installed JVM so the updater cannot change the tested revision.
-          $stdout = Join-Path $evidence 'installed-city-opening.log'
-          $stderr = Join-Path $evidence 'installed-city-opening-stderr.log'
-          $gameTest = Start-Process -FilePath $java -WorkingDirectory $app -WindowStyle Hidden -PassThru -ArgumentList @(
-            '-Djava.awt.headless=true', '-cp', 'MaleficVeil.jar', 'veil.CityOpeningEditTest'
-          ) -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          Wait-CandidateProcess $gameTest 120000 'Installed game test'
-          if (-not (Select-String -LiteralPath $stdout -Pattern '^PASS CITY_OPENING_EDIT ' -Quiet)) {
-            throw 'Installed game test did not report the approved City A opening'
+          $tests = [ordered]@{
+            CityOpeningEditTest = '^PASS CITY_OPENING_EDIT '
+            CityOpeningLanTest = '^PASS CityOpeningLanTest:'
+            PlayerAppearanceLanTest = '^PASS PLAYER_APPEARANCE_LAN '
+          }
+          foreach ($test in $tests.Keys) {
+            $stdout = Join-Path $evidence "$test.log"
+            $stderr = Join-Path $evidence "$test-stderr.log"
+            $gameTest = Start-Process -FilePath $java -WorkingDirectory $app -WindowStyle Hidden -PassThru -ArgumentList @(
+              '-Djava.awt.headless=true', '-cp', 'MaleficVeil.jar;lib/*', "veil.$test"
+            ) -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            Wait-CandidateProcess $gameTest 65000 "Installed $test"
+            if (-not (Select-String -LiteralPath $stdout -Pattern $tests[$test] -Quiet)) {
+              throw "Installed $test did not report a pass"
+            }
+            Get-Content -LiteralPath $stdout
           }
           if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne $jarHash -or
               (Get-Content -LiteralPath $version -Raw).Trim() -cne $env:GITHUB_SHA) {
@@ -560,10 +614,11 @@ jobs:
             setupSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
             gameJarSha256 = $jarHash
             installation = $registeredRoot
-            msiVersion = $entry.DisplayVersion
-            test = 'veil.CityOpeningEditTest'
+            msiVersion = $msiVersion
+            msiProductCode = $product
+            msiContext = 'current-user unmanaged'
+            tests = @($tests.Keys)
           } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'installed-candidate.json')
-          Get-Content -LiteralPath $stdout
           Write-Host "PASS WINDOWS_INSTALLED_CANDIDATE commit=$env:GITHUB_SHA"
       - name: Publish installer and verify release download by SHA-256
         if: github.event_name == 'push' || inputs.publish_release

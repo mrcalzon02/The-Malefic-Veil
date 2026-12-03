@@ -1,6 +1,6 @@
 # Construction test image gallery
 
-2152 original PNG renders and contact sheets. All four test views are included where generated: front, rear, closeup and neutral clay.
+2171 original PNG renders and contact sheets. All four test views are included where generated: front, rear, closeup and neutral clay.
 
 Private car/character reference renders and comparison panels containing them are excluded. Earlier studies remain visible; gallery inclusion does not imply approval.
 
@@ -83,6 +83,12 @@ Update and publish from the authoring workspace after each render batch: `python
 430 images Â· [Full image index](city-sections.md)
 
 [![City modular sections and generated plot studies](images/city-sections/associated-demo/clay.png)](city-sections.md)
+
+## Unraveled Warden locomotion pilot
+
+19 images Â· [Full image index](actor-warden.md)
+
+[![Unraveled Warden locomotion pilot](images/actor-warden/unraveled-warden/candidate/clay.png)](actor-warden.md)
 
 ## Superseded renders
 

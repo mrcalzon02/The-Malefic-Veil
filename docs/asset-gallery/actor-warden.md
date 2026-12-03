@@ -1,0 +1,25 @@
+# Unraveled Warden locomotion pilot
+
+[Back to gallery](README.md)
+
+| Image | Asset / view | Review status | Pixels |
+|---|---|---|---|
+| [<img src="images/actor-warden/unraveled-warden/candidate/clay.png" width="180" alt="unraveled-warden clay">](images/actor-warden/unraveled-warden/candidate/clay.png) | unraveled-warden / clay | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/candidate/detail.png" width="180" alt="unraveled-warden detail">](images/actor-warden/unraveled-warden/candidate/detail.png) | unraveled-warden / detail | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/candidate/front.png" width="180" alt="unraveled-warden front">](images/actor-warden/unraveled-warden/candidate/front.png) | unraveled-warden / front | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/candidate/rear.png" width="180" alt="unraveled-warden rear">](images/actor-warden/unraveled-warden/candidate/rear.png) | unraveled-warden / rear | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/candidate/walk-contact.png" width="180" alt="unraveled-warden walk-contact">](images/actor-warden/unraveled-warden/candidate/walk-contact.png) | unraveled-warden / walk-contact | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/candidate/walk-swing.png" width="180" alt="unraveled-warden walk-swing">](images/actor-warden/unraveled-warden/candidate/walk-swing.png) | unraveled-warden / walk-swing | ART_REVIEW_REQUIRED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/clay.png" width="180" alt="unraveled-warden clay">](images/actor-warden/unraveled-warden/retained-attempts/clay.png) | unraveled-warden / clay | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/detail.png" width="180" alt="unraveled-warden detail">](images/actor-warden/unraveled-warden/retained-attempts/detail.png) | unraveled-warden / detail | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/front.png" width="180" alt="unraveled-warden front">](images/actor-warden/unraveled-warden/retained-attempts/front.png) | unraveled-warden / front | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/rear.png" width="180" alt="unraveled-warden rear">](images/actor-warden/unraveled-warden/retained-attempts/rear.png) | unraveled-warden / rear | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/walk-contact.png" width="180" alt="unraveled-warden walk-contact">](images/actor-warden/unraveled-warden/retained-attempts/walk-contact.png) | unraveled-warden / walk-contact | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/retained-attempts/walk-swing.png" width="180" alt="unraveled-warden walk-swing">](images/actor-warden/unraveled-warden/retained-attempts/walk-swing.png) | unraveled-warden / walk-swing | REJECTED | 820Ã—820 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-control-no-actor.png" width="180" alt="unraveled-warden warden-control-no-actor">](images/actor-warden/unraveled-warden/runtime/warden-control-no-actor.png) | unraveled-warden / warden-control-no-actor | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-idle.png" width="180" alt="unraveled-warden warden-idle">](images/actor-warden/unraveled-warden/runtime/warden-idle.png) | unraveled-warden / warden-idle | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-software-no-actor.png" width="180" alt="unraveled-warden warden-software-no-actor">](images/actor-warden/unraveled-warden/runtime/warden-software-no-actor.png) | unraveled-warden / warden-software-no-actor | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-software-no-atlas.png" width="180" alt="unraveled-warden warden-software-no-atlas">](images/actor-warden/unraveled-warden/runtime/warden-software-no-atlas.png) | unraveled-warden / warden-software-no-atlas | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-software-walk.png" width="180" alt="unraveled-warden warden-software-walk">](images/actor-warden/unraveled-warden/runtime/warden-software-walk.png) | unraveled-warden / warden-software-walk | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-walk-contact.png" width="180" alt="unraveled-warden warden-walk-contact">](images/actor-warden/unraveled-warden/runtime/warden-walk-contact.png) | unraveled-warden / warden-walk-contact | LIVE_RENDER_STUDY | 1280Ã—720 |
+| [<img src="images/actor-warden/unraveled-warden/runtime/warden-walk-swing.png" width="180" alt="unraveled-warden warden-walk-swing">](images/actor-warden/unraveled-warden/runtime/warden-walk-swing.png) | unraveled-warden / warden-walk-swing | LIVE_RENDER_STUDY | 1280Ã—720 |

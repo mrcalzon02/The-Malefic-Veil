@@ -1,4 +1,4 @@
-"""Archive construction test renders for GitHub; originals remain byte-for-byte intact.
+"""Archive authored test renders for GitHub; originals remain byte-for-byte intact.
 
 
 
@@ -40,9 +40,9 @@ DEST = ROOT / 'docs/asset-gallery'
 
 GROUPS = ('construction-plots', 'faction-structures', 'snap-kit',
 
-          'penitent-snap-kit', 'begotten-snap-kit', 'faction-foundations', 'production-kit', 'material-refresh', 'weapon-refinement', 'begotten-surface-pilots', 'city-scale-studies', 'city-sections')
+          'penitent-snap-kit', 'begotten-snap-kit', 'faction-foundations', 'production-kit', 'material-refresh', 'weapon-refinement', 'begotten-surface-pilots', 'city-scale-studies', 'city-sections', 'actor-warden')
 
-LABELS = {'city-sections': 'City modular sections and generated plot studies', 'city-scale-studies': 'Kenney city buildings versus vehicles — scale studies', 'begotten-surface-pilots': 'Begotten model-specific surface studies', 'construction-plots': 'Construction plot guides',
+LABELS = {'actor-warden': 'Unraveled Warden locomotion pilot', 'city-sections': 'City modular sections and generated plot studies', 'city-scale-studies': 'Kenney city buildings versus vehicles — scale studies', 'begotten-surface-pilots': 'Begotten model-specific surface studies', 'construction-plots': 'Construction plot guides',
 
           'faction-structures': 'Faction structures and earlier studies',
 
@@ -250,6 +250,14 @@ def collect():
             rel.parts[1] == 'street-wear-study' or rel.parts[1:3] == ('vehicle-cabins', 'drive-poses')
         ):
             record['status'] = 'STAGED_LAYOUT_STUDY'
+        if group == 'actor-warden':
+            record['asset_id'] = rel.parts[1]
+            status_by_study = {
+                'retained-attempts': 'REJECTED',
+                'candidate': 'ART_REVIEW_REQUIRED',
+                'runtime': 'LIVE_RENDER_STUDY',
+            }
+            record['status'] = status_by_study.get(rel.parts[2], record['status'])
         records.append(record)
 
     return records

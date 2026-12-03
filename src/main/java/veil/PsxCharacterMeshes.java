@@ -25,23 +25,38 @@ public final class PsxCharacterMeshes {
         PENITENT.get(1), PENITENT.get(2), HARROWER, DEVOURER, MOURNER, WAILER);
     private static final String ENEMY_FALLBACK = "enemy-walker";
     private static final String PLAYER_PREFIX = "player-";
+    private static final String CAST_DIRECTORY_PROPERTY = "veil.psx.cast";
     private static final long MAX_MODEL_BYTES = 8_000_000;
 
     private PsxCharacterMeshes() {}
 
     private static final class LocalCast {
-        private static final Path CHECKOUT = Path.of("build", "runtime-characters");
-        private static final Path PROFILE = Path.of(System.getProperty("user.home"), ".malefic-veil", "runtime-characters");
-        private static final Map<String, GlbMesh> MODELS = loadLocal(CHECKOUT, PROFILE);
+        private static final List<Path> SOURCES = localSources();
+        private static final Map<String, GlbMesh> MODELS = loadLocal(SOURCES);
         private static final Map<String, GlbMesh> PLAYER_ALIASES = playerAliases();
-        private static final Map<String, ActorAnimation> MOTION = loadMotion(MODELS, List.of(CHECKOUT, PROFILE));
+        private static final Map<String, ActorAnimation> MOTION = loadMotion(MODELS, SOURCES);
         private static final Map<String, GlbMesh> POSES = poseModels(MOTION);
     }
 
-    private static Map<String, GlbMesh> loadLocal(Path checkout, Path profile) {
-        var local = load(checkout);
+    private static List<Path> localSources() {
+        String configured = System.getProperty(CAST_DIRECTORY_PROPERTY);
+        if (configured != null) {
+            if (configured.isBlank()) throw new IllegalArgumentException("The authored PSX cast directory is empty");
+            return List.of(Path.of(configured).toAbsolutePath().normalize());
+        }
+        return List.of(Path.of("build", "runtime-characters"),
+            Path.of(System.getProperty("user.home"), ".malefic-veil", "runtime-characters"));
+    }
+
+    private static Map<String, GlbMesh> loadLocal(List<Path> sources) {
+        Path first = sources.get(0);
+        var local = load(first);
         if (local.size() == IDS.size()) return local;
-        var merged = new LinkedHashMap<>(load(profile));
+        if (sources.size() == 1) {
+            var missing = IDS.stream().filter(id -> !local.containsKey(id)).toList();
+            throw new IllegalStateException("Authored PSX cast is incomplete in " + first + ". Missing or invalid models " + missing);
+        }
+        var merged = new LinkedHashMap<>(load(sources.get(1)));
         merged.putAll(local);
         return Map.copyOf(merged);
     }

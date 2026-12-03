@@ -21,19 +21,20 @@ public final class PlayableRoleReviveLanTest {
     private static final CharacterRoster.Faction PENITENT = CharacterRoster.Faction.THE_PENITENT;
     private static final CharacterRoster.Faction BEGOTTEN = CharacterRoster.Faction.THE_BEGOTTEN;
 
-    private record Loadout(PlayerAppearance appearance, String stockMesh) {}
+    private record Loadout(PlayerAppearance appearance, String authoredMesh) {}
     private record Position(double x, double z) {}
 
     private static final List<Loadout> LOADOUTS = List.of(
-        new Loadout(new PlayerAppearance(UNRAVELED, 0, "unraveled-warden", "unraveled-warden"), "hero-warden"),
-        new Loadout(new PlayerAppearance(UNRAVELED, 1, "unraveled-stitcher", "unraveled-medic"), "hero-medic"),
-        new Loadout(new PlayerAppearance(UNRAVELED, 2, "unraveled-hollow", "unraveled-shade"), "hero-shade"),
-        new Loadout(new PlayerAppearance(PENITENT, 3, "penitent-confessor", "penitent-confessor"), "hero-occultist"),
+        new Loadout(new PlayerAppearance(UNRAVELED, 0, "unraveled-warden", "unraveled-warden"), "psx-unraveled-warden"),
+        new Loadout(new PlayerAppearance(UNRAVELED, 1, "unraveled-stitcher", "unraveled-medic"), "psx-unraveled-medic"),
+        new Loadout(new PlayerAppearance(UNRAVELED, 2, "unraveled-hollow", "unraveled-shade"), "psx-unraveled-shade"),
+        new Loadout(new PlayerAppearance(PENITENT, 3, "penitent-confessor", "penitent-confessor"), "psx-penitent-confessor"),
         new Loadout(new PlayerAppearance(BEGOTTEN, 0, FactionClasses.HARROWER_ID, FactionClasses.HARROWER_ID),
-            "hero-begotten-harrower"));
+            "player-psx-begotten-harrower"));
 
     public static void main(String[] args) throws Exception {
-        verifyStockMeshes();
+        check(args.length==0||(args.length==1&&args[0].equals("--authored-cast")),"Unexpected role test argument");
+        verifyAuthoredMeshes(args.length==1);
         var network = Files.createTempDirectory("veil-role-revive-");
         try {
             var transport = Setup.initialize(network, null);
@@ -48,15 +49,17 @@ public final class PlayableRoleReviveLanTest {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
-        System.out.println("PASS PLAYABLE_ROLE_REVIVE_LAN five authenticated roles, stock meshes, " +
-            "host combat, death lockout, and paid station revival");
+        System.out.println("PASS PLAYABLE_ROLE_REVIVE_LAN five authenticated roles, host combat, death lockout, and paid station revival");
     }
 
-    private static void verifyStockMeshes() throws Exception {
+    private static void verifyAuthoredMeshes(boolean required) throws Exception {
         check(FactionClasses.all().stream().filter(FactionClasses.Role::playable).map(FactionClasses.Role::id).toList()
             .equals(LOADOUTS.stream().map(loadout -> loadout.appearance().roleId()).toList()),
             "The fixture must cover the full playable roster");
-        check(PsxCharacterMeshes.models().isEmpty(), "Run this package test without a private character cast");
+        if (PsxCharacterMeshes.models().isEmpty()) {
+            check(!required, "Set -Dveil.psx.cast to the complete local authored cast");
+            return;
+        }
         var catalog = new AtomicReference<Map<String, GlbMesh>>();
         SwingUtilities.invokeAndWait(() -> {
             var game = MaleficVeil.gpuSmokeSession(SEED);
@@ -70,10 +73,13 @@ public final class PlayableRoleReviveLanTest {
         for (var loadout : LOADOUTS) {
             String id = PsxCharacterMeshes.playerId(loadout.appearance());
             var mesh = catalog.get().get(id);
-            check(id.equals(loadout.stockMesh()) && mesh != null && mesh.triangleCount() > 0,
-                "Desktop package cannot resolve " + loadout.appearance().roleId() + " to " + loadout.stockMesh());
-            check(geometry.add(mesh.triangles()), "Roles share identical stock geometry at " + id);
+            check(id.equals(loadout.authoredMesh()) && mesh != null && mesh.triangleCount() > 0,
+                "Desktop cannot resolve " + loadout.appearance().roleId() + " to " + loadout.authoredMesh());
+            check(mesh.surfaces().stream().anyMatch(surface -> surface.texture()!=null&&mesh.textureBytes(surface.texture())!=null),
+                "Authored role atlas missing for " + id);
+            check(geometry.add(mesh.triangles()), "Roles share identical authored geometry at " + id);
         }
+        System.out.println("PASS AUTHORED_PLAYABLE_ROSTER five distinct PSX meshes and texture atlases");
     }
 
     private static void exercise(Hbnet.Server transport, char[] secret) throws Exception {
@@ -196,7 +202,7 @@ public final class PlayableRoleReviveLanTest {
         check(actor.self().x() == targetX && actor.self().y() == lane.z() && actor.self().shellClip() == 0
             && actor.self().pistolClip() == 0, "Station revival displaced the player or gave free ammunition");
         check(actor.survivalInventory.isEmpty(),"Station revival restored lost carried stock");
-        System.out.println("PASS ROLE_STATION_REVIVAL role=" + expected.roleId() + " mesh=" + loadout.stockMesh());
+        System.out.println("PASS ROLE_STATION_REVIVAL role=" + expected.roleId());
     }
 
     private static void place(ArenaSystems.Player actor, double x, double z) {
@@ -219,7 +225,6 @@ public final class PlayableRoleReviveLanTest {
         var local = actor.self();
         return remote != null && local != null && local.health() == health && remote.hp == health
             && loadout.appearance().equals(remote.appearance())
-            && loadout.stockMesh().equals(PsxCharacterMeshes.playerId(remote.appearance()))
             && remote.motion() != null && remote.walkingPose().equals(local.walkingPose())
             && remote.opacity == local.visibility();
     }

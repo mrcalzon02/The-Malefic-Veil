@@ -1,4 +1,4 @@
-# Selected PSX character models in the local game
+# Authored PSX character models in the local game
 
 Finish the local bake before launching the game. From the repository root,
 run Blender 5.0 with the following command.
@@ -14,8 +14,18 @@ that archive. The converted files and source hashes are recorded in
 `build/runtime-characters/manifest.json`. The game loads the cast from that
 checkout path or from `~/.malefic-veil/runtime-characters` for installed and
 portable launches. Put the ten generated GLBs and the manifest directly in
-that user directory. Clients without the local cast use the bundled fallback
-models.
+that user directory. For character review, pin the complete cast directory so
+an incomplete profile stops the launch with the missing model names.
+
+```powershell
+$cast = Join-Path $env:USERPROFILE '.malefic-veil/runtime-characters'
+java "-Dveil.psx.cast=$cast" -jar MaleficVeil.jar
+java "-Dveil.psx.cast=$cast" -cp MaleficVeil.jar veil.PlayableRoleReviveLanTest --authored-cast
+```
+
+The role fixture verifies five distinct textured PSX meshes when a cast is
+present, then exercises signed role selection, combat and station revival.
+Both observers in a visual acceptance session use the complete local cast.
 
 The [creator's Characters PSX 1.2 listing](https://elbolilloduro.itch.io/characters-psx)
 allows use in games and prohibits re-uploading the asset files, including
@@ -77,8 +87,9 @@ views. For local verification, copy the reviewed Stitcher output
 `psx-unraveled-medic-motion.glb`.
 
 The host supplies an idle phase or a walk phase based on accepted travel.
-OpenGL and Java2D use the same sampled pose meshes. The packaged game retains
-its existing fallback if the local cast is absent.
+OpenGL and Java2D use the same sampled pose meshes. A reviewed pose or held-item
+attachment on a different character body does not establish acceptance for the
+authored PSX actor.
 
 The Hollow study remains on the selected static body. Its first walking export
 fell below the runtime pose envelope. A more upright attempt exceeded the

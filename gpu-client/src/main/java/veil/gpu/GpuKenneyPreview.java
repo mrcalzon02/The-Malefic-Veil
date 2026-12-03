@@ -125,13 +125,17 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     vec4 area=u_lightBounds[i];
                     if(any(lessThan(v_world.xz,area.xy))||any(greaterThan(v_world.xz,area.zw))||
                        v_world.y<power.y-.035||v_world.y>power.y+2.81)continue;
-                }else if(v_exposure<.5||v_world.y>lamp.y+.18)continue;
+                }else if(v_exposure<.5)continue;
                 vec3 offset=lamp.xyz-v_world;
                 float separation=length(offset);
                 if(separation>=lamp.w)continue;
+                vec3 direction=offset/max(.001,separation);
+                // The street fixture's lens faces down. Its beam fades at
+                // grazing angles instead of projecting a flat height cutoff.
+                float beam=room?1.0:smoothstep(0.0,.34,direction.y);
                 float falloff=1.0-smoothstep(lamp.w*.5,lamp.w,separation);
-                float facing=.28+.72*abs(dot(v_normal,offset/max(.001,separation)));
-                float intensity=falloff*facing*power.x/(1.0+.055*separation*separation);
+                float facing=.28+.72*abs(dot(v_normal,direction));
+                float intensity=beam*falloff*facing*power.x/(1.0+.055*separation*separation);
                 vec3 color=room?vec3(1.00,.84,.61):vec3(1.00,.78,.51);
                 illumination+=color*intensity*(room?1.65:u_lampStrength*2.6);
             }

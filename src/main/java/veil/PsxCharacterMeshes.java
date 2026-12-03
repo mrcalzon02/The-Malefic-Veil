@@ -1,8 +1,10 @@
 package veil;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,20 +25,25 @@ public final class PsxCharacterMeshes {
         PENITENT.get(1), PENITENT.get(2), HARROWER, DEVOURER, MOURNER, WAILER);
     private static final String ENEMY_FALLBACK = "enemy-walker";
     private static final String PLAYER_PREFIX = "player-";
+    private static final long MAX_MODEL_BYTES = 8_000_000;
 
     private PsxCharacterMeshes() {}
 
     private static final class LocalCast {
-        private static final Map<String, GlbMesh> MODELS = loadLocal();
+        private static final Path CHECKOUT = Path.of("build", "runtime-characters");
+        private static final Path PROFILE = Path.of(System.getProperty("user.home"), ".malefic-veil", "runtime-characters");
+        private static final Map<String, GlbMesh> MODELS = loadLocal(CHECKOUT, PROFILE);
         private static final Map<String, GlbMesh> PLAYER_ALIASES = playerAliases();
+        private static final Map<String, ActorAnimation> MOTION = loadMotion(MODELS, List.of(CHECKOUT, PROFILE));
+        private static final Map<String, GlbMesh> POSES = poseModels(MOTION);
     }
 
-    private static Map<String, GlbMesh> loadLocal() {
-        var local = load(Path.of("build", "runtime-characters"));
+    private static Map<String, GlbMesh> loadLocal(Path checkout, Path profile) {
+        var local = load(checkout);
         if (local.size() == IDS.size()) return local;
-        var profile = new LinkedHashMap<>(load(Path.of(System.getProperty("user.home"), ".malefic-veil", "runtime-characters")));
-        profile.putAll(local);
-        return Map.copyOf(profile);
+        var merged = new LinkedHashMap<>(load(profile));
+        merged.putAll(local);
+        return Map.copyOf(merged);
     }
 
     private static Map<String, GlbMesh> playerAliases() {
@@ -53,6 +60,7 @@ public final class PsxCharacterMeshes {
     static void register(Map<String, GlbMesh> meshes) {
         meshes.putAll(models());
         meshes.putAll(LocalCast.PLAYER_ALIASES);
+        meshes.putAll(LocalCast.POSES);
     }
 
     /** Resolve the host roster ID to its locally installed source without affecting gameplay identity. */
@@ -62,13 +70,72 @@ public final class PsxCharacterMeshes {
         return BEGOTTEN.contains(selected) ? PLAYER_PREFIX + selected : selected;
     }
 
+    static String poseId(String playerModel, PlayerMotion motion) {
+        if (motion == null) return playerModel;
+        var animation = LocalCast.MOTION.get(playerModel);
+        return animation == null ? playerModel : animation.pose(motion).modelId();
+    }
+
+    private static Map<String, ActorAnimation> loadMotion(Map<String, GlbMesh> models, List<Path> sources) {
+        var animations = new LinkedHashMap<String, ActorAnimation>();
+        for (var body : models.entrySet()) {
+            String id = body.getKey();
+            if (id.equals(WAILER)) continue;
+            String playerId = BEGOTTEN.contains(id) ? PLAYER_PREFIX + id : id;
+            for (Path source : sources) {
+                Path candidate = source.resolve(id + "-motion.glb");
+                if (!Files.isRegularFile(candidate)) continue;
+                try {
+                    if (Files.size(candidate) > MAX_MODEL_BYTES) throw new IOException("oversized character motion GLB");
+                    var animation = ActorAnimation.precompute(playerId + "-pose", SkinGlb.read(Files.readAllBytes(candidate)));
+                    checkSelectedBody(body.getValue(), animation.bindPose().mesh());
+                    animations.put(playerId, animation);
+                    break;
+                } catch (IOException | IllegalArgumentException invalid) {
+                    System.err.println("Character motion " + candidate + ": " + invalid.getMessage());
+                }
+            }
+        }
+        return Map.copyOf(animations);
+    }
+
+    private static Map<String, GlbMesh> poseModels(Map<String, ActorAnimation> animations) {
+        var meshes = new LinkedHashMap<String, GlbMesh>();
+        for (var animation : animations.values())
+            for (var clip : PlayerMotion.Clip.values())
+                for (var pose : animation.frames(clip)) meshes.put(pose.modelId(), pose.mesh());
+        return Map.copyOf(meshes);
+    }
+
+    private static void checkSelectedBody(GlbMesh staticBody, GlbMesh bind) throws IOException {
+        if (staticBody.triangleCount() != bind.triangleCount()
+                || Math.abs(staticBody.bounds()[4] - bind.bounds()[4]) > .04f)
+            throw new IOException("weighted bind pose does not match the selected body");
+
+        // The same selected 512 px atlas may be losslessly re-encoded by Blender.
+        var selectedAtlas = atlas(staticBody);
+        var bindAtlas = atlas(bind);
+        if (!Arrays.equals(selectedAtlas.getRGB(0, 0, 512, 512, null, 0, 512),
+                bindAtlas.getRGB(0, 0, 512, 512, null, 0, 512)))
+            throw new IOException("weighted bind pose does not use the selected atlas");
+    }
+
+    private static BufferedImage atlas(GlbMesh body) throws IOException {
+        var ids = body.surfaces().stream().map(GlbMesh.Surface::texture).distinct().toList();
+        if (ids.size() != 1 || ids.get(0) == null) throw new IOException("expected one selected atlas");
+        var atlas = body.textureImage(ids.get(0));
+        if (atlas == null || atlas.getWidth() != 512 || atlas.getHeight() != 512)
+            throw new IOException("expected the selected 512 px atlas");
+        return atlas;
+    }
+
     static Map<String, GlbMesh> load(Path source) {
         Map<String, GlbMesh> models = new LinkedHashMap<>();
         for (String id : IDS) {
             Path file = source.resolve(id + ".glb");
             if (!Files.isRegularFile(file)) continue;
             try {
-                if (Files.size(file) > 8_000_000) throw new IOException("oversized character GLB");
+                if (Files.size(file) > MAX_MODEL_BYTES) throw new IOException("oversized character GLB");
                 GlbMesh model = GlbMesh.read(Files.readAllBytes(file));
                 float[] bounds = model.bounds();
                 if (model.triangleCount() < 400 || model.triangleCount() > 3000 ||
@@ -84,7 +151,8 @@ public final class PsxCharacterMeshes {
     }
 
     public static boolean isImported(String modelId) {
-        return modelId != null && (models().containsKey(modelId) || LocalCast.PLAYER_ALIASES.containsKey(modelId));
+        return modelId != null && (models().containsKey(modelId) || LocalCast.PLAYER_ALIASES.containsKey(modelId)
+            || LocalCast.POSES.containsKey(modelId));
     }
 
     public static boolean isEnemy(String modelId) {

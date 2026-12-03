@@ -1795,7 +1795,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         var appearance = actor.appearance();
         String mesh;
         if (actorId > 0 && appearance != null) {
-            mesh = PsxCharacterMeshes.playerId(appearance);
+            mesh = PsxCharacterMeshes.poseId(PsxCharacterMeshes.playerId(appearance), actor.motion());
             if (mesh.equals("hero-warden") && WardenAsset.ANIMATION != null)
                 mesh = WardenAsset.ANIMATION.pose(actor.motion()).modelId();
         } else {

@@ -24,10 +24,11 @@ keep its FBXs, PNGs, and standalone GLBs in ignored local directories.
 
 The import uses the original authored standing posture and 512×512 UV atlases.
 Baked transforms place the feet at the renderer's ground level and orient the
-characters forward. The cast uses static poses. Seven of the selected source
-files have weighted rigs with two identical keys. The Harrower, Devourer and
-Wailer have no skeleton in the source's Rig folder. The exact Drive archive's
-SHA-256 matches the conversion manifest.
+characters forward. Seven of the selected source files have weighted rigs
+with two identical source keys. The Harrower, Devourer and Wailer have no
+skeleton in the source's Rig folder. The exact Drive archive's SHA-256 matches
+the conversion manifest. The Warden and Confessor now have authored idle and
+walk clips on their existing weighted rigs.
 
 | Faction | Selected role | Exact model under `Models/No-Rig/` |
 | --- | --- | --- |
@@ -54,3 +55,23 @@ ID supplied by the host. This assigns model identity and leaves role eligibility
 and combat rules to the host. Legacy LAN hosts still use class-to-model mapping.
 A Begotten player's render ID stays distinct from the Lost enemy using the same
 source geometry.
+
+## Local weighted motion
+
+The two converted bodies continue to use their original geometry, UVs and
+512 × 512 textures. Their optional motion files are
+`psx-unraveled-warden-motion.glb` and `psx-penitent-confessor-motion.glb`.
+Put a reviewed file beside its static model in the same cast directory.
+A client that has the static body alone still displays that selected body.
+The game checks the bind geometry and atlas before loading the motion file.
+
+The [motion authoring tool](../tools/prepare_psx_character_motion.py) creates
+the editable Blender file, GLB, and local inspection outputs under
+`build/candidates/psx-warden-motion` and `build/candidates/psx-confessor-motion`.
+Run it in Blender 5 from the checkout. The default character is Warden. Pass
+`-- --character confessor` for Confessor and add `--inspect` after the separator
+to reimport the exact export and render the inspection views.
+
+The host supplies an idle phase or a walk phase based on accepted travel.
+OpenGL and Java2D use the same sampled pose meshes. The packaged game retains
+its existing fallback if the local cast is absent.

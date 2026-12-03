@@ -471,6 +471,30 @@ public final class GlbMesh {
         }
         return new GlbMesh(combined.stream().map(Surface::triangle).toList(),bounds,combined,images);
     }
+    /** Reuse source materials and atlas bytes with vertex positions already evaluated by the skin. */
+    GlbMesh withPositions(float[][] positions, int[] indices) {
+        if (indices.length != surfaces.size() * 3)
+            throw new IllegalArgumentException("Skin topology differs from the source mesh");
+        List<Triangle> deformed = new ArrayList<>(surfaces.size());
+        List<Surface> mapped = new ArrayList<>(surfaces.size());
+        float[] bounds = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
+        for (int i=0;i<surfaces.size();i++) {
+            Surface source = surfaces.get(i);
+            float[] a=positions[indices[i*3]], b=positions[indices[i*3+1]], c=positions[indices[i*3+2]];
+            Triangle tri = new Triangle(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2],
+                source.triangle.rgb);
+            for (int axis=0;axis<3;axis++) {
+                bounds[axis] = Math.min(bounds[axis], Math.min(a[axis], Math.min(b[axis], c[axis])));
+                bounds[axis+3] = Math.max(bounds[axis+3], Math.max(a[axis], Math.max(b[axis], c[axis])));
+            }
+            deformed.add(tri);
+            mapped.add(new Surface(tri, source.texture, source.au, source.av, source.bu, source.bv,
+                source.cu, source.cv, source.tintRgb, source.alphaMode, source.opacity, source.alphaCutoff));
+        }
+        return new GlbMesh(deformed, bounds, mapped, embeddedTextures);
+    }
+
     private static float[] point(float[] m,float[] bounds,float x,float y,float z){
         float[] p=new float[3];
         for(int axis=0;axis<3;axis++){

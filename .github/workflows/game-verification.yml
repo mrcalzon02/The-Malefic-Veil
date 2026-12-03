@@ -78,6 +78,8 @@ jobs:
       - name: Verify visible E interaction collects ammo on the real host
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.PickupInteractionRangeTest
+      - name: Four authenticated players on the dedicated process with cold restore
+        run: java -Djava.awt.headless=true -cp build/classes veil.DedicatedHostLoadTest --players=4 --seconds=12
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest
@@ -92,6 +94,8 @@ jobs:
         run: java -Djava.awt.headless=true -cp build/classes veil.PlayerAppearanceLanTest
       - name: Reject cross-faction legacy abilities over authenticated LAN
         run: java -Djava.awt.headless=true -cp build/classes veil.LegacyAbilityFactionLanTest
+      - name: Verify weighted character poses and reject invalid rigs
+        run: java -Djava.awt.headless=true -cp build/classes veil.SkinGlbTest
       - name: Verify authored Warden candidate bounds, texture and motion
         run: java -Djava.awt.headless=true -cp build/classes veil.ActorAnimationTest assets/authoring/actors/unraveled-warden-preview.glb
       - name: Import all 124 CC0 GLBs and render seeded district models

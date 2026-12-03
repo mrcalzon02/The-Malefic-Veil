@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-/** Bounded pose library for rigid human geometry authored in Y-up, -Z-forward metres. */
+/** Bounded pose library for human geometry authored in Y-up, -Z-forward metres. */
 public final class ActorAnimation {
     /** Stable model ID and model-local mesh shared by the two renderers. */
     public record Pose(String modelId, GlbMesh mesh) {}
@@ -36,14 +36,32 @@ public final class ActorAnimation {
     /** Build once per approved source. A failed source leaves the caller's static model available. */
     public static ActorAnimation precompute(String keyPrefix, RigidGlb source) throws IOException {
         Objects.requireNonNull(source, "actor source");
-        if (keyPrefix == null || !keyPrefix.matches("[a-z0-9][a-z0-9-]{0,63}"))
-            throw new IllegalArgumentException("Invalid actor animation model prefix");
         List<GlbMesh> parts = source.parts();
         int triangles = parts.stream().mapToInt(GlbMesh::triangleCount).sum();
         if (parts.isEmpty() || parts.size() > MAX_PARTS || triangles < 1 || triangles > MAX_TRIANGLES)
             throw new IOException("Actor pose exceeds its rigid part or triangle budget");
 
-        GlbMesh bindMesh = GlbMesh.combineRigid(parts, source.transforms("", 0));
+        return precompute(keyPrefix, (clip, phase) ->
+            GlbMesh.combineRigid(parts, source.transforms(clip, phase)));
+    }
+
+    /** Build the same immutable pose library from the existing actor's weighted rig. */
+    public static ActorAnimation precompute(String keyPrefix, SkinGlb source) throws IOException {
+        Objects.requireNonNull(source, "actor source");
+        return precompute(keyPrefix, source::pose);
+    }
+
+    @FunctionalInterface
+    private interface PoseSampler {
+        GlbMesh evaluate(String clip, double phase) throws IOException;
+    }
+
+    private static ActorAnimation precompute(String keyPrefix, PoseSampler sampler) throws IOException {
+        if (keyPrefix == null || !keyPrefix.matches("[a-z0-9][a-z0-9-]{0,63}"))
+            throw new IllegalArgumentException("Invalid actor animation model prefix");
+        GlbMesh bindMesh = sampler.evaluate("", 0);
+        if (bindMesh.triangleCount() < 1 || bindMesh.triangleCount() > MAX_TRIANGLES)
+            throw new IOException("Actor pose exceeds its triangle budget");
         checkEnvelope(bindMesh, BIND_GROUND_TOLERANCE, "bind");
         var library = new EnumMap<PlayerMotion.Clip, List<Pose>>(PlayerMotion.Clip.class);
         for (PlayerMotion.Clip motion : PlayerMotion.Clip.values()) {
@@ -53,15 +71,14 @@ public final class ActorAnimation {
             boolean moving = false;
             for (int frame = 0; frame < samples; frame++) {
                 String id = keyPrefix + "-" + clip + "-" + frame;
-                GlbMesh mesh = GlbMesh.combineRigid(parts,
-                    source.transforms(clip, frame / (double) samples));
+                GlbMesh mesh = sampler.evaluate(clip, frame / (double) samples);
                 checkEnvelope(mesh, MOVING_GROUND_TOLERANCE, id);
                 if (frame > 0 && !sameGeometry(poses.get(0).mesh(), mesh, MOTION_TOLERANCE)) moving = true;
                 poses.add(new Pose(id, mesh));
             }
-            // RigidGlb resolves unknown clip names to bind; requiring motion also rejects that fallback.
+            // Reject clips that produce only a static pose.
             if (!moving) throw new IOException("Actor clip has no sampled motion: " + clip);
-            GlbMesh end = GlbMesh.combineRigid(parts, source.transforms(clip, 1));
+            GlbMesh end = sampler.evaluate(clip, 1);
             checkEnvelope(end, MOVING_GROUND_TOLERANCE, clip + " end");
             if (!sameGeometry(poses.get(0).mesh(), end, LOOP_TOLERANCE))
                 throw new IOException("Actor clip does not close its loop: " + clip);

@@ -209,7 +209,7 @@ public final class RigidGlb {
         return partTransforms;
     }
 
-    private static float[] matrix(float[] t,float[] q,float[] s){
+    static float[] matrix(float[] t,float[] q,float[] s){
         float x=q[0],y=q[1],z=q[2],w=q[3];
         float norm=x*x+y*y+z*z+w*w;
         float d=norm>1e-10f?2/norm:0;
@@ -220,7 +220,7 @@ public final class RigidGlb {
             t[0],t[1],t[2],1
         };
     }
-    private static float[] multiply(float[] a,float[] b){
+    static float[] multiply(float[] a,float[] b){
         float[] result=new float[16];
         for(int column=0;column<16;column+=4)for(int row=0;row<4;row++)
             result[column+row]=a[row]*b[column]+a[4+row]*b[column+1]+

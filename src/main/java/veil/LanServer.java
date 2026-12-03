@@ -105,7 +105,7 @@ public final class LanServer implements AutoCloseable {
             ContinentLayout continent=match.world.continent();
             continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
             harvesting=new WorldHarvesting(match.world);
-            loot=new CityLootEconomy(match.world);
+            loot=match.cityLoot;
             // One atmospheric simulation per connected world, NOT per player or
             // separate city/wilderness scene. Dedicated hosts do not load GLBs/audio.
             weather=openedWeather=new VeilWeather(seed,Path.of("."),false);
@@ -665,7 +665,7 @@ public final class LanServer implements AutoCloseable {
                             if(s.length!=2)continue;
                             var p=match.player(peer.id);
                             int id=Integer.parseInt(s[1]);
-                            boolean ok=p!=null&&!p.dead&&p.onGround()&&loot.scavenge(id,p.x,p.y,p.survival);
+                            boolean ok=match.scavenge(peer.id,id);
                             peer.send("SCAVENGE_RESULT|"+id+"|"+(ok?"OK":"DENIED"));
                             if(ok){
                                 peer.send(inventoryPacket(p));

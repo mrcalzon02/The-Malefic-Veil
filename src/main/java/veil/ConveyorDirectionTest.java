@@ -1,11 +1,12 @@
 package veil;
 
 import java.io.*;
+import java.nio.ByteBuffer;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.CRC32;
 
-/** Host-integrated reversible conveyor, sorter, storage backpressure, V11
+/** Host-integrated reversible conveyor, sorter, storage backpressure,
  * checkpoint recovery and backward-compatible V10 receipt migration. */
 public final class ConveyorDirectionTest {
     private static void check(boolean ok,String reason){
@@ -21,14 +22,13 @@ public final class ConveyorDirectionTest {
     private static void tick(ArenaSystems host,int seconds){
         for(int n=0;n<seconds;n++)host.advance(1000);
     }
-    /** A real serialized V11 snapshot transformed into the identical V10
-     * layout, removing only the V11 per-device direction boolean. */
-    private static byte[] asV10(byte[] v11)throws Exception{
-        var in=new DataInputStream(new ByteArrayInputStream(v11,0,v11.length-8));
+    /** Convert the saved fixture to V10, dropping the newer direction and empty salvage fields. */
+    private static byte[] asV10(byte[] current)throws Exception{
+        var in=new DataInputStream(new ByteArrayInputStream(current,0,current.length-8));
         var buffer=new ByteArrayOutputStream();
         var out=new DataOutputStream(buffer);
         out.writeInt(in.readInt());
-        check(in.readInt()==11,"Unexpected test snapshot version");
+        check(in.readInt()==12,"Unexpected test snapshot version");
         out.writeInt(10);
         out.writeLong(in.readLong());out.writeLong(in.readLong());
         int count=in.readInt();out.writeInt(count);
@@ -47,7 +47,10 @@ public final class ConveyorDirectionTest {
             out.writeUTF(in.readUTF());
             in.readBoolean(); // Strip V11-only direction field.
         }
-        out.write(in.readAllBytes());out.flush();
+        byte[] tail=in.readAllBytes();
+        check(tail.length>=4&&ByteBuffer.wrap(tail).getInt(tail.length-4)==0,
+            "Conveyor fixture must not contain depleted city salvage sources");
+        out.write(tail,0,tail.length-4);out.flush();
         byte[] bytes=buffer.toByteArray();
         CRC32 crc=new CRC32();crc.update(bytes);
         var framed=new ByteArrayOutputStream();framed.write(bytes);
@@ -138,7 +141,7 @@ public final class ConveyorDirectionTest {
             Files.write(file,asV10(Files.readAllBytes(file)));
             var oldFormat=new ArenaSystems(seed);
             check(DurableRealm.load(oldFormat,legacy),
-                "Legacy V10 receipt no longer opens in the V11 reader");
+                "Legacy V10 receipt no longer opens in the current reader");
             var migrated=one(oldFormat,ArenaSystems.CONVEYOR_LINE);
             check(!migrated.routeReverse&&migrated.routeItem.equals(item.name())&&
                 migrated.routeMs==0,"Historical conveyor defaults not preserved");
@@ -155,6 +158,6 @@ public final class ConveyorDirectionTest {
                 !one(disabled,ArenaSystems.CONVEYOR_LINE).routeReverse,
                 "Cancelled reverse conveyor revived after restart");
         }finally{clean(root);clean(legacy);}
-        System.out.println("PASS ConveyorDirectionTest: owner routes, sorter, backpressure, V10/V11 recovery");
+        System.out.println("PASS ConveyorDirectionTest: owner routes, sorter, backpressure, legacy V10 and current recovery");
     }
 }

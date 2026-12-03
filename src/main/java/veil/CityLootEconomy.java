@@ -16,9 +16,10 @@ public final class CityLootEconomy {
                             SurvivalCrafting.Item item,int quantity) {}
     public record GroundItem(long id,double x,double y,SurvivalCrafting.Item item,
                              int quantity,long expiresAtMs) {}
+    private record Site(Container container,String sourceKey) {}
     private final World world;
-    private final Map<Integer,Container> containers=new LinkedHashMap<>();
-    private final Set<Integer> looted=new HashSet<>();
+    private final Map<Integer,Site> sites=new LinkedHashMap<>();
+    private final Set<String> looted=new HashSet<>();
     private final Map<Long,GroundItem> ground=new LinkedHashMap<>();
     private long nextDropId=1;
 
@@ -32,20 +33,38 @@ public final class CityLootEconomy {
                 Double.doubleToLongBits(prop.x()) ^
                 Long.rotateLeft(Double.doubleToLongBits(prop.y()), 17));
             CitySiteSalvage.Reward reward = CitySiteSalvage.reward(source, roll);
-            containers.put(index, new Container(index, source, prop.x(), prop.y(),
-                reward.item(), reward.quantity()));
+            var container=new Container(index,source,prop.x(),prop.y(),reward.item(),reward.quantity());
+            // The session ID can shift with catalog order. The physical source can persist.
+            String key=prop.model()+":"+HexFormat.of().toHexDigits(Double.doubleToLongBits(prop.x()))+
+                ":"+HexFormat.of().toHexDigits(Double.doubleToLongBits(prop.y()));
+            sites.put(index,new Site(container,key));
             index++;
         }
     }
-    public synchronized List<Container> containers(){return List.copyOf(containers.values());}
-    public synchronized boolean looted(int id){return looted.contains(id);}
+    public synchronized List<Container> containers(){
+        return sites.values().stream().map(Site::container).toList();
+    }
+    public synchronized boolean looted(int id){
+        Site site=sites.get(id);
+        return site!=null&&looted.contains(site.sourceKey());
+    }
+    synchronized Set<String> depletedSources(){return Set.copyOf(looted);}
+    synchronized void restoreDepletedSources(Set<String> sources){
+        looted.clear();
+        looted.addAll(sources);
+    }
+    static boolean validSourceKey(String key){
+        return key.matches("[a-z0-9_-]{1,80}:[0-9a-f]{16}:[0-9a-f]{16}");
+    }
     /** Container is depleted only after the carried-inventory commit succeeds. */
     public synchronized boolean scavenge(int id,double x,double y,SurvivalCrafting bag){
-        Container c=containers.get(id);
-        if(c==null||looted.contains(id)||bag==null||!near(x,y,c.x(),c.y(),3)||
+        Site site=sites.get(id);
+        if(site==null||looted.contains(site.sourceKey())||bag==null)return false;
+        Container c=site.container();
+        if(!near(x,y,c.x(),c.y(),3)||
             !world.lineClear(x,y,c.x(),c.y())||
             !bag.acquire(c.item(),c.quantity(),false))return false;
-        looted.add(id);
+        looted.add(site.sourceKey());
         return true;
     }
     private static boolean near(double ax,double ay,double bx,double by,double range){

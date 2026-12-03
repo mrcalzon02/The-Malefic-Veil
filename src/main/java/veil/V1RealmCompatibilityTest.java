@@ -5,12 +5,12 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.zip.CRC32;
 
-/** Actual V1 -> V11 read and re-save, without silent world or NPC catalog reset. */
+/** Actual V1 -> V12 read and re-save, without silent world or NPC catalog reset. */
 public final class V1RealmCompatibilityTest {
     private static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     static byte[] downgradeForTest(byte[] current)throws Exception{
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(current,0,current.length-8))){
-            check(in.readInt()==0x5645494c&&in.readInt()==11,"Fixture is V11");
+            check(in.readInt()==0x5645494c&&in.readInt()==12,"Fixture is V12");
             in.readLong();in.readLong();
             int devices=in.readInt();
             for(int i=0;i<devices;i++){
@@ -58,14 +58,16 @@ public final class V1RealmCompatibilityTest {
                 "Old world state lost during format upgrade");
             check(reopened.cargo.sites().stream().allMatch(x->x.stock()==1),
                 "New cargo economy must initialize exactly once on v1 migration");
+            check(reopened.cityLoot.depletedSources().isEmpty(),
+                "V1 had no saved city salvage depletion");
             DurableRealm.save(reopened,dir);
-            byte[] v11=Files.readAllBytes(DurableRealm.file(dir));
-            check(v11[7]==11,"V1 realm was not upgraded on save");
+            byte[] current=Files.readAllBytes(DurableRealm.file(dir));
+            check(current[7]==12,"V1 realm was not upgraded on save");
             ArenaSystems again=new ArenaSystems(20261020L);
-            check(DurableRealm.load(again,dir),"Upgraded V11 world is unreadable");
+            check(DurableRealm.load(again,dir),"Upgraded V12 world is unreadable");
             check(again.world.pickups.get(0).taken&&again.world.npcs.get(0).hp==51,
-                "Legacy world data disappeared during V11 roundtrip");
-            System.out.println("PASS V1RealmCompatibilityTest: exact legacy header accepted and promoted to V11");
+                "Legacy world data disappeared during V12 roundtrip");
+            System.out.println("PASS V1RealmCompatibilityTest: exact legacy header accepted and promoted to V12");
         }finally{
             try(var stream=Files.walk(dir)){
                 stream.sorted(Comparator.reverseOrder()).forEach(path->{

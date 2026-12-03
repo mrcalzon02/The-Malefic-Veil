@@ -14,6 +14,7 @@ public final class ArenaSystems {
     public final Vehicles vehicles;
     public final CargoHaulage cargo;
     public final ArsenalSystems arsenal;
+    final CityLootEconomy cityLoot;
     public final ThrownDeployables thrown;
     public final boolean hardcore;
     public final FactionGroups factions=new FactionGroups();
@@ -285,6 +286,7 @@ public final class ArenaSystems {
         this.hardcore=hardcore;
         this.world=Objects.requireNonNull(world);vehicles=new Vehicles(world);
         cargo=new CargoHaulage(world,vehicles);
+        cityLoot=new CityLootEconomy(world);
         arsenal=new ArsenalSystems(this);
         thrown=new ThrownDeployables(this);
     }
@@ -1232,6 +1234,12 @@ public final class ArenaSystems {
         return new BuildOutcome(true,review,world.devices.size()-1);
     }
     public synchronized boolean build(int id,int kind){return buildOutcome(id,kind).built();}
+    /** The paired checkpoint must observe the salvage debit and carried grant together. */
+    synchronized boolean scavenge(int id,int source){
+        Player player=players.get(id);
+        return player!=null&&!player.dead&&player.onGround()&&
+            cityLoot.scavenge(source,player.x,player.y,player.survival);
+    }
     /** Host-validated material exchange with an actual owned wilderness crate. */
     public synchronized boolean transferCampStock(int id,boolean taking,
                                SurvivalCrafting.Item item,int quantity){

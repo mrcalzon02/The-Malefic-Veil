@@ -11,7 +11,7 @@ import java.util.zip.CRC32;
  * Corrupt snapshots fail closed and may recover from an independently validated .bak.
  */
 public final class DurableRealm {
-    private static final int MAGIC=0x5645494c, VERSION=11, LIMIT=2_000_000;
+    private static final int MAGIC=0x5645494c, VERSION=12, LIMIT=2_000_000;
     private DurableRealm(){}
     private record DeviceSave(int kind,double x,double y,int hp,String owner,int tier,
                               Map<SurvivalCrafting.Item,Integer> stock,
@@ -20,7 +20,7 @@ public final class DurableRealm {
     private record NpcSave(double x,double y,int hp){}
     private record Snapshot(long seed,long timestamp,List<DeviceSave> devices,List<CarSave> cars,
         boolean[] picked,List<NpcSave> npcs,List<RaidProtection.Presence> owners,
-        CargoHaulage.Snapshot cargo,byte[] arsenal){}
+        CargoHaulage.Snapshot cargo,byte[] arsenal,Set<String> depletedCitySources){}
     public static Path file(Path root){return root.resolve("realm.dat");}
     private static Snapshot capture(ArenaSystems game)throws IOException{
         List<DeviceSave> devices=new ArrayList<>();
@@ -39,7 +39,7 @@ public final class DurableRealm {
         for(World.Npc n:game.world.npcs)npcs.add(new NpcSave(n.x,n.y,n.hp));
         return new Snapshot(game.world.seed,System.currentTimeMillis(),List.copyOf(devices),
             List.copyOf(cars),picked,List.copyOf(npcs),game.raidProtection.snapshot(),
-            game.cargo.snapshot(),game.arsenal.save());
+            game.cargo.snapshot(),game.arsenal.save(),game.cityLoot.depletedSources());
     }
     private static byte[] serialize(Snapshot snap)throws IOException{
         ByteArrayOutputStream payload=new ByteArrayOutputStream();
@@ -97,6 +97,8 @@ public final class DurableRealm {
             // V3 extension: arsenal account inventory, special materials and
             // collected weapon loot are checksummed with the realm snapshot.
             out.writeInt(snap.arsenal.length);out.write(snap.arsenal);
+            out.writeInt(snap.depletedCitySources().size());
+            for(String source:new TreeSet<>(snap.depletedCitySources()))out.writeUTF(source);
         }
         byte[] bytes=payload.toByteArray();
         if(bytes.length>LIMIT-8)throw new IOException("Snapshot exceeds storage cap");
@@ -121,7 +123,7 @@ public final class DurableRealm {
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes,0,bytes.length-8))){
             if(in.readInt()!=MAGIC)throw new IOException("Wrong save magic");
             int version=in.readInt();
-            if(version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6&&version!=7&&version!=8&&version!=9&&version!=10&&version!=VERSION)throw new IOException("Unsupported snapshot version");
+            if(version<1||version>VERSION)throw new IOException("Unsupported snapshot version");
             long seed=in.readLong(),timestamp=in.readLong(),now=System.currentTimeMillis();
             if(seed!=target.world.seed)throw new IOException("Save seed mismatch: no world reset allowed");
             if(timestamp<0||timestamp>now+300000)throw new IOException("Unreasonable snapshot timestamp");
@@ -307,8 +309,17 @@ public final class DurableRealm {
                 arsenal=in.readNBytes(length);
                 target.arsenal.restore(arsenal,false); // inspect before mutation
             }
+            Set<String> depletedCitySources=new HashSet<>();
+            if(version>=12){
+                for(int i=count(in,10000);i>0;i--){
+                    String source=in.readUTF();
+                    if(!CityLootEconomy.validSourceKey(source)||!depletedCitySources.add(source))
+                        throw new IOException("Invalid depleted city source");
+                }
+            }
             if(in.available()!=0)throw new IOException("Unexpected snapshot trailing data");
-            return new Snapshot(seed,timestamp,devices,cars,picked,npcs,owners,cargo,arsenal);
+            return new Snapshot(seed,timestamp,devices,cars,picked,npcs,owners,cargo,arsenal,
+                Set.copyOf(depletedCitySources));
         }catch(EOFException e){throw new IOException("Incomplete world snapshot",e);}
     }
     /**
@@ -396,6 +407,7 @@ public final class DurableRealm {
                 }
             }
             game.arsenal.restore(snapshot.arsenal(),true);
+            game.cityLoot.restoreDepletedSources(snapshot.depletedCitySources());
         }
         return true;
     }

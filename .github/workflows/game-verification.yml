@@ -84,6 +84,9 @@ jobs:
       - name: New authenticated player harvests, crafts and places a paid camp with cold restore
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.DedicatedCampJourneyTest
+      - name: Preserve paid city salvage and refuse a second grant after cold restart
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.CitySalvageCheckpointTest
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest

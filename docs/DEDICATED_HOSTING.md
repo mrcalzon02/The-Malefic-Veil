@@ -17,6 +17,8 @@ The dedicated entry point defaults to loopback. `veil.secure` enables TLS with a
 
 The host saves every 60 seconds and on graceful close. `host-ledger.current` commits the matched `realm.dat` and `accounts.dat` from one verified generation. The realm stores devices, ownership, vehicles, cargo, pickups and NPCs. Accounts store carried inventory, skills and progression. `host-ledger.previous` allows recovery from a damaged generation. A save with incompatible world rules or collision can block startup. Retain complete save directories for rollback so the ledger and its referenced files stay together.
 
+Realm V12 records which City A salvage sources are depleted alongside the corresponding account and crate state. The host reads prior realm formats and writes V12 at the next checkpoint. For rollback to a host that predates V12, restore the coherent save directory taken before the upgrade.
+
 `moderation.properties` persists allowlist and ban decisions separately; `audit.log` appends timestamped administrative actions and connection events. Backup `server-data/` outside the game process as well. The single rotating `.bak` is not a historical retention policy. For a 24/7 service use a filesystem with atomic rename, persistent storage, off-machine backups, dedicated unprivileged service identity, disk monitoring and crash-loop bounds.
 
 ## Console administration

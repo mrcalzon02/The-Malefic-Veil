@@ -11,9 +11,17 @@ if errorlevel 1 (
 set "UPDATE_MODE=--ask"
 if /I "%~1"=="--check" set "UPDATE_MODE=--check"
 if /I "%~1"=="--install" set "UPDATE_MODE=--install"
-if exist updater.jar (
+set "UPDATER_SOURCE=updater.jar"
+if exist .update-state (
+ if exist .update-backup\updater.jar set "UPDATER_SOURCE=.update-backup\updater.jar"
+ if not exist "!UPDATER_SOURCE!" (
+  echo Updater recovery copy is missing. >> logs\updater-console.log
+  exit /b 2
+ )
+)
+if exist "!UPDATER_SOURCE!" (
  set "TEMP_UPDATER=%TEMP%\malefic-updater-%RANDOM%-%RANDOM%.jar"
- copy /Y updater.jar "!TEMP_UPDATER!" >nul
+ copy /Y "!UPDATER_SOURCE!" "!TEMP_UPDATER!" >nul
  if errorlevel 1 (
   echo Could not create independent updater copy. >> logs\updater-console.log
   exit /b 2

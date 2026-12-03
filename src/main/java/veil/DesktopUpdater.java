@@ -194,8 +194,12 @@ public final class DesktopUpdater {
         String phase=Files.readString(flag).trim();
         if(!phase.equals("BACKUP")&&!phase.equals("INSTALL"))
             throw new IOException("Unknown updater transaction state: "+phase);
-        if(phase.equals("INSTALL"))
+        if(phase.equals("INSTALL")){
             for(String name:MANAGED)deleteTree(root.resolve(name));
+            // Publish the replay-safe phase before consuming any backups.
+            // Older updater copies also resume BACKUP without discarding restored files.
+            state(root,"BACKUP");
+        }
         for(String name:MANAGED){
             Path original=backup.resolve(name);
             if(Files.exists(original)){
@@ -203,8 +207,8 @@ public final class DesktopUpdater {
                 move(original,root.resolve(name));
             }
         }
-        deleteTree(backup);deleteTree(stage);
         Files.delete(flag);
+        deleteTree(backup);deleteTree(stage);
         log(root,"RECOVERED interrupted update transaction ("+phase+")");
     }
     private static void requirePayload(Path stage,String version)throws IOException{

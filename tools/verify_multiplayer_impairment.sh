@@ -53,6 +53,8 @@ run_test veil.DedicatedHostLoadTest dedicated.log --players=4 --seconds=30 "--ev
 grep -q '^PASS DEDICATED_HOST_LOAD peers=4 .* coldRestores=4 .* loopbackTLS=true$' "$evidence/dedicated.log"
 run_test veil.CityFloorLanTest city-floor.log
 grep -q '^PASS CityFloorLanTest: ' "$evidence/city-floor.log"
+run_test veil.CombatEngagementLanTest combat-engagement.log
+grep -q '^PASS COMBAT_ENGAGEMENT_MATRIX engagements=84 .* signedTLS=true$' "$evidence/combat-engagement.log"
 tc -s -j qdisc show dev lo | tee "$evidence/queue-after.json"
 trap - EXIT
 

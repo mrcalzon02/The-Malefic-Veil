@@ -109,7 +109,7 @@ jobs:
             sha256sum "$bundle" "$portable" "$app/MaleficVeil.jar"
             java -version 2>&1
           } | tee "$evidence/package.txt"
-      - name: Run packaged movement, recovery and floor-aware combat at each loss level
+      - name: Run packaged movement, recovery and 84 combat cases at each loss level
         shell: bash
         env:
           RTT: ${{ matrix.rtt }}

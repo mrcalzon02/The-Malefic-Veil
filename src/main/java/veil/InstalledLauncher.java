@@ -70,16 +70,21 @@ public final class InstalledLauncher {
                 throw new IOException("Bundled Java runtime is missing: "+java);
             Path updater=root.resolve("updater.jar");
             Path game=root.resolve("MaleficVeil.jar");
-            if(!Files.isRegularFile(updater)||!Files.isRegularFile(game))
-                throw new IOException("Installation is missing game or updater.jar");
+            Path backupUpdater=root.resolve(".update-backup/updater.jar");
+            Path updaterSource=Files.isRegularFile(root.resolve(".update-state"))&&Files.isRegularFile(backupUpdater)
+                ?backupUpdater:updater;
+            if(!Files.isRegularFile(updaterSource))
+                throw new IOException("Installation is missing its updater and recovery copy");
             updaterCopy=Files.createTempFile("malefic-veil-updater-", ".jar");
-            Files.copy(updater,updaterCopy,StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(updaterSource,updaterCopy,StandardCopyOption.REPLACE_EXISTING);
             note(root,"UPDATER_BEGIN "+mode);
             int updateExit=execute(root,java,root.resolve("logs/updater-console.log"),
                 java.toString(),"-cp",updaterCopy.toString(),"veil.DesktopUpdater",
                 root.toString(),mode);
             note(root,"UPDATER_EXIT code="+updateExit);
             if(updateExit!=0)System.exit(updateExit);
+            if(!Files.isRegularFile(updater)||!Files.isRegularFile(game))
+                throw new IOException("Installation is missing its game or updater after recovery");
             if(mode.equals("--check"))return;
             note(root,"GAME_START");
             int gameExit=execute(root,java,root.resolve("logs/game-console.log"),

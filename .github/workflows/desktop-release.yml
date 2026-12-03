@@ -194,6 +194,31 @@ jobs:
             "MaleficVeil-${GITHUB_SHA:0:12}.zip" "MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
           sha256sum "MaleficVeil-${GITHUB_SHA:0:12}.zip" | awk '{print $1}' > checksum.txt
           printf 'version=%s\narchive=MaleficVeil-%s.zip\nsha256=%s\n' "$GITHUB_SHA" "${GITHUB_SHA:0:12}" "$(cat checksum.txt)" > update.properties
+      - name: Verify candidate OTA and interrupted recovery against the published portable
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="dev-${GITHUB_SHA:0:12}"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -r --arg current "$current" '
+            [.[] | select(.draft == false and .prerelease and .tag_name != $current and
+                          (.tag_name | test("^dev-[0-9a-f]{12}$")))] | max_by(.published_at) | .tag_name // empty
+          ')
+          if [[ -z "$previous" ]]; then
+            echo 'Published portable unavailable for the first development release'
+            exit 0
+          fi
+          name="MaleficVeil-desktop-${previous#dev-}.zip"
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$previous" | jq -er --arg name "$name" '
+            .assets[] | select(.name == $name) | .digest | select(test("^sha256:[0-9a-f]{64}$"))
+          ')
+          mkdir -p build/previous-recovery-check build/test-visuals
+          gh release download "$previous" --pattern "$name" --dir build/previous-recovery-check
+          java -Djava.awt.headless=true -cp build/package/updater.jar:build/classes \
+            veil.PackagedUpdateRecoveryTest "build/previous-recovery-check/$name" "${digest#sha256:}" \
+            "build/package/MaleficVeil-${GITHUB_SHA:0:12}.zip" build/package/update.properties |
+            tee build/test-visuals/packaged-update-recovery.log
       - name: Run the staged desktop payload from its own directory
         working-directory: build/package
         shell: bash
@@ -331,6 +356,7 @@ jobs:
             build/test-visuals/gpu-portable-play.png
             build/test-visuals/release-editor-kit.log
             build/test-visuals/editor-kit-smoke/run-*/**
+            build/test-visuals/packaged-update-recovery.log
           if-no-files-found: warn
 
   windows-review-installer:

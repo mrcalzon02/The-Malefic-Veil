@@ -144,6 +144,26 @@ jobs:
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'kenney/retro-urban-kit-2.0.zip'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'ggbot/psx-style-cars.zip'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'psx-ui/psx-horror-ui-free-assets.zip'
+      - name: Exercise every packaged role with a clean profile and authenticated combat
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $jar = (Resolve-Path 'gpu-client/target/MaleficVeil-GPU.jar').Path
+          $app = Join-Path $env:RUNNER_TEMP 'malefic-role-test'
+          $profile = Join-Path $app 'profile'
+          New-Item -ItemType Directory -Path $profile -Force | Out-Null
+          New-Item -ItemType Directory -Path 'build/test-visuals' -Force | Out-Null
+          $receipt = Join-Path (Get-Location).Path 'build/test-visuals/role-revive.log'
+          Push-Location $app
+          try {
+            java '-Djava.awt.headless=true' "-Duser.home=$profile" -cp $jar veil.PlayableRoleReviveLanTest |
+              Tee-Object -FilePath $receipt
+            if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -Path $receipt -Pattern '^PASS PLAYABLE_ROLE_REVIVE_LAN ')) {
+              throw 'Packaged playable-role verification failed'
+            }
+          } finally {
+            Pop-Location
+          }
       - name: Verify exact licensed source, 53 fog sprites and Swing editor skin
         shell: bash
         run: |
@@ -359,6 +379,7 @@ jobs:
             build/test-visuals/editor-kit-smoke/run-*/**
             build/test-visuals/editor-kit-repeat.log
             build/test-visuals/psx-source-audit.log
+            build/test-visuals/role-revive.log
             build/test-visuals/gpu-psx-ui-menu.log
             build/test-visuals/unified-menu.log
             build/test-visuals/unified-live-session.log

@@ -42,7 +42,8 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
-        volatile boolean cityFloors,actorStyle,actorMotion;
+        volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
+        long lastSkitter;
         int commands;
         long commandWindow=System.nanoTime();
         double lastResourceX=Double.NaN,lastResourceY=Double.NaN;
@@ -286,8 +287,9 @@ public final class LanServer implements AutoCloseable {
     private static String walkingSuffix(CityTraversal.Pose pose,boolean cityFloors){
         return cityFloors?"|"+pose.elevation()+"|"+pose.level()+"|"+pose.stair():"";
     }
-    private record PeerPackets(String legacy,String floors,String styled,String animated){
+    private record PeerPackets(String legacy,String floors,String styled,String animated,String typed){
         String forPeer(Peer peer){
+            if(peer.actorRole)return typed;
             if(peer.actorMotion)return animated;
             return peer.actorStyle?styled:peer.cityFloors?floors:legacy;
         }
@@ -298,12 +300,21 @@ public final class LanServer implements AutoCloseable {
             String prefix="PEER|"+actor.id+"|"+pose.x()+"|"+pose.y()+"|"+actor.angle+"|"+actor.hp+"|";
             String legacy=prefix+(actor.onGround()?actor.visibility:0)+"|"+actor.classId;
             String floors=prefix+actor.visibility+"|"+actor.classId+walkingSuffix(pose,true);
-            if(actor.id<=0)return new PeerPackets(legacy,floors,floors,floors);
-            var appearance=PlayerAppearance.resolve(match.factions.faction(actor.accountKey),actor.classId);
-            String styled=floors+"|"+appearance.factionId()+"|"+appearance.roleId()+"|"+appearance.appearanceId();
+            if(actor.id<=0)return new PeerPackets(legacy,floors,floors,floors,floors);
+            var faction=match.factions.faction(actor.accountKey);
+            var appearance=PlayerAppearance.resolve(faction,actor.classId);
+            String styled=floors+appearanceSuffix(appearance);
             PlayerMotion motion=actor.motion(match.time());
-            return new PeerPackets(legacy,floors,styled,styled+"|"+motion.clip()+"|"+motion.sample());
+            String motionSuffix="|"+motion.clip()+"|"+motion.sample();
+            String animated=styled+motionSuffix;
+            String selected=match.selectedRoleId(actor.id);
+            String typed=selected==null?animated:
+                floors+appearanceSuffix(PlayerAppearance.resolve(faction,actor.classId,selected))+motionSuffix;
+            return new PeerPackets(legacy,floors,styled,animated,typed);
         }
+    }
+    private static String appearanceSuffix(PlayerAppearance appearance){
+        return "|"+appearance.factionId()+"|"+appearance.roleId()+"|"+appearance.appearanceId();
     }
     private void broadcastPlayer(ArenaSystems.Player actor){
         var packets=peerPackets(actor);
@@ -364,6 +375,15 @@ public final class LanServer implements AutoCloseable {
     }
     private void factionStateTo(ArenaSystems.Player actor,Peer peer){
         peer.send(factionPacket(actor.accountKey));
+    }
+    private void roleStateTo(Peer peer){
+        if(!peer.actorRole)return;
+        String state;
+        synchronized(match){
+            String selected=match.selectedRoleId(peer.id);
+            state="ROLE_STATE|"+(selected==null?"-":selected)+"|"+match.skitterCooldownMs(peer.id);
+        }
+        peer.send(state);
     }
     private static String selfPacket(ArenaSystems.Player p,boolean cityFloors){
         CityTraversal.Pose pose=p.walkingPose();
@@ -710,6 +730,38 @@ public final class LanServer implements AutoCloseable {
                             peer.send("ACTOR_MOTION|1");
                             peer.actorMotion=true;
                             sendRoster(peer);
+                        }
+                        case "ACTOR_ROLE" -> {
+                            if(!peer.actorMotion||peer.actorRole||!line.equals("ACTOR_ROLE|1"))continue;
+                            // Complete legacy motion negotiation before sending the typed appearance variant.
+                            peer.send("ACTOR_ROLE|1");
+                            peer.actorRole=true;
+                            roleStateTo(peer);
+                            sendRoster(peer);
+                        }
+                        case "ROLE_SELECT" -> {
+                            if(!peer.actorRole||!peer.authenticated||s.length!=2||!PlayerAppearance.isHarrower(s[1]))
+                                continue;
+                            String previous=match.selectedRoleId(peer.id);
+                            boolean accepted=match.chooseRole(peer.id,s[1]);
+                            changed=accepted&&!s[1].equals(previous);
+                            if(changed&&dataDirectory!=null)saveAll();
+                            roleStateTo(peer);
+                            peer.send("ROLE_RESULT|"+s[1]+"|"+(accepted?"OK":"DENIED"));
+                        }
+                        case "SKITTER" -> {
+                            if(!peer.actorRole||!peer.authenticated||s.length!=2)continue;
+                            long sequence=Long.parseLong(s[1]);
+                            if(sequence<=peer.lastSkitter)continue;
+                            peer.lastSkitter=sequence;
+                            var result=match.useSelectedPrimary(peer.id);
+                            var pose=result.pose();
+                            var moved=result.activated()?match.player(peer.id):null;
+                            if(moved!=null)peer.send(selfPacket(moved,true));
+                            if(pose!=null)
+                                peer.send("SKITTER_RESULT|"+sequence+"|"+result.reason()+"|"+pose.x()+"|"+pose.y()+
+                                    walkingSuffix(pose,true)+"|"+result.cooldownMs());
+                            if(moved!=null)broadcastPlayer(moved);
                         }
                         case "STATE" -> {
                             if(s.length!=5)continue;

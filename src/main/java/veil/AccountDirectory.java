@@ -15,20 +15,22 @@ public final class AccountDirectory {
     // V1 has no physical survival inventory; V2 adds survival stacks.
     // V3 appends a bounded, non-recoverable last-death loss audit per account.
     // V4 appends lost gun instance identities to each audit; never a corpse escrow.
+    // V5 appends explicitly selected roles with remaining host cooldown, when present.
     // All earlier fields remain in their original order for migration.
-    private static final int MAGIC=0x56414331,VERSION=4,MAX=2_000_000;
+    private static final int MAGIC=0x56414331,LEGACY_VERSION=4,VERSION=5,MAX=2_000_000;
     private AccountDirectory(){}
     private record State(long seed,boolean hardcore,
         Map<String,ArenaSystems.Profile> profiles,
         Map<String,CharacterProgression.Snapshot> skills,
         FactionGroups.Snapshot groups,
         Map<String,SurvivalCrafting.Status> survival,
-        Map<String,ArenaSystems.DeathLossAudit> lossAudits){}
+        Map<String,ArenaSystems.DeathLossAudit> lossAudits,
+        Map<String,ArenaSystems.RoleProfile> roles){}
     private static boolean account(String key){return key.matches("acct_[a-f0-9]{64}");}
     private static State capture(ArenaSystems arena){
         return new State(arena.world.seed,arena.hardcore,arena.profilesSnapshot(),
             arena.skillsSnapshot(),arena.factions.snapshot(),arena.survivalSnapshot(),
-            arena.deathLossSnapshot());
+            arena.deathLossSnapshot(),arena.roleProfilesSnapshot());
     }
     private static void profile(DataOutputStream out,ArenaSystems.Profile p)throws IOException{
         out.writeInt(p.hp());out.writeInt(p.sanity());out.writeInt(p.cash());
@@ -45,7 +47,8 @@ public final class AccountDirectory {
     private static byte[] serialize(State state)throws IOException{
         ByteArrayOutputStream buffer=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(buffer)){
-            out.writeInt(MAGIC);out.writeInt(VERSION);out.writeLong(state.seed());
+            int version=state.roles().isEmpty()?LEGACY_VERSION:VERSION;
+            out.writeInt(MAGIC);out.writeInt(version);out.writeLong(state.seed());
             out.writeBoolean(state.hardcore());
             out.writeInt(state.profiles().size());
             for(var entry:new TreeMap<>(state.profiles()).entrySet()){
@@ -95,6 +98,14 @@ public final class AccountDirectory {
                 out.writeInt(entry.getValue().lostWeaponInstances().size());
                 for(var lost:new TreeMap<>(entry.getValue().lostWeaponInstances()).entrySet()){
                     out.writeInt(lost.getKey());out.writeUTF(lost.getValue());
+                }
+            }
+            if(version>=5){
+                out.writeInt(state.roles().size());
+                for(var entry:new TreeMap<>(state.roles()).entrySet()){
+                    out.writeUTF(entry.getKey());
+                    out.writeUTF(entry.getValue().roleId());
+                    out.writeLong(entry.getValue().cooldownMs());
                 }
             }
         }
@@ -202,6 +213,15 @@ public final class AccountDirectory {
                     !eventIds.add(audit.eventId()))
                     throw new IOException("Invalid or duplicate death loss audit");
             }
+            Map<String,ArenaSystems.RoleProfile> roles=new TreeMap<>();
+            if(version>=5)for(int i=count(in,10000);i>0;i--){
+                String key=in.readUTF();
+                var role=new ArenaSystems.RoleProfile(in.readUTF(),in.readLong());
+                if(!account(key)||!profiles.containsKey(key)||
+                   !ArenaSystems.validRoleProfile(role,allegiance.get(key))||
+                   roles.putIfAbsent(key,role)!=null)
+                    throw new IOException("Invalid or duplicate account role");
+            }
             long checksum=in.readLong();
             if(checksum!=crc.getValue()||in.available()!=0)
                 throw new IOException("Account directory CRC/trailing bytes mismatch");
@@ -210,7 +230,7 @@ public final class AccountDirectory {
             try{new FactionGroups().restore(factionState);}
             catch(IllegalArgumentException bad){throw new IOException("Invalid faction crews",bad);}
             return new State(seed,hardcore,Map.copyOf(profiles),Map.copyOf(skills),
-                factionState,Map.copyOf(survival),Map.copyOf(lossAudits));
+                factionState,Map.copyOf(survival),Map.copyOf(lossAudits),Map.copyOf(roles));
         }catch(EOFException invalid){throw new IOException("Truncated account directory",invalid);}
     }
     private static void write(ArenaSystems target,Path folder)throws IOException{
@@ -257,6 +277,7 @@ public final class AccountDirectory {
             arena.restoreSurvival(state.survival());
             arena.restoreDeathLossAudits(state.lossAudits());
             arena.factions.restore(state.groups());
+            arena.restoreRoleProfiles(state.roles());
         }
         return true;
     }

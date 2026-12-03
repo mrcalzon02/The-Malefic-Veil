@@ -7,6 +7,7 @@ public record PlayerMotion(Clip clip, int sample) {
     public enum Clip { IDLE, WALK }
 
     static final double WALK_METRES = .96;
+    static final double HARROWER_WALK_METRES = .68;
     private static final int IDLE_MILLIS = 2000;
     private static final int SAMPLE_COUNT = 256;
 
@@ -18,7 +19,11 @@ public record PlayerMotion(Clip clip, int sample) {
     public double phase() { return sample / (double) SAMPLE_COUNT; }
 
     static PlayerMotion walk(double metresInCycle) {
-        int sample = Math.min(SAMPLE_COUNT - 1, (int) (metresInCycle / WALK_METRES * SAMPLE_COUNT));
+        return walk(metresInCycle, WALK_METRES);
+    }
+
+    static PlayerMotion walk(double metresInCycle, double cycleMetres) {
+        int sample = Math.min(SAMPLE_COUNT - 1, (int) (metresInCycle / cycleMetres * SAMPLE_COUNT));
         return new PlayerMotion(Clip.WALK, sample);
     }
 

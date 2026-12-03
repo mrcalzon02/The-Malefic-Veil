@@ -140,10 +140,31 @@ public final class NetLink implements AutoCloseable {
     private volatile Self self;
     private volatile String accountKey;
     private volatile boolean connected=true;
-    private volatile boolean cityFloors,actorStyle,actorMotion;
+    private volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
+    private static final long MAX_SKITTER_COOLDOWN_MS=20_000;
+    private volatile String selectedRoleId;
+    private final AtomicLong skitterIds=new AtomicLong();
+    private long lastSkitterReceipt;
+    private record SkitterCooldown(long durationMs,long receivedAt) {}
+    private volatile SkitterCooldown skitterCooldown=new SkitterCooldown(0,System.nanoTime());
+
+    public record RoleResult(String roleId,boolean accepted) {}
+    public enum SkitterStatus { OK, ROLE_REQUIRED, NOT_READY, NOT_GROUNDED, COOLDOWN, BLOCKED }
+    public record SkitterResult(long sequence,SkitterStatus status,CityTraversal.Pose pose,long cooldownMs) {
+        public boolean activated(){return status==SkitterStatus.OK;}
+    }
+    public final ConcurrentLinkedQueue<RoleResult> roleResults=new hbnet.BoundedEventQueue<>(64,this::overflow);
+    public final ConcurrentLinkedQueue<SkitterResult> skitterResults=new hbnet.BoundedEventQueue<>(64,this::overflow);
     public boolean cityFloors(){return cityFloors;}
     public boolean actorStyle(){return actorStyle;}
     public boolean actorMotion(){return actorMotion;}
+    public boolean actorRole(){return actorRole;}
+    public String selectedRoleId(){return selectedRoleId;}
+    public long skitterCooldownMs(){
+        var receipt=skitterCooldown;
+        long elapsed=TimeUnit.NANOSECONDS.toMillis(Math.max(0,System.nanoTime()-receipt.receivedAt()));
+        return Math.max(0,receipt.durationMs()-elapsed);
+    }
     private volatile long roundTripMs=-1;
     private final AtomicLong pingIds=new AtomicLong();
     private volatile long waitingPing=-1,pingSentNanos=0;
@@ -161,7 +182,8 @@ public final class NetLink implements AutoCloseable {
     public volatile ArenaSystems.ProductionOverview productionOverview;
     private record Greeting(BufferedReader reader,PrintWriter writer,int id,long seed,
                             CityLayout.Version cityVersion,HostCitySceneSelection cityScene,World verifiedWorld){}
-    private static Greeting greet(Socket socket,String host,int port,boolean legacy)throws IOException{
+    private static Greeting greet(Socket socket,String host,int port,boolean legacy,java.util.UUID localWorld)
+            throws IOException{
         try{
             socket.setSoTimeout(4000);
             BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream()));
@@ -172,6 +194,7 @@ public final class NetLink implements AutoCloseable {
             if(CitySceneWire.isOffer(hello)){
                 scene=CitySceneWire.read(hello);
                 var manifest=scene.manifest();
+                if(localWorld!=null&&!localWorld.equals(manifest.worldId()))throw hbnet.Hbnet.failure();
                 verifiedWorld=scene.resolve(manifest.worldId(),new World(manifest.seed(),manifest.layout()));
                 writer.println(CitySceneWire.ack(scene.revision()));
                 if(writer.checkError())throw hbnet.Hbnet.failure();
@@ -191,7 +214,8 @@ public final class NetLink implements AutoCloseable {
             }else if(scene==null&&parts.length==5&&parts[3].equals("4")){
                 layout=CityLayout.Version.fromId(Integer.parseInt(parts[4]));
             }else throw hbnet.Hbnet.failure();
-            if(legacy)writer.println("AUTH|"+PlayerIdentity.forServer(host,port));
+            if(legacy)writer.println("AUTH|"+(localWorld==null?
+                PlayerIdentity.forServer(host,port):PlayerIdentity.forLocalWorld(localWorld)));
             if(writer.checkError())throw hbnet.Hbnet.failure();
             socket.setSoTimeout(0);
             return new Greeting(reader,writer,id,seed,layout,scene,verifiedWorld);
@@ -202,9 +226,18 @@ public final class NetLink implements AutoCloseable {
         this(host,port,null);
     }
     public NetLink(String host,int port,hbnet.Hbnet.Client transport)throws IOException {
+        this(host,port,transport,null);
+    }
+
+    /** A solo world keeps its local account even when the temporary listener port changes. */
+    public static NetLink localWorld(int port,java.util.UUID worldId)throws IOException {
+        return new NetLink("127.0.0.1",port,null,java.util.Objects.requireNonNull(worldId,"solo world ID"));
+    }
+
+    private NetLink(String host,int port,hbnet.Hbnet.Client transport,java.util.UUID localWorld)throws IOException {
         socket=transport==null?new Socket():transport.connect(host,port);
         if(transport==null)try{socket.connect(new InetSocketAddress(hbnet.Hbnet.lanAddress(host),port),4000);}catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
-        Greeting greeting=greet(socket,host,port,transport==null);
+        Greeting greeting=greet(socket,host,port,transport==null,localWorld);
         BufferedReader reader=greeting.reader();writer=greeting.writer();id=greeting.id();seed=greeting.seed();cityVersion=greeting.cityVersion();
         cityScene=greeting.cityScene();
         verifiedCityWorld=greeting.verifiedWorld();
@@ -212,6 +245,7 @@ public final class NetLink implements AutoCloseable {
         send("CITY_FLOORS|1");
         send("ACTOR_STYLE|1");
         send("ACTOR_MOTION|1");
+        send("ACTOR_ROLE|1");
         Thread t=new Thread(()->{
             String line;
             try{
@@ -232,6 +266,26 @@ public final class NetLink implements AutoCloseable {
                             case "ACTOR_MOTION" -> {
                                 if(actorStyle&&line.equals("ACTOR_MOTION|1"))actorMotion=true;
                             }
+                            case "ACTOR_ROLE" -> {
+                                if(actorMotion&&line.equals("ACTOR_ROLE|1"))actorRole=true;
+                            }
+                            case "ROLE_STATE" -> {
+                                if(!actorRole||s.length!=3)continue;
+                                boolean none=s[1].equals("-");
+                                if(!none&&!PlayerAppearance.isHarrower(s[1]))continue;
+                                long cooldown=Long.parseLong(s[2]);
+                                if(cooldown<0||cooldown>MAX_SKITTER_COOLDOWN_MS||(none&&cooldown!=0))continue;
+                                skitterCooldown=new SkitterCooldown(cooldown,System.nanoTime());
+                                selectedRoleId=none?null:s[1];
+                            }
+                            case "ROLE_RESULT" -> {
+                                if(actorRole&&s.length==3&&PlayerAppearance.isHarrower(s[1])&&
+                                    (s[2].equals("OK")||s[2].equals("DENIED")))
+                                    roleResults.add(new RoleResult(s[1],s[2].equals("OK")));
+                            }
+                            case "SKITTER_RESULT" -> {
+                                if(actorRole&&s.length==9)decodeSkitterReceipt(s);
+                            }
                             case "PEER" -> {
                                 boolean animated=s.length==16;
                                 boolean styled=animated||s.length==14;
@@ -248,7 +302,7 @@ public final class NetLink implements AutoCloseable {
                                 PlayerAppearance appearance=null;
                                 PlayerMotion motion=null;
                                 if(styled)try{
-                                    appearance=PlayerAppearance.read(s[11],classId,s[12],s[13]);
+                                    appearance=PlayerAppearance.read(s[11],classId,s[12],s[13],actorRole);
                                     if(animated)motion=new PlayerMotion(PlayerMotion.Clip.valueOf(s[14]),Integer.parseInt(s[15]));
                                 }catch(IllegalArgumentException invalid){continue;}
                                 others.put(pid,new Remote(pose.x(),pose.y(),angle,health,
@@ -603,6 +657,20 @@ public final class NetLink implements AutoCloseable {
         },"Veil-LAN-reader");
         t.setDaemon(true);t.start();
     }
+    private void decodeSkitterReceipt(String[] packet){
+        long sequence=Long.parseLong(packet[1]),cooldown=Long.parseLong(packet[8]);
+        if(sequence<=lastSkitterReceipt||sequence>skitterIds.get()||cooldown<0||cooldown>MAX_SKITTER_COOLDOWN_MS)
+            return;
+        SkitterStatus status;
+        try{status=SkitterStatus.valueOf(packet[2]);}
+        catch(IllegalArgumentException invalid){return;}
+        var pose=decodeWalk(packet,3,5);
+        if(pose==null||(status==SkitterStatus.OK&&
+            (cooldown==0||pose.elevation()!=0||pose.level()!=0||pose.stair()!=-1)))return;
+        lastSkitterReceipt=sequence;
+        skitterCooldown=new SkitterCooldown(cooldown,System.nanoTime());
+        skitterResults.add(new SkitterResult(sequence,status,pose,cooldown));
+    }
     public Self self(){return self;}
     public String accountKey(){return accountKey;}
     public int[] spawnScores(){return spawnScores.clone();}
@@ -620,6 +688,17 @@ public final class NetLink implements AutoCloseable {
         send("PING|"+nonce);
     }
     public void choose(int id){send("CHOOSE|"+id);}
+    public boolean selectRole(String roleId){
+        if(!connected||!actorRole||!PlayerAppearance.isHarrower(roleId))return false;
+        send("ROLE_SELECT|"+roleId);
+        return true;
+    }
+    public synchronized long skitter(){
+        if(!connected||!actorRole)return 0;
+        long sequence=skitterIds.incrementAndGet();
+        send("SKITTER|"+sequence);
+        return sequence;
+    }
     public void state(double x,double y,double angle,int stanceFlags){send("STATE|"+x+"|"+y+"|"+angle+"|"+stanceFlags);}
     public long fire(int gun){
         long sequence=shotIds.incrementAndGet();

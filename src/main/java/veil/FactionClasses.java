@@ -2,11 +2,14 @@ package veil;
 
 import java.util.*;
 
-/** Faction-exclusive class definitions; gameplay IDs 0..3 are the only implemented abilities. */
+/** Faction-exclusive class definitions and compatibility with the legacy numeric roster. */
 public final class FactionClasses {
+    public static final String HARROWER_ID="begotten-harrower";
+
     public record Role(String id,CharacterRoster.Faction faction,String name,String purpose,
                        int existingAbilityId) {
-        public boolean playable(){return existingAbilityId>=0;}
+        public boolean primaryOnly(){return HARROWER_ID.equals(id);}
+        public boolean playable(){return existingAbilityId>=0||primaryOnly();}
     }
     private static final List<Role> ROLES=List.of(
         new Role("unraveled-warden",CharacterRoster.Faction.THE_UNRAVELED,"Warden","Fortifications and defensive equipment",0),
@@ -15,7 +18,7 @@ public final class FactionClasses {
         new Role("penitent-confessor",CharacterRoster.Faction.THE_PENITENT,"Confessor","Psychic repulsion and restored composure",3),
         new Role("penitent-flagellant",CharacterRoster.Faction.THE_PENITENT,"Flagellant","Risk-reward close combat and self-sacrifice",-1),
         new Role("penitent-votary",CharacterRoster.Faction.THE_PENITENT,"Votary","Ritual support, cleansing and zeal",-1),
-        new Role("begotten-harrower",CharacterRoster.Faction.THE_BEGOTTEN,"Harrower","Stalking and terror",-1),
+        new Role(HARROWER_ID,CharacterRoster.Faction.THE_BEGOTTEN,"Harrower","Stalking and terror",-1),
         new Role("begotten-devourer",CharacterRoster.Faction.THE_BEGOTTEN,"Devourer","Brute resilience and consumption",-1),
         new Role("begotten-mourner",CharacterRoster.Faction.THE_BEGOTTEN,"Mourner","Dread and area corruption",-1)
     );

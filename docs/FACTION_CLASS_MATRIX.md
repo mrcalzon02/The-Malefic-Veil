@@ -1,27 +1,27 @@
 # Three factions × three exclusive classes
 
-Faction, character appearance, and mechanical class are distinct. **A class belongs to exactly one faction**; it cannot be selected by another. The playable prototype still transmits only legacy ability IDs 0–3, so faction membership is not yet independently replicated or persisted on the server. The new launcher faction choice is therefore a **selection-preview gate**, not authoritative faction ownership.
+Faction, character appearance and mechanical class are distinct. Each class belongs to one faction. The host persists faction membership and checks eligibility when a player selects or uses a class. Legacy abilities keep IDs 0–3. Harrower uses a separate named role on compatible hosts.
 
 | Faction | Class | Gameplay identity | Current status |
 |---|---|---|---|
 | The Unraveled | Warden | Defensive devices and hardpoints | Existing Warden ability ID 0 |
 | The Unraveled | Stitcher | Improvised recovery and healing | Existing Medic ability ID 1 |
 | The Unraveled | Hollow | Invisibility / concealment | Existing Shade ability ID 2 |
-| The Penitent | Confessor | Sanity and psychic repulsion | Existing Occultist ability ID 3, interim Occultist model |
+| The Penitent | Confessor | Sanity and psychic repulsion | Existing Occultist ability ID 3 |
 | The Penitent | Flagellant | Pain-for-power risk and melee pressure | Concept only |
 | The Penitent | Votary | Group rites and ritual support | Concept only |
-| The Begotten | Harrower | Stalking, fear and prey isolation | Concept only |
+| The Begotten | Harrower | Stalking, fear and prey isolation | Playable with Skitter. Remaining actions are in development. |
 | The Begotten | Devourer | Durability, feeding and brutal assault | Concept only |
 | The Begotten | Mourner | Dread fields and corrupted ground | Concept only |
 
-The user-facing launcher first selects faction and then presents only that faction's three classes. Unimplemented roles are labeled **COMING SOON** and reject play rather than silently granting another faction's ability. Existing 4 abilities remain untouched. No unlicensed Characters PSX FBX is imported or packaged.
+The launcher shows three classes for the chosen faction. Unimplemented roles are labeled **COMING SOON**. Players can optionally load their locally converted [selected Characters PSX cast](PSX_CHARACTERS_RUNTIME.md).
 
 ## Non-negotiable multiplayer completion gate
 
-Add stable faction ID, class ID and appearance ID to server-owned saved character records and versioned authentication/selection packets. A session must send a class *registry ID*, not just the legacy numeric ability ID. Server validates that the selected class belongs to the character's permitted faction, has a real implementation and uses a correctly licensed available appearance. The renderer resolves appearance IDs separately from powers. Clients must never dictate their own faction through local visuals or a spoofed peer packet. Preserve the original four legacy IDs in versioned migration only; no save conversion may silently turn Warden into a monster.
+Harrower selection travels as a named role and requires an authenticated Begotten account. The host supplies the canonical appearance and saves the explicit selection and remaining cooldown. Existing accounts keep their original classes. Use the same host acknowledgment and faction eligibility rules when implementing the remaining roster. Verify both the new and legacy client paths.
 
-The Begotten may need different physical scale, locomotion and interaction rules. Do not fake parity or grant unusual collision privileges by skin selection. Host validation, PvP silhouette recognition, class cooldowns, unique audio cues and faction spawn rules require their own implementation and test gates. The archive's Killer family is a *candidate source*, not proven usable eldritch creatures.
+Skitter follows the host's ground collision and stops at walls, blocked openings and stairs. The selected Begotten bodies have distinct player and Lost enemy render identities. Test final locomotion, PvP silhouette recognition, audio cues and faction spawning through the shipped client.
 
 ## Acceptance
 
-C1 registry and launcher preview: implemented, runtime execution pending. C2 actual FBX selection, licensed conversion and skeletal animation: open. C3 five additional unique class mechanics: open. C4 host-authoritative faction/class/appearance profile and transport: open. C5 independent three-faction spawn, animation, balance and network tests: open.
+The registry, faction menu and Harrower primary passed portable runtime verification. The [1.0 development plan](DEVELOPMENT_PLAN_TO_1_0.md#i3-readiness--december-3-2026) tracks the remaining roster, abilities, animation, balance and installed playtests.

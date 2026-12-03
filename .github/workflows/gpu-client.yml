@@ -272,6 +272,22 @@ jobs:
           test -s build/test-visuals/gpu-frontend-live-item-index.png
           test -s build/test-visuals/gpu-frontend-live-crew.png
           test -s build/test-visuals/gpu-frontend-live-crew-input.png
+      - name: Verify Harrower selection and Skitter in the native game
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-visuals
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' \
+            timeout 180s java -Djava.awt.headless=false -Dveil.weather.mute=true \
+              -Dveil.smoke.harrower=true \
+              -jar gpu-client/target/MaleficVeil-GPU.jar --frontend-flow-smoke 2>&1 |
+              tee build/test-visuals/gpu-harrower-frontend.log
+          grep -Eq '^PASS GPU_HARROWER_FRONTEND_FLOW faction=THE_BEGOTTEN distance=[0-9][.][0-9]{3} ability=F  SKITTER  [0-9]+s$' \
+            build/test-visuals/gpu-harrower-frontend.log
+          test -s build/test-visuals/gpu-frontend-live-harrower.png
       - name: Reuse published editor module in two isolated GPU viewport runs
         if: runner.os == 'Linux'
         shell: bash
@@ -340,6 +356,7 @@ jobs:
             build/test-visuals/gpu-psx-ui-menu.log
             build/test-visuals/unified-menu.log
             build/test-visuals/unified-live-session.log
+            build/test-visuals/gpu-harrower-frontend.log
             build/test-visuals/gpu-unified-front-end.png
             build/test-visuals/gpu-frontend-live-world.png
             build/test-visuals/gpu-frontend-*.png

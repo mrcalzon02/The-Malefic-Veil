@@ -22,6 +22,11 @@ public final class ArenaSystems {
     private final Map<String,Profile> accountProfiles=new LinkedHashMap<>();
     private final Map<String,CharacterProgression.Snapshot> accountSkills=new LinkedHashMap<>();
     private final Map<String,SurvivalCrafting.Status> accountSurvival=new LinkedHashMap<>();
+    private final Map<String,SelectedRole> accountRoles=new LinkedHashMap<>();
+    private static final double WALK_SWEEP_METRES=.09,SKITTER_METRES=3;
+    private static final long SKITTER_COOLDOWN_MS=20_000;
+    private record SelectedRole(String roleId,long readyAt){}
+    record RoleProfile(String roleId,long cooldownMs){}
     // One bounded permanent-loss receipt per authenticated account. This is an
     // inventory-migration audit, NOT an item-instance escrow or retrieval key.
     private final Map<String,DeathLossAudit> deathLossAudits=new LinkedHashMap<>();
@@ -160,6 +165,32 @@ public final class ArenaSystems {
         accountProfiles.clear();accountProfiles.putAll(validated);
     }
 
+    static boolean validRoleProfile(RoleProfile role,CharacterRoster.Faction faction){
+        return role!=null&&FactionClasses.HARROWER_ID.equals(role.roleId())&&
+            faction==CharacterRoster.Faction.THE_BEGOTTEN&&
+            role.cooldownMs()>=0&&role.cooldownMs()<=SKITTER_COOLDOWN_MS;
+    }
+
+    synchronized Map<String,RoleProfile> roleProfilesSnapshot(){
+        Map<String,RoleProfile> profiles=new TreeMap<>();
+        accountRoles.forEach((key,role)->profiles.put(key,new RoleProfile(role.roleId(),remaining(role))));
+        return Map.copyOf(profiles);
+    }
+
+    synchronized void restoreRoleProfiles(Map<String,RoleProfile> profiles){
+        if(!players.isEmpty())throw new IllegalStateException("Live role restore forbidden");
+        Map<String,SelectedRole> restored=new LinkedHashMap<>();
+        for(var entry:profiles.entrySet()){
+            String account=entry.getKey();
+            RoleProfile role=entry.getValue();
+            if(!accountProfiles.containsKey(account)||!validRoleProfile(role,factions.faction(account)))
+                throw new IllegalArgumentException("Invalid saved account role");
+            restored.put(account,new SelectedRole(role.roleId(),clock+role.cooldownMs()));
+        }
+        accountRoles.clear();
+        accountRoles.putAll(restored);
+    }
+
     private long clock;
     private final Map<Integer,Long> lastShotSequence=new HashMap<>();
     private final Map<Integer,Integer> shieldedShot=new HashMap<>();
@@ -196,10 +227,11 @@ public final class ArenaSystems {
         private int floorLevel,stairId=-1;
         private double walkedInCycle;
         private long lastWalkAt=-1;
+        private PlayerMotion walkMotion;
 
         PlayerMotion motion(long now){
             if(!dead&&lastWalkAt>=0&&now-lastWalkAt<=250)
-                return PlayerMotion.walk(walkedInCycle);
+                return walkMotion;
             return PlayerMotion.idle(now,id);
         }
 
@@ -211,7 +243,11 @@ public final class ArenaSystems {
         /** Vehicle seats, respawns and legacy profiles use the ground plane. */
         public void resetWalkingPose(){
             floorHeight=0;floorLevel=0;stairId=-1;groundX=x;groundY=y;
-            walkedInCycle=0;lastWalkAt=-1;
+            resetWalkCycle();
+        }
+
+        private void resetWalkCycle(){
+            walkedInCycle=0;lastWalkAt=-1;walkMotion=null;
         }
 
         public int hp=100,sanity=100,cash=150,scrap=4,medkits=2;
@@ -345,6 +381,36 @@ public final class ArenaSystems {
         return affiliation==null||affiliation==(classId==3?
             CharacterRoster.Faction.THE_PENITENT:CharacterRoster.Faction.THE_UNRAVELED);
     }
+    /** Explicit typed selection after authentication and enrollment, independent of scene readiness. */
+    public synchronized boolean chooseRole(int id,String roleId){
+        Player p=players.get(id);
+        if(p==null||p.dead||!FactionClasses.HARROWER_ID.equals(roleId)||!harrowerEligible(p))return false;
+        if(accountRoles.putIfAbsent(p.accountKey,new SelectedRole(roleId,clock))==null)
+            p.resetWalkCycle();
+        return true;
+    }
+
+    private boolean harrowerEligible(Player p){
+        return p.accountKey.startsWith("acct_")&&
+            factions.faction(p.accountKey)==CharacterRoster.Faction.THE_BEGOTTEN;
+    }
+
+    private SelectedRole selectedRole(Player p){
+        return p!=null&&harrowerEligible(p)?accountRoles.get(p.accountKey):null;
+    }
+
+    public synchronized String selectedRoleId(int id){
+        SelectedRole role=selectedRole(players.get(id));
+        return role==null?null:role.roleId();
+    }
+
+    private long remaining(SelectedRole role){
+        return role==null?0:Math.max(0,role.readyAt()-clock);
+    }
+
+    public synchronized long skitterCooldownMs(int id){
+        return remaining(selectedRole(players.get(id)));
+    }
     public static double clamp(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
     public static double opacity(double visibility){return clamp(visibility,0,1);}
     public static double transparencyPercent(double visibility){return (1-opacity(visibility))*100.0;}
@@ -386,7 +452,7 @@ public final class ArenaSystems {
         double permitted=.33+Math.min(elapsed,500)*max*thrown.moveFactor(p)/1000;
         double distance=Math.hypot(x-p.x,y-p.y);
         if(distance>permitted)return false;
-        int steps=Math.max(1,(int)Math.ceil(distance/(cityFloors?.09:.18)));
+        int steps=Math.max(1,(int)Math.ceil(distance/(cityFloors?WALK_SWEEP_METRES:.18)));
         CityTraversal.Pose pose=p.walkingPose();
         double groundX=p.onGround()?p.x:p.groundX,groundY=p.onGround()?p.y:p.groundY;
         for(int step=1;step<=steps;step++){
@@ -401,7 +467,9 @@ public final class ArenaSystems {
         }
         double travelled=distance;
         if(travelled>1e-4){
-            p.walkedInCycle=(p.walkedInCycle+travelled)%PlayerMotion.WALK_METRES;
+            double cycle=selectedRole(p)==null?PlayerMotion.WALK_METRES:PlayerMotion.HARROWER_WALK_METRES;
+            p.walkedInCycle=(p.walkedInCycle+travelled)%cycle;
+            p.walkMotion=PlayerMotion.walk(p.walkedInCycle,cycle);
             p.lastWalkAt=clock;
         }
         p.x=x;p.y=y;p.angle=angle;p.flags=flags&3;p.moveAt=clock;
@@ -574,6 +642,42 @@ public final class ArenaSystems {
             default -> throw new IllegalStateException("class outside roster");
         }
         refreshVisibility(p);return true;
+    }
+
+    public record AbilityResult(boolean activated,String reason,CityTraversal.Pose pose,long cooldownMs){}
+
+    /** Sweep the host's heading along the ground and charge only after actual movement. */
+    public synchronized AbilityResult useSelectedPrimary(int id){
+        Player p=players.get(id);
+        SelectedRole role=selectedRole(p);
+        long cooldown=remaining(role);
+        if(role==null)return skitterResult(p,"ROLE_REQUIRED",cooldown);
+        if(p.dead||!p.ready)return skitterResult(p,"NOT_READY",cooldown);
+        if(!p.onGround()||vehicles.carDrivenBy(id)>=0)
+            return skitterResult(p,"NOT_GROUNDED",cooldown);
+        if(cooldown>0)return skitterResult(p,"COOLDOWN",cooldown);
+        if(!Double.isFinite(p.angle)||!free(p.x,p.y))return skitterResult(p,"BLOCKED",0);
+
+        double dx=Math.cos(p.angle)*SKITTER_METRES,dy=Math.sin(p.angle)*SKITTER_METRES;
+        int steps=(int)Math.ceil(SKITTER_METRES/WALK_SWEEP_METRES);
+        CityTraversal.Pose pose=p.walkingPose();
+        for(int step=1;step<=steps;step++){
+            double progress=step/(double)steps;
+            double x=p.x+dx*progress,y=p.y+dy*progress;
+            CityTraversal.Pose next=world.cityTraversal.step(pose,x,y);
+            if(next==null||next.level()!=0||next.stair()>=0||!free(x,y))break;
+            pose=next;
+        }
+        if(pose.x()==p.x&&pose.y()==p.y)return skitterResult(p,"BLOCKED",0);
+        p.x=pose.x();p.y=pose.y();p.resetWalkingPose();p.moveAt=clock;
+        breakGrace(p);
+        refreshVisibility(p);
+        accountRoles.put(p.accountKey,new SelectedRole(role.roleId(),clock+SKITTER_COOLDOWN_MS));
+        return skitterResult(p,"OK",SKITTER_COOLDOWN_MS);
+    }
+
+    private static AbilityResult skitterResult(Player p,String reason,long cooldown){
+        return new AbilityResult("OK".equals(reason),reason,p==null?null:p.walkingPose(),cooldown);
     }
     /** Correlates each client shot with an independently checked server damage result. */
     public record ShotReport(long sequence,boolean fired,String status,int targetId,int damage,int ammo){}

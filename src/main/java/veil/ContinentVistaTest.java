@@ -5,6 +5,11 @@ import java.util.*;
 /** Continental mesh must use actual seed, tile geometry, and bounded visibility. */
 public final class ContinentVistaTest {
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
+    private static Map<UrbanScene.ModelInstance,Integer> counts(List<UrbanScene.ModelInstance> placements) {
+        var counts=new HashMap<UrbanScene.ModelInstance,Integer>();
+        for(var placement:placements)counts.merge(placement,1,Integer::sum);
+        return counts;
+    }
     public static void main(String[] args)throws Exception {
         for(long seed:new long[]{20261020L,75L}){
             World world=new World(seed);
@@ -78,8 +83,13 @@ public final class ContinentVistaTest {
             }
             check(sourceTrees>=5,"No continental woodland generated");
             UrbanScene gpuScene=new UrbanScene(world,land.scenery());
-            check(gpuScene.instances().size()==world.urbanProps.size()+foliage.size()+foundation.size(),
-                "Lost GPU wilderness models");
+            // Use the rendered city as the baseline, including mounted cargo and room fixtures.
+            var expected=new ArrayList<>(new UrbanScene(world).instances());
+            for(var layer:List.of(foundation,foliage))for(var prop:layer)
+                expected.add(new UrbanScene.ModelInstance(prop.model(),prop.x(),prop.y(),prop.heading(),
+                    prop.scale(),1,prop.heightOffset()));
+            check(counts(expected).equals(counts(gpuScene.instances())),
+                "GPU wilderness scene lost, duplicated or moved a placement");
             System.out.println("PASS ContinentVistaTest seed="+seed+" patches="+patches.size()+
                 " triangles="+triangles+" wildernessTrees="+sourceTrees);
         }

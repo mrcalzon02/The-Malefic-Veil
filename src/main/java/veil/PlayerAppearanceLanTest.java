@@ -74,9 +74,15 @@ public final class PlayerAppearanceLanTest {
         reject(() -> PlayerAppearance.read("THE_UNRAVELED", 4, "unraveled-stitcher", "unraveled-medic"));
         reject(() -> PlayerAppearance.read("THE_PENITENT", 3, "", "penitent-confessor"));
         var begotten = PlayerAppearance.resolve(CharacterRoster.Faction.THE_BEGOTTEN, 0);
-        check(begotten.roleId().equals("-") && begotten.appearanceId().equals("begotten-harrower")
-            && FactionClasses.faction(CharacterRoster.Faction.THE_BEGOTTEN).stream().noneMatch(FactionClasses.Role::playable),
+        check(begotten.roleId().equals("-") && begotten.appearanceId().equals("begotten-harrower"),
             "A fallback visual must not advertise an admitted Begotten role");
+        var selected = PlayerAppearance.resolve(CharacterRoster.Faction.THE_BEGOTTEN, 0, FactionClasses.HARROWER_ID);
+        check(selected.roleId().equals(FactionClasses.HARROWER_ID)
+            && selected.appearanceId().equals(begotten.appearanceId()),
+            "Typed admission should preserve the selected appearance");
+        reject(() -> PlayerAppearance.read(selected.factionId(), 0, selected.roleId(), selected.appearanceId()));
+        check(PlayerAppearance.read(selected.factionId(), 0, selected.roleId(), selected.appearanceId(), true)
+                .equals(selected), "Negotiated player appearance lost the typed role");
     }
 
     private static void ready(LanServer host, NetLink client) throws InterruptedException {

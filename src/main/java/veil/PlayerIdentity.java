@@ -26,9 +26,18 @@ public final class PlayerIdentity {
     /** A stable secret per remote host/port, stored under the user's home rather than in repo. */
     public static String forServer(String host,int port)throws IOException {
         if(host==null||host.isBlank()||port<0||port>65535)throw new IOException("Invalid server");
+        return scopedToken(host.toLowerCase(Locale.ROOT)+":"+port);
+    }
+
+    /** An ephemeral solo listener can reopen the same named world on a new port. */
+    static String forLocalWorld(UUID worldId)throws IOException {
+        return scopedToken("solo-world:"+Objects.requireNonNull(worldId));
+    }
+
+    private static String scopedToken(String scope)throws IOException {
         Path dir=Path.of(System.getProperty("user.home"),".malefic-veil","identities");
         Files.createDirectories(dir);
-        Path key=dir.resolve(sha256(host.toLowerCase(Locale.ROOT)+":"+port)+".key");
+        Path key=dir.resolve(sha256(scope)+".key");
         if(Files.exists(key))return read(key);
         byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
         String generated=HexFormat.of().formatHex(bytes);

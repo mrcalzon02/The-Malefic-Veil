@@ -40,6 +40,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private final int archetype;
     private final javax.swing.Timer timer;
     private double px,py,angle=0.2,abilitySeconds=0,abilityCooldown=0,fireCooldown=0,attackFlash=0;
+    private long pendingSkitter;
     private int health=100,sanity=100,cash=150,scrap=4,medkits=2,pistolReserve=48,shellReserve=18,pistolClip=12,shellClip=6;
     private int gun=0,spawn=0,frags=0,previousMouse=-1,previousMouseY=-1;
     private double cameraPitch=0;
@@ -75,7 +76,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         java.util.List<ArsenalSystems.Effect> combatEffects,
         ArsenalSystems.View arsenalState,boolean arsenalMenu,int arsenalChoice,
         String weatherPreset,double rain,double snow,double flash,
-        double sprintEnergy,String interactPrompt,
+        double sprintEnergy,String interactPrompt,String primaryAbility,
         java.util.List<GpuMachineAudio> audioMachines,
         java.util.List<GpuVehicleAudio> audioVehicles,
         java.util.List<GpuFieldAudio> audioFields,
@@ -790,7 +791,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             net==null?localHost.arsenal.effects():java.util.List.copyOf(net.arsenalEffects()),
             equipped,arsenalMenuVisible,arsenalMenuChoice,
             weather.current(),weather.rain(),weather.snow(),weather.flash(),
-            sprintEnergy,gpuInteractionPrompt(),
+            sprintEnergy,gpuInteractionPrompt(),skitterStatus(),
             java.util.List.copyOf(audioMachines),
             java.util.List.copyOf(audioVehicles),
             java.util.List.copyOf(audioFields),
@@ -847,7 +848,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             world.npcs.add(new World.Npc(1.5,8.5));
             world.pickups.add(new World.Pickup(4.5,1.5,3));
             world.pickups.add(new World.Pickup(1.5,4.5,4));
-        }else net.choose(archetype);
+        }else if(archetype>=0)net.choose(archetype);
         urbanRenderer.setBudgets(performance);
         setBackground(Color.BLACK);setPreferredSize(new Dimension(1024,640));
         setFocusable(true);
@@ -946,7 +947,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                             CharacterRoster.Faction faction,FactionClasses.Role role,hbnet.Hbnet.Client transport) {
         public GpuLaunch(WorldCreationConfig world,String joinHost,int joinPort,CharacterRoster.Faction faction,FactionClasses.Role role){this(world,joinHost,joinPort,faction,role,null);}
         public GpuLaunch {
-            if(faction==null||role==null||role.faction()!=faction||!role.playable())
+            if(faction==null||role==null||role.faction()!=faction||!role.playable()||
+                !role.equals(FactionClasses.get(role.id())))
                 throw new IllegalArgumentException("Choose a playable faction class");
             if(world==null){
                 if(joinHost==null||joinHost.isBlank()||joinHost.length()>253||
@@ -976,15 +978,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 int port=options.hostType().equals("multi")?7777:0;
                 host=new LanServer(port,options.seed(),options.directory(),
                     options.hardcore(),bots);
-                link=new NetLink("127.0.0.1",host.port());
+                link=openLocalSession(host,options,requested.role());
                 worldSeed=options.seed();
             }else{
                 link=new NetLink(requested.joinHost(),requested.joinPort(),requested.transport());
                 worldSeed=link.seed;
             }
-            link.selectFaction(requested.faction());
-            MaleficVeil game=new MaleficVeil(null,worldSeed,
-                requested.role().existingAbilityId(),link);
+            int character=selectLaunchRole(link,requested.role());
+            MaleficVeil game=new MaleficVeil(null,worldSeed,character,link);
             game.gpuPresentation=true;
         game.weather.disableAudio();
             game.gpuHostedServer=host;
@@ -999,6 +1000,44 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             throw failure;
         }
     }
+    public static final class RoleLaunchException extends IOException {
+        private RoleLaunchException(String detail){super(detail);}
+    }
+
+    private static NetLink openLocalSession(LanServer host,WorldCreationConfig world,
+                                            FactionClasses.Role role)throws IOException{
+        // Only the new role uses a world-scoped key on the ephemeral solo listener.
+        if(role.primaryOnly()&&world.hostType().equals("solo"))
+            return NetLink.localWorld(host.port(),world.worldId());
+        return new NetLink("127.0.0.1",host.port());
+    }
+
+    private static int selectLaunchRole(NetLink link,FactionClasses.Role role)throws IOException{
+        link.selectFaction(role.faction());
+        if(!role.primaryOnly())return role.existingAbilityId();
+        try {
+            long deadline=System.nanoTime()+5_000_000_000L;
+            while(link.connected()&&!link.actorRole()&&System.nanoTime()<deadline)Thread.sleep(15);
+            if(!link.actorRole()||!link.selectRole(role.id()))
+                throw new RoleLaunchException("Harrower requires a compatible host.");
+            deadline=System.nanoTime()+5_000_000_000L;
+            while(link.connected()&&System.nanoTime()<deadline){
+                NetLink.RoleResult result=link.roleResults.poll();
+                if(result!=null&&role.id().equals(result.roleId())){
+                    if(!result.accepted())
+                        throw new RoleLaunchException("The host declined Harrower for this character.");
+                    if(role.id().equals(link.selectedRoleId()))return -1;
+                    throw new RoleLaunchException("The host did not confirm Harrower.");
+                }
+                Thread.sleep(15);
+            }
+        }catch(InterruptedException cancelled){
+            Thread.currentThread().interrupt();
+            throw new RoleLaunchException("Harrower selection interrupted.");
+        }
+        throw new RoleLaunchException("Harrower confirmation timed out.");
+    }
+
     /** Compact host-only setup; network clients cannot change population rules. */
     private static HostAiSettings.Rules hostAiDialog(){
         HostAiSettings.Rules initial=HostAiSettings.fromProperties();
@@ -1144,7 +1183,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     "Class Not Yet Playable",JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
-            int character=role.existingAbilityId();
+            int character;
             long seed=config==null?20261020L:config.seed();
             NetLink link=null;
             LanServer hostedServer=null;
@@ -1159,22 +1198,25 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     int port=mode==0?0:7777;
                     hostedServer=new LanServer(port,seed,config.directory(),
                         config.hardcore(),bots);
-                    link=new NetLink("127.0.0.1",hostedServer.port());
+                    link=openLocalSession(hostedServer,config,role);
                 } else {
                     hbnet.LocalProfile network=new hbnet.LocalProfile(java.nio.file.Path.of(System.getProperty("hbnet.profile",System.getProperty("user.home")+"/.malefic-veil/network")));
                     hbnet.JoinDialog.Request request=hbnet.JoinDialog.show(null,network,"malefic-veil",7777);
                     if(request==null)return;
                     link=new NetLink(request.host(),request.port(),request.transport());
                 }
+                character=selectLaunchRole(link,role);
             } catch(IOException|IllegalArgumentException|java.security.GeneralSecurityException ex) {
+                if(link!=null)try{link.close();}catch(Exception ignored){}
+                if(hostedServer!=null)try{hostedServer.close();}catch(Exception ignored){}
                 DesktopDiagnostics.note("SESSION_CONNECT_FAILURE "+
                     ex.getClass().getSimpleName());
-                JOptionPane.showMessageDialog(null,"Connection unavailable (NET-04)","Network error",JOptionPane.ERROR_MESSAGE);
+                String message=ex instanceof RoleLaunchException?ex.getMessage():"Connection unavailable (NET-04)";
+                JOptionPane.showMessageDialog(null,message,"Network error",JOptionPane.ERROR_MESSAGE);
                 return;
             }
             if(link!=null)seed=link.seed;
             DesktopDiagnostics.note("WORLD_SCENE_CONSTRUCTION_BEGIN");
-            if(link!=null)link.selectFaction(faction);
             // GPU is the real desktop default. Software is a deliberately
             // selected fallback only, never an invisible renderer downgrade.
             if(!"software".equals(System.getProperty("veil.renderer"))){
@@ -1418,7 +1460,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     n.attackPhase=npc.attackPhase();n.attackTargetId=npc.attackTargetId();
                 }
             }
-            if(ticks%3==0){
+            completeSkitter();
+            if(pendingSkitter==0&&ticks%3==0){
                 if(net.drivenCar()>=0)net.drive((down(KeyEvent.VK_W)?1:0)-(down(KeyEvent.VK_S)?1:0),
                     (down(KeyEvent.VK_D)?1:0)-(down(KeyEvent.VK_A)?1:0));
                 else net.state(px,py,angle,(down(KeyEvent.VK_C)?1:0)|(sprinting?2:0));
@@ -1450,7 +1493,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             double forward=(down(KeyEvent.VK_W)?1:0)-(down(KeyEvent.VK_S)?1:0);
             double sideways=(down(KeyEvent.VK_D)?1:0)-(down(KeyEvent.VK_A)?1:0);
             double m=Math.hypot(forward,sideways);
-            if(m>0){
+            if(m>0&&pendingSkitter==0){
                 forward/=m;sideways/=m;
                 double speed=down(KeyEvent.VK_C)?1.1:sprinting?4.2:2.8;
                 slide((Math.cos(angle)*forward-Math.sin(angle)*sideways)*speed*step,
@@ -1586,8 +1629,42 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         world.devices.add(new World.Device(x,y,kind));
         toast(kind==0?"TURRET DEPLOYED":kind==1?"HEAL STATION DEPLOYED":"REVIVE STATION DEPLOYED");
     }
+    private boolean hasSkitter(){
+        return net!=null&&FactionClasses.HARROWER_ID.equals(net.selectedRoleId());
+    }
+
+    private String skitterStatus(){
+        if(!hasSkitter()||dead)return "";
+        if(pendingSkitter!=0)return "F  SKITTER  WAIT";
+        long remaining=net.skitterCooldownMs();
+        return "F  SKITTER  "+(remaining==0?"READY":(remaining+999)/1000+"s");
+    }
+
+    private void completeSkitter(){
+        NetLink.SkitterResult result;
+        while((result=net.skitterResults.poll())!=null){
+            if(result.sequence()!=pendingSkitter)continue;
+            pendingSkitter=0;
+            if(result.activated()){
+                applyWalkingPose(result.pose());
+                toast("SKITTER");
+            }else{
+                toast("SKITTER "+result.status().name().replace('_',' '));
+            }
+        }
+        if(!net.connected())pendingSkitter=0;
+    }
+
     private void ability(){
-        if(dead||abilityCooldown>0)return;
+        if(dead)return;
+        if(hasSkitter()){
+            if(pendingSkitter!=0||net.skitterCooldownMs()>0)return;
+            // Send the current validated movement and heading before the ordered ability request.
+            net.state(px,py,angle,down(KeyEvent.VK_C)?1:0);
+            pendingSkitter=net.skitter();
+            return;
+        }
+        if(abilityCooldown>0||archetype<0)return;
         abilityCooldown=18;
         if(net!=null){net.ability();return;}
         switch(archetype){
@@ -1795,7 +1872,10 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         var appearance = actor.appearance();
         String mesh;
         if (actorId > 0 && appearance != null) {
-            mesh = PsxCharacterMeshes.poseId(PsxCharacterMeshes.playerId(appearance), actor.motion());
+            mesh = PsxCharacterMeshes.playerId(appearance);
+            boolean unassignedHarrower = FactionClasses.HARROWER_ID.equals(appearance.appearanceId()) &&
+                !FactionClasses.HARROWER_ID.equals(appearance.roleId());
+            if (!unassignedHarrower) mesh = PsxCharacterMeshes.poseId(mesh, actor.motion());
             if (mesh.equals("hero-warden") && WardenAsset.ANIMATION != null)
                 mesh = WardenAsset.ANIMATION.pose(actor.motion()).modelId();
         } else {
@@ -1807,6 +1887,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             1, actor.opacity, actor.elevation);
     }
     private void interactTarget(){
+        if(pendingSkitter!=0)return;
         var t=focusTarget();
         if(t==null){toast("NO OBJECT IN SIGHT");return;}
         switch(t.kind()){
@@ -2096,7 +2177,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         g.drawString(ArsenalCatalog.get(equippedIndex).name()+" "+
             (arsenal==null?0:arsenal.clip()[equippedIndex])+"/"+
             (arsenal==null?0:arsenal.reserve()[equippedIndex])+
-            "     "+names[archetype]+"  F "+(abilityCooldown==0?"READY":String.format("%.0fs",abilityCooldown)),105,h-17);
+            "     "+(hasSkitter()?"HARROWER  "+skitterStatus():
+                archetype>=0?names[archetype]+"  F "+(abilityCooldown==0?"READY":String.format("%.0fs",abilityCooldown)):""),105,h-17);
         double gem=net!=null&&net.self()!=null?net.self().visibility():visibility();
         drawGem(g,gem,31,h-35);
         g.setFont(new Font(Font.MONOSPACED,Font.BOLD,15));

@@ -10,18 +10,30 @@ public record PlayerAppearance(CharacterRoster.Faction faction, int classId, Str
     private static final String UNASSIGNED = "-";
 
     public PlayerAppearance {
-        FactionClasses.Role role = roleFor(faction, classId);
+        FactionClasses.Role role = roleFor(faction, classId, isHarrower(roleId) ? roleId : null);
         if (!Objects.equals(roleId, roleId(role)) || !Objects.equals(appearanceId, appearanceId(faction, role)))
             throw new IllegalArgumentException("Actor appearance does not match its host faction and class");
     }
 
     /** Null faction carries an unenrolled player's actual equipped class. */
     public static PlayerAppearance resolve(CharacterRoster.Faction faction, int classId) {
-        var role = roleFor(faction, classId);
+        return resolve(faction, classId, null);
+    }
+
+    /** The selected typed role is separate from the compatibility class number. */
+    public static PlayerAppearance resolve(CharacterRoster.Faction faction, int classId, String selectedRoleId) {
+        var role = roleFor(faction, classId, selectedRoleId);
         return new PlayerAppearance(faction, classId, roleId(role), appearanceId(faction, role));
     }
 
     public static PlayerAppearance read(String factionId, int classId, String roleId, String appearanceId) {
+        return read(factionId, classId, roleId, appearanceId, false);
+    }
+
+    static PlayerAppearance read(String factionId, int classId, String roleId, String appearanceId,
+                                 boolean typedRoles) {
+        if (!typedRoles && isHarrower(roleId))
+            throw new IllegalArgumentException("Typed actor role was not negotiated");
         CharacterRoster.Faction faction = UNASSIGNED.equals(factionId)
             ? null : CharacterRoster.Faction.valueOf(factionId);
         return new PlayerAppearance(faction, classId, roleId, appearanceId);
@@ -40,8 +52,15 @@ public record PlayerAppearance(CharacterRoster.Faction faction, int classId, Str
         };
     }
 
-    private static FactionClasses.Role roleFor(CharacterRoster.Faction faction, int classId) {
+    static boolean isHarrower(String roleId) { return FactionClasses.HARROWER_ID.equals(roleId); }
+
+    private static FactionClasses.Role roleFor(CharacterRoster.Faction faction, int classId, String selectedRoleId) {
         if (classId < 0 || classId >= LEGACY_CLASSES.size()) throw new IllegalArgumentException("Unknown actor class");
+        if (selectedRoleId != null) {
+            if (faction != CharacterRoster.Faction.THE_BEGOTTEN || !isHarrower(selectedRoleId))
+                throw new IllegalArgumentException("Typed actor role does not match its host faction");
+            return FactionClasses.get(selectedRoleId);
+        }
         var role = FactionClasses.get(LEGACY_CLASSES.get(classId));
         return faction == null || role.faction() == faction ? role : null;
     }

@@ -75,3 +75,13 @@ to reimport the exact export and render the inspection views.
 The host supplies an idle phase or a walk phase based on accepted travel.
 OpenGL and Java2D use the same sampled pose meshes. The packaged game retains
 its existing fallback if the local cast is absent.
+
+## Local Harrower rig
+
+The selected Harrower remains the original `Killer_M/Character_Monster_02.fbx` body. The [rig tool](../tools/prepare_psx_harrower_rig.py) adds skin weights and idle and walk clips while preserving the 822-triangle bind mesh, scale, UVs and 512 × 512 atlas.
+
+~~~powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.0/blender.exe' -b --factory-startup -t 3 --python-exit-code 1 --python tools/prepare_psx_harrower_rig.py -- --knee-study
+~~~
+
+The tool writes the third revision under `build/candidates/psx-harrower-rig/attempt-3/`. Add `--inspect` after `--knee-study` to reimport the exact GLB and render the inspection views. In an isolated local profile, the optional `psx-begotten-harrower-motion.glb` sits beside the original static conversion. Two authenticated observers agreed on host-driven walk and idle poses in the packaged client. The authored 0.68 m gait applies after Harrower selection. Slope, stair and final animation review remain open. Keep the candidate and its renders in local review directories.

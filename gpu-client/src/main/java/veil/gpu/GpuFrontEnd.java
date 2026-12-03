@@ -25,7 +25,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     public enum Screen { HOME,WORLDS,CREATE,LOAD,JOIN,FACTION,CLASS,VIDEO,AUDIO,CONTROLS,CREDITS,CONNECTING }
     private record Entry(String label,Runnable action,Runnable previous,Runnable next,String textField){}
     private static final int W=640,H=400,START_Y=307,ROW=24;
-    private final boolean smoke,flowSmoke;
+    private final boolean smoke,flowSmoke,harrowerFlow;
+    private double skitterStartX,skitterStartZ;
     private GpuKenneyPreview backdrop;
     private GpuKenneyPreview gameRenderer;
     private PsxHorrorMenu skin;
@@ -62,6 +63,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     public GpuFrontEnd(boolean smoke){this(smoke,false);}
     public GpuFrontEnd(boolean smoke,boolean flowSmoke){
         this.smoke=smoke;this.flowSmoke=flowSmoke;
+        harrowerFlow=flowSmoke&&Boolean.getBoolean("veil.smoke.harrower");
     }
     public Screen screen(){return screen;}
 
@@ -179,7 +181,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             case LOAD -> "Select an existing world using its saved host rules.";
             case JOIN -> "Enter server IP and port, then choose your character.";
             case FACTION -> "Faction is permanent for this character's session.";
-            case CLASS -> "Unavailable roles cannot be selected.";
+            case CLASS -> faction==CharacterRoster.Faction.THE_BEGOTTEN?
+                "Harrower can use Skitter with F in play.":"Select a class for this faction.";
             case VIDEO,AUDIO,CONTROLS -> "Left/right change values. Save before leaving.";
             case CREDITS -> "Licensed original PSX UI art by heyheythere.";
             case CONNECTING -> "Connecting... ESC or Cancel returns to classes.";
@@ -264,7 +267,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             case CLASS -> {
                 for(FactionClasses.Role role:FactionClasses.faction(faction)){
                     item(role.name().toUpperCase(Locale.ROOT)+
-                        (role.playable()?"":" [UNAVAILABLE]"),()->{
+                        (role.primaryOnly()?" / SKITTER":role.playable()?"":" [UNAVAILABLE]"),()->{
                         if(!role.playable()){note("Class unavailable: "+role.purpose());return;}
                         startGame(role);
                     });
@@ -659,9 +662,36 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             pixels.dispose();
         }
     }
+    private void verifyHarrowerFlow(){
+        gameFrames++;
+        MaleficVeil.GpuFrame frame=readyGame.gpuFrame();
+        if(gameFrames==45){
+            if(frame==null||!frame.connected()||!"F  SKITTER  READY".equals(frame.primaryAbility()))
+                throw new IllegalStateException("Normal game did not receive the selected Harrower role");
+            skitterStartX=frame.x();skitterStartZ=frame.z();
+            readyGame.gpuKey(java.awt.event.KeyEvent.VK_F,true);
+            readyGame.gpuKey(java.awt.event.KeyEvent.VK_F,false);
+        }
+        if(gameFrames>45&&frame!=null&&frame.notice().equals("SKITTER")){
+            double distance=Math.hypot(frame.x()-skitterStartX,frame.z()-skitterStartZ);
+            if(distance<=0||distance>3.001||!frame.primaryAbility().matches("F  SKITTER  [0-9]+s"))
+                throw new IllegalStateException("Host Skitter did not apply the resolved pose and cooldown");
+            capture("gpu-frontend-live-harrower");
+            System.out.printf(Locale.ROOT,
+                "PASS GPU_HARROWER_FRONTEND_FLOW faction=%s distance=%.3f ability=%s%n",
+                faction,distance,frame.primaryAbility());
+            Gdx.app.exit();
+        }
+        if(gameFrames>=225)throw new IllegalStateException("Timed out waiting for host Skitter");
+    }
+
     @Override public void render(){
         if(gameRenderer!=null){
             gameRenderer.render();
+            if(harrowerFlow){
+                verifyHarrowerFlow();
+                return;
+            }
             if(flowSmoke){
                 gameFrames++;
                 if(gameFrames==65)gameRenderer.auditPause(true);
@@ -714,8 +744,12 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             Throwable why=failed;failed=null;
             if(screen==Screen.CONNECTING&&failedAttempt==connectionAttempt.get()){
                 gotoScreen(Screen.CLASS);
-                Throwable root=why.getCause()==null?why:why.getCause();
-                note("Cannot join/start world (NET-04). No insecure fallback.");
+                Throwable root=why;
+                while(root.getCause()!=null&&(root instanceof java.lang.reflect.InvocationTargetException||
+                    root instanceof RuntimeException))root=root.getCause();
+                if(harrowerFlow)throw new IllegalStateException("Could not start Harrower smoke",root);
+                note(root instanceof MaleficVeil.RoleLaunchException?root.getMessage():
+                    "Cannot join/start world (NET-04). No insecure fallback.");
             }
         }
         input();
@@ -746,7 +780,8 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                 selected=entries.size()-2;activate(0);
                 if(screen!=Screen.FACTION)throw new IllegalStateException(
                     "Persistent world creation button failed");
-                selected=0;activate(0);
+                selected=harrowerFlow?CharacterRoster.Faction.THE_BEGOTTEN.ordinal():0;
+                activate(0);
                 if(screen!=Screen.CLASS)throw new IllegalStateException("Faction button failed");
                 selected=0;activate(0);
                 if(screen!=Screen.CONNECTING)throw new IllegalStateException("Class selection button failed");

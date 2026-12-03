@@ -321,9 +321,13 @@ final class CityStructures {
         for (int i = 0; i < BOX_QUADS.length; i++) {
             int[] q = BOX_QUADS[i];
             var finish = i == 0 ? top : side;
-            float highV = i < 2 ? Math.min(1,z1-z0) : Math.min(1,Math.max(hi0-lo0,hi1-lo1));
-            addDeckFace(surfaces,finish,v[q[0]],v[q[1]],v[q[2]],0,0,1,0,1,highV);
-            addDeckFace(surfaces,finish,v[q[0]],v[q[2]],v[q[3]],0,0,1,highV,0,highV);
+            // Project at metre scale across the full flight. Adjacent treads,
+            // risers and cheek panels share the same texture origin.
+            int u = i < 3 || i == 4 ? 0 : 2;
+            int w = i < 2 ? 2 : 1;
+            var a = v[q[0]]; var b = v[q[1]]; var c = v[q[2]]; var d = v[q[3]];
+            addDeckFace(surfaces,finish,a,b,c,a[u],a[w],b[u],b[w],c[u],c[w]);
+            addDeckFace(surfaces,finish,a,c,d,a[u],a[w],c[u],c[w],d[u],d[w]);
         }
     }
 

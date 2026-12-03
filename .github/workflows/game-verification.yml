@@ -201,6 +201,11 @@ jobs:
       - name: Full arsenal inventory loss on death, disarmed respawn and save/reconnect
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.ArsenalDeathInventoryTest
+      - name: Verify weapon custody, 64 firing modes and splash-death cleanup
+        shell: bash
+        run: |
+          java -Djava.awt.headless=true -cp build/classes veil.ArsenalSystemsTest
+          java -Djava.awt.headless=true -cp build/classes veil.ArsenalNetworkTest
       - name: Persistent owned-gun identity, death loss and paired checkpoint restart
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.DeathWeaponIdentityCheckpointTest

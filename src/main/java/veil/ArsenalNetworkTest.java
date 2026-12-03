@@ -5,7 +5,12 @@ import java.util.function.BooleanSupplier;
 public final class ArsenalNetworkTest {
     static void until(BooleanSupplier condition,String why)throws Exception{long end=System.nanoTime()+5_000_000_000L;while(System.nanoTime()<end){if(condition.getAsBoolean())return;Thread.sleep(20);}throw new AssertionError(why);}
     public static void main(String[] args)throws Exception{
-        try(LanServer server=new LanServer(0,20261020);NetLink a=new NetLink("127.0.0.1",server.port());NetLink b=new NetLink("127.0.0.1",server.port())){
+        try(LanServer server=new LanServer(0,20261020);
+            NetLink a=new NetLink("127.0.0.1",server.port());
+            NetLink b=new NetLink("localhost",server.port())){
+            // Plain LAN identities are keyed by host and port. Each socket needs its own account.
+            until(()->a.accountKey()!=null&&b.accountKey()!=null,"both client accounts authenticate");
+            if(a.accountKey().equals(b.accountKey()))throw new AssertionError("Clients shared an account");
             var h=server.match;h.world.npcs.clear();until(()->a.arsenal()!=null,"inventory arrives");
             a.arsenalCraft(9);until(()->a.arsenalResults.contains("OWN_BENCH_REQUIRED"),"craft denied without a bench");
             int index=1;var drop=h.arsenal.loot.get(index);h.player(a.id).x=drop.x;h.player(a.id).y=drop.y;a.arsenalPickup(index);
@@ -46,7 +51,7 @@ public final class ArsenalNetworkTest {
             a.selectFaction(CharacterRoster.Faction.THE_PENITENT);until(()->a.arsenal().faction()==1,"faction acknowledged");a.arsenalCraft(32);until(()->a.arsenal().materials()[4]>0,"frame component crafted");a.arsenalCraft(33);until(()->a.arsenal().materials()[5]>0,"power cell crafted");a.arsenalCraft(9);
             until(()->(a.arsenal().owned()&(1L<<9))!=0&&a.arsenal().factionLocked(),"specialist weapon fabricated and faction locked");a.arsenalSelect(9);until(()->a.arsenal().selected()==9,"crafted weapon equipped");
             a.arsenalSelect(31);Thread.sleep(150);if(a.arsenal().selected()!=9)throw new AssertionError("Unowned weapon selected");
-            System.out.println("PASS ArsenalNetworkTest: real two-client loot, ownership, damage, effects, bench, materials, faction and crafting");
+            System.out.println("PASS ArsenalNetworkTest: two authenticated clients, real loot, ownership, damage, effects, bench, materials, faction and crafting");
         }
     }
 }

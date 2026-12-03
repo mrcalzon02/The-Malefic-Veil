@@ -13,6 +13,7 @@ public final class ArsenalSystems {
     private final List<Projectile> projectiles=new ArrayList<>();
     private final List<Effect> effects=new ArrayList<>();
     private final List<Field> fields=new ArrayList<>();
+    private boolean advancingTransients;
     private final Map<Object,Long> chilled=new IdentityHashMap<>();
     private int nextEffect;
     public static final class State {
@@ -106,8 +107,10 @@ public final class ArsenalSystems {
         s.readyAt=0;s.heat=0;
         cancel(s);
         // Delayed weapon effects may not continue dealing damage after death.
-        projectiles.removeIf(projectile->projectile.owner==id);
-        fields.removeIf(field->field.owner==id);
+        if(!advancingTransients){
+            projectiles.removeIf(projectile->projectile.owner==id);
+            fields.removeIf(field->field.owner==id);
+        }
     }}
     private State state(int id){return active.get(id);}
     private static boolean owns(State s,int w){return s!=null&&w>=0&&w<32&&(s.owned&(1L<<w))!=0;}
@@ -330,6 +333,7 @@ public final class ArsenalSystems {
         effect(kind==Kind.SMOKE?"SMOKE":"BLAST",x,y,x,y,radius,kind==Kind.BIO?28:kind==Kind.CRYO?29:18,500,layer);
     }
     private void explode(Projectile q){
+        if(!ownerAlive(q.owner))return;
         if(q.kind==Kind.SMOKE||q.kind==Kind.BIO&&q.alt||q.kind==Kind.VORTEX){
             if(fields.size()<32){Field f=new Field();f.owner=q.owner;f.x=q.x;f.y=q.y;f.radius=q.radius;f.damage=q.damage;f.kind=q.kind;f.layer=q.layer;f.expires=host.time()+(q.kind==Kind.SMOKE?6000:q.kind==Kind.BIO?4000:2000);fields.add(f);}return;
         }
@@ -351,6 +355,21 @@ public final class ArsenalSystems {
             s.heat=Math.max(0,s.heat-ms*.00013);if(s.reloadWeapon>=0&&now>=s.reloadEnd){int w=s.reloadWeapon,n=Math.min(get(w).capacity()-s.clip[w],s.reserve[w]);s.clip[w]+=n;s.reserve[w]-=n;s.reloadWeapon=-1;s.reloadEnd=0;s.action=0;}
             if(s.action!=2&&s.action!=3&&now-s.actionAt>400)s.action=0;
         }
+        // Splash damage can invoke clearOnDeath while a transient iterator is active.
+        advancingTransients=true;
+        try{
+            advanceTransients(now,ms);
+        }finally{
+            advancingTransients=false;
+            projectiles.removeIf(q->!ownerAlive(q.owner));
+            fields.removeIf(f->!ownerAlive(f.owner));
+        }
+    }}
+    private boolean ownerAlive(int id){
+        var player=host.player(id);
+        return player!=null&&!player.dead;
+    }
+    private void advanceTransients(long now,long ms){
         // Substeps keep fast projectiles from tunneling through thin walls at a 100ms LAN tick.
         int steps=(int)Math.ceil(ms/20.0);double dt=ms/1000.0/steps;
         for(int step=0;step<steps;step++){
@@ -377,12 +396,12 @@ public final class ArsenalSystems {
                 if(impact){explode(q);it.remove();}
             }
         }
-        for(Iterator<Field> it=fields.iterator();it.hasNext();){Field f=it.next();if(now>=f.expires||host.player(f.owner)==null){it.remove();continue;}if(now>=f.next){f.next=now+500;
+        for(Iterator<Field> it=fields.iterator();it.hasNext();){Field f=it.next();if(now>=f.expires||!ownerAlive(f.owner)){it.remove();continue;}if(now>=f.next){f.next=now+500;
             if(f.kind!=Kind.SMOKE)for(Target t:targets(f.owner,false,f.layer))if(Math.hypot(t.x-f.x,t.y-f.y)<f.radius&&clear(f.layer,f.x,f.y,t.x,t.y))hit(f.owner,t,f.damage,f.kind,f.layer);
             if(f.kind==Kind.VORTEX)for(Projectile q:projectiles)if(q.layer.level()==f.layer.level()&&Math.abs(q.layer.height()-f.layer.height())<.75&&
                 Math.hypot(q.x-f.x,q.y-f.y)<f.radius&&clear(q.layer,q.x,q.y,f.x,f.y)){q.vx+=(f.x-q.x)*.5;q.vy+=(f.y-q.y)*.5;}
         }}
-    }}
+    }
     private boolean blocked(Layer layer,double x,double y,double tx,double ty){
         return !clear(layer,x,y,tx,ty)||(layer.level()==0&&host.world.solid(tx,ty));
     }

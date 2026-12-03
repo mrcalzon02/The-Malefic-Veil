@@ -142,6 +142,9 @@ public final class NetLink implements AutoCloseable {
     private volatile String accountKey;
     private volatile boolean connected=true;
     private volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
+    private volatile boolean fearScentSupported;
+    private record FearScentReceipt(FearScent direction, long receivedAt) {}
+    private volatile FearScentReceipt fearScentReceipt;
     private static final long MAX_SKITTER_COOLDOWN_MS=20_000;
     private volatile String selectedRoleId;
     private final AtomicLong skitterIds=new AtomicLong();
@@ -160,6 +163,16 @@ public final class NetLink implements AutoCloseable {
     public boolean actorStyle(){return actorStyle;}
     public boolean actorMotion(){return actorMotion;}
     public boolean actorRole(){return actorRole;}
+    public boolean fearScentSupported() { return fearScentSupported; }
+    public FearScent fearScent() {
+        var receipt = fearScentReceipt;
+        var current = self;
+        if (!connected || current == null || current.dead() || current.stair() >= 0
+            || !PlayerAppearance.isHarrower(selectedRoleId)
+            || receipt == null || System.nanoTime() - receipt.receivedAt() >=
+                TimeUnit.MILLISECONDS.toNanos(FearScent.EXPIRES_MS)) return null;
+        return receipt.direction();
+    }
     public String selectedRoleId(){return selectedRoleId;}
     public long skitterCooldownMs(){
         var receipt=skitterCooldown;
@@ -247,6 +260,7 @@ public final class NetLink implements AutoCloseable {
         send("ACTOR_STYLE|1");
         send("ACTOR_MOTION|1");
         send("ACTOR_ROLE|1");
+        send("FEAR_SCENT_CAP|1");
         Thread t=new Thread(()->{
             String line;
             try{
@@ -278,6 +292,7 @@ public final class NetLink implements AutoCloseable {
                                 if(cooldown<0||cooldown>MAX_SKITTER_COOLDOWN_MS||(none&&cooldown!=0))continue;
                                 skitterCooldown=new SkitterCooldown(cooldown,System.nanoTime());
                                 selectedRoleId=none?null:s[1];
+                                if (none) fearScentReceipt = null;
                             }
                             case "ROLE_RESULT" -> {
                                 if(actorRole&&s.length==3&&PlayerAppearance.isHarrower(s[1])&&
@@ -286,6 +301,21 @@ public final class NetLink implements AutoCloseable {
                             }
                             case "SKITTER_RESULT" -> {
                                 if(actorRole&&s.length==9)decodeSkitterReceipt(s);
+                            }
+                            case "FEAR_SCENT_CAP" -> {
+                                if (actorRole && line.equals("FEAR_SCENT_CAP|1")) fearScentSupported = true;
+                            }
+                            case "FEAR_SCENT" -> {
+                                var current = self;
+                                if (!fearScentSupported || !PlayerAppearance.isHarrower(selectedRoleId)
+                                    || current == null || current.dead() || current.stair() >= 0
+                                    || s.length != 2 || line.endsWith("|")) continue;
+                                try {
+                                    fearScentReceipt = s[1].equals("NONE") ? null :
+                                        new FearScentReceipt(FearScent.valueOf(s[1]), System.nanoTime());
+                                } catch (IllegalArgumentException invalid) {
+                                    // Ignore malformed optional cues without disturbing the session.
+                                }
                             }
                             case "PEER" -> {
                                 boolean animated=s.length==16;
@@ -641,13 +671,18 @@ public final class NetLink implements AutoCloseable {
                             case "SELF" -> {
                                 if(s.length!=16&&s.length!=19)continue;
                                 CityTraversal.Pose pose=decodeWalk(s,12,16);
-                                if(pose!=null)self=new Self(Integer.parseInt(s[1]),Integer.parseInt(s[2]),
+                                if(pose==null)continue;
+                                var previous = self;
+                                var received = new Self(Integer.parseInt(s[1]),Integer.parseInt(s[2]),
                                     Integer.parseInt(s[3]),Integer.parseInt(s[4]),Integer.parseInt(s[5]),
                                     Integer.parseInt(s[6]),Integer.parseInt(s[7]),Integer.parseInt(s[8]),
                                     Integer.parseInt(s[9]),Integer.parseInt(s[10])!=0,Integer.parseInt(s[11]),
                                     pose.x(),pose.y(),Double.parseDouble(s[14]),
                                     ArenaSystems.opacity(Double.parseDouble(s[15])),
                                     pose.elevation(),pose.level(),pose.stair());
+                                if (received.dead() || received.stair() >= 0 ||
+                                    (previous != null && previous.level() != received.level())) fearScentReceipt = null;
+                                self = received;
                             }
                             default -> {}
                         }

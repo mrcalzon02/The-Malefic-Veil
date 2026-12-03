@@ -486,6 +486,50 @@ jobs:
             throw "Native update check did not complete successfully: $diagnostics"
           }
           Write-Host 'Native EXE, embedded runtime, startup diagnostics and updater PASS'
+      - name: Recover the native app image with both managed JARs in backup
+        shell: pwsh
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $image = (Resolve-Path -LiteralPath 'native-app-check').Path
+          $app = (Resolve-Path -LiteralPath (Join-Path $image 'app')).Path
+          $backup = Join-Path $app '.update-backup'
+          $prefix = $app + [IO.Path]::DirectorySeparatorChar
+          $managed = @('MaleficVeil.jar', 'updater.jar', 'version.txt', 'assets/game', 'lib/shared-psx-weather-java17-v1.jar')
+          $hashes = @{}
+          foreach ($name in $managed) {
+            $source = (Resolve-Path -LiteralPath (Join-Path $app $name)).Path
+            $destination = [IO.Path]::GetFullPath((Join-Path $backup $name))
+            if (!$source.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+                !$destination.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+              throw 'Recovery fixture escaped the disposable app image'
+            }
+            if (Test-Path -LiteralPath $source -PathType Container) {
+              foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
+                $hashes[$file.FullName] = (Get-FileHash -LiteralPath $file.FullName).Hash
+              }
+            } else {
+              $hashes[$source] = (Get-FileHash -LiteralPath $source).Hash
+            }
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Move-Item -LiteralPath $source -Destination $destination
+          }
+          $journal = Join-Path $app '.update-state'
+          Set-Content -LiteralPath $journal -Value INSTALL -Encoding ascii
+          $exe = Join-Path $image 'The Malefic Veil.exe'
+          $run = Start-Process -FilePath $exe -ArgumentList '--check' -WorkingDirectory $image -WindowStyle Hidden -Wait -PassThru
+          if ($run.ExitCode -ne 0 -or (Test-Path -LiteralPath $journal) -or (Test-Path -LiteralPath $backup)) {
+            throw 'Native launcher did not finish update recovery'
+          }
+          foreach ($file in $hashes.Keys) {
+            if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Recovered bytes differ for $file" }
+          }
+          if (!(Select-String -Quiet -LiteralPath (Join-Path $app 'logs/updater.log') -Pattern 'RECOVERED interrupted update transaction')) {
+            throw 'Native updater recovery marker missing'
+          }
+          Write-Output "PASS NATIVE_LAUNCHER_UPDATE_RECOVERY files=$($hashes.Count)"
       - name: Build native Windows setup EXE
         shell: pwsh
         run: |

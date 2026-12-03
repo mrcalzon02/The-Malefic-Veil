@@ -105,6 +105,9 @@ jobs:
       - name: Verify Harrower role, resolved dash and legacy peers on real LAN
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.HarrowerLanTest
+      - name: Verify private direction-only Harrower awareness and legacy peers
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.HarrowerFearScentTest
       - name: Reject cross-faction legacy abilities over authenticated LAN
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LegacyAbilityFactionLanTest

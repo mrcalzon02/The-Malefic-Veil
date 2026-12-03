@@ -958,7 +958,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     arsenal.clip()[frame.weapon()]+"/"+arsenal.reserve()[frame.weapon()];
                 String field=gameplay.gpuFieldStatus();
                 String primary=frame.primaryAbility();
-                int extra=(field.isEmpty()?0:16)+(primary.isEmpty()?0:16);
+                String passive=frame.passiveAbility();
+                int actionRows=(field.isEmpty()?0:16)+(primary.isEmpty()?0:16);
+                int extra=actionRows+(passive.isEmpty()?0:16);
                 menu.panel(sprites,left,352-extra,258,40+extra);
                 String weapon=ArsenalCatalog.get(frame.weapon()).name().toUpperCase(Locale.ROOT);
                 font.draw(sprites,weapon,left+9,383);
@@ -967,6 +969,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     "  SCRAP "+frame.scrap(),left+9,367);
                 if(!field.isEmpty())font.draw(sprites,field,left+9,351);
                 if(!primary.isEmpty())font.draw(sprites,primary,left+9,field.isEmpty()?351:335);
+                if(!passive.isEmpty())font.draw(sprites,passive,left+9,351-actionRows);
                 menu.marker(sprites,renderWidth/2f-4,HEIGHT/2f-4);
                 if(!frame.interactPrompt().isBlank())
                     drawHudTooltip(frame.interactPrompt(),HEIGHT/2f-39);

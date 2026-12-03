@@ -10,7 +10,7 @@ Faction, character appearance and mechanical class are distinct. Each class belo
 | The Penitent | Confessor | Sanity and psychic repulsion | Existing Occultist ability ID 3 |
 | The Penitent | Flagellant | Pain-for-power risk and melee pressure | Concept only |
 | The Penitent | Votary | Group rites and ritual support | Concept only |
-| The Begotten | Harrower | Stalking, fear and prey isolation | Playable with Skitter. Remaining actions are in development. |
+| The Begotten | Harrower | Stalking, fear and prey isolation | Skitter and Scent of Fear are playable. The remaining active abilities are in development. |
 | The Begotten | Devourer | Durability, feeding and brutal assault | Concept only |
 | The Begotten | Mourner | Dread fields and corrupted ground | Concept only |
 
@@ -21,6 +21,8 @@ The launcher shows three classes for the chosen faction. Unimplemented roles are
 Harrower selection travels as a named role and requires an authenticated Begotten account. The host supplies the canonical appearance and saves the explicit selection and remaining cooldown. Existing accounts keep their original classes. Use the same host acknowledgment and faction eligibility rules when implementing the remaining roster. Verify both the new and legacy client paths.
 
 Skitter follows the host's ground collision and stops at walls, blocked openings and stairs. The selected Begotten bodies have distinct player and Lost enemy render identities. Test final locomotion, PvP silhouette recognition, audio cues and faction spawning through the shipped client.
+
+Scent of Fear gives a Harrower one view-relative direction to the closest eligible hostile below 30 sanity within 14 m. The host samples every two seconds and checks floors and solid cover. The cue carries a direction only and appears on compatible clients after host acknowledgment.
 
 ## Acceptance
 

@@ -42,7 +42,7 @@ public final class LanServer implements AutoCloseable {
         LanOutbox outbound;
         Thread connectionWorker;
         boolean authenticated;
-        volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
+        volatile boolean cityFloors,actorStyle,actorMotion,actorRole,fearScent;
         long lastSkitter;
         int commands;
         long commandWindow=System.nanoTime();
@@ -128,6 +128,15 @@ public final class LanServer implements AutoCloseable {
             throw failure;
         }
     }
+    private long lastFearScentSampleNanos = System.nanoTime();
+
+    private boolean fearScentSampleDue() {
+        long now = System.nanoTime();
+        if (now - lastFearScentSampleNanos < TimeUnit.MILLISECONDS.toNanos(FearScent.SAMPLE_MS)) return false;
+        lastFearScentSampleNanos = now;
+        return true;
+    }
+
     private void startHostTasks(){
         if(dataDirectory!=null){
             saves.scheduleWithFixedDelay(()->{
@@ -146,10 +155,15 @@ public final class LanServer implements AutoCloseable {
                         match.world.spawns[0][1],0,1);
                 }
                 if(match.time()%2000==0)broadcast(weatherPacket(),-1);
+                boolean sampleFearScent = fearScentSampleDue();
                 for(Peer p:connections.values()){
                     ArenaSystems.Player self=match.player(p.id);
                     if(self!=null){
                         p.send(selfPacket(self,p.cityFloors));
+                        if (sampleFearScent && p.fearScent && match.selectedRoleId(p.id) != null) {
+                            FearScent scent = match.fearScent(p.id);
+                            p.send("FEAR_SCENT|" + (scent == null ? "NONE" : scent.name()));
+                        }
                         // Hunger, hydration and life-streak XP change over time,
                         // even with no new player command. Keep UI status live.
                         if(match.time()%2000==0)p.send(progressionPacket(self));
@@ -749,6 +763,12 @@ public final class LanServer implements AutoCloseable {
                             if(changed&&dataDirectory!=null)saveAll();
                             roleStateTo(peer);
                             peer.send("ROLE_RESULT|"+s[1]+"|"+(accepted?"OK":"DENIED"));
+                        }
+                        case "FEAR_SCENT_CAP" -> {
+                            if (!peer.actorRole || !peer.authenticated || peer.fearScent
+                                || !line.equals("FEAR_SCENT_CAP|1")) continue;
+                            peer.send("FEAR_SCENT_CAP|1");
+                            peer.fearScent = true;
                         }
                         case "SKITTER" -> {
                             if(!peer.actorRole||!peer.authenticated||s.length!=2)continue;

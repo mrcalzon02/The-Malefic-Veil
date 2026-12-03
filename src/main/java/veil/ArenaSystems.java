@@ -411,6 +411,39 @@ public final class ArenaSystems {
     public synchronized long skitterCooldownMs(int id){
         return remaining(selectedRole(players.get(id)));
     }
+    /** One coarse direction to the closest eligible hostile, using the authoritative floor and cover. */
+    synchronized FearScent fearScent(int id) {
+        Player source = players.get(id);
+        if (selectedRole(source) == null || source.dead || !source.ready || source.stairId >= 0) return null;
+        Player nearest = null;
+        double nearestDistance = FearScent.RANGE;
+        List<Vehicles.State> cars = source.onGround() ? vehicles.states() : List.of();
+        for (Player target : players.values()) {
+            if (target == source || target.dead || !target.ready || target.sanity >= FearScent.SANITY_THRESHOLD
+                || target.floorLevel != source.floorLevel || target.stairId >= 0
+                || factions.allied(source.accountKey, target.accountKey)) continue;
+            double dx = target.x - source.x, dy = target.y - source.y;
+            double distance = Math.hypot(dx, dy);
+            if (!Double.isFinite(distance) || distance < .01 || distance > nearestDistance
+                || (distance == nearestDistance && nearest != null && target.id > nearest.id)
+                || !clearOnLevel(source.floorLevel, source.x, source.y, target.x, target.y)
+                || scentBlockedByVehicle(cars, source, dx, dy)) continue;
+            nearest = target;
+            nearestDistance = distance;
+        }
+        return nearest == null ? null : FearScent.direction(nearest.x - source.x, nearest.y - source.y);
+    }
+
+    private static boolean scentBlockedByVehicle(List<Vehicles.State> cars, Player source, double dx, double dy) {
+        for (var car : cars) {
+            if (car.hp() <= 0) continue;
+            double fraction = ((car.x() - source.x) * dx + (car.y() - source.y) * dy) / (dx * dx + dy * dy);
+            if (fraction > 0 && fraction < 1 && Math.hypot(car.x() - source.x - fraction * dx,
+                    car.y() - source.y - fraction * dy) < .90) return true;
+        }
+        return false;
+    }
+
     public static double clamp(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
     public static double opacity(double visibility){return clamp(visibility,0,1);}
     public static double transparencyPercent(double visibility){return (1-opacity(visibility))*100.0;}

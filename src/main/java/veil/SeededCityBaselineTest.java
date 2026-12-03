@@ -27,7 +27,7 @@ public final class SeededCityBaselineTest {
     private static final double STAIR_START = -.375;
     private static final double LANDING = .31;
 
-    private record Point(double x, double y) {}
+    record Point(double x, double y) {}
     private record Bay(int x, int y, int level) {}
     private record Flight(double x, double y, double heading, double elevation) {}
     private record Route(CityTraversal.Stair stair, List<Point> ground) {}
@@ -181,7 +181,7 @@ public final class SeededCityBaselineTest {
     }
 
     /** Find a player-width route in an adjacent road strip and the actual lot interior. */
-    private static List<Point> groundRoute(ArenaSystems host, CityTraversal.Stair stair, CityLayout.Entrance door) {
+    static List<Point> groundRoute(ArenaSystems host, CityTraversal.Stair stair, CityLayout.Entrance door) {
         int side = door.side().ordinal(), cell = CityLayout.CELL;
         int x0 = stair.plot().x() * cell - 1, y0 = stair.plot().y() * cell - 1;
         int columns = (int)((stair.plot().right() * cell + 1 - x0) / STEP) + 1;

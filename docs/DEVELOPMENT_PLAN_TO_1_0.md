@@ -22,6 +22,7 @@ Baseline reviewed December 3, 2026, Anchorage time. This is the active execution
 - Native editor review found vertically stretched concrete on both pilot stairs. Meter-scale UV projection corrected the side faces while preserving dimensions and usable route clearance. The gallery includes the corrected frames and the prior rejected study. [City section gallery](asset-gallery/city-sections.md)
 - Added a bounded review manifest that binds a named world and exact shop or warehouse plot to an editor revision and a deterministic host-derived scene recipe. Tests reject the wrong world or plot, stale revisions and a blocked entrance. The manifest validates seeded geometry and an authoritative stair round trip.
 - The named-world editor now exports a local plot review ZIP with the exact saved geometry bytes and the matching seeded plot manifest. Tests cover unsaved edits, stale selections and tampering.
+- Two real authenticated LAN clients climbed the same seeded freight-terminal stair, observed each other on the stair and upper floor, and confirmed same-floor damage upstairs. A ground-to-upper shot was blocked, and restart returned a saved upper-floor player to the last supported ground point.
 - Host activation, translating accepted editor edits into the authoritative plot recipe, client revision negotiation, and clean installed two-client acceptance remain open. The editor templates need a plot-specific fit before the host can use them to replace existing seeded shells.
 
 ## Where development stands

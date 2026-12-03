@@ -41,7 +41,7 @@ public final class LanServer implements AutoCloseable {
         PrintWriter out;
         LanOutbox outbound;
         Thread connectionWorker;
-        boolean authenticated;
+        volatile boolean authenticated;
         volatile boolean cityFloors,actorStyle,actorMotion,actorRole,fearScent,listeningHorror;
         long lastSkitter,lastListeningHorror;
         int commands;
@@ -153,7 +153,7 @@ public final class LanServer implements AutoCloseable {
                 loot.expire(System.currentTimeMillis());
                 ai.advance(100);
                 synchronized(weather){
-                    weather.tick(.1,match.world.spawns[0][0],
+                    if(running)weather.tick(.1,match.world.spawns[0][0],
                         match.world.spawns[0][1],0,1);
                 }
                 if(match.time()%2000==0)broadcast(weatherPacket(),-1);
@@ -502,6 +502,7 @@ public final class LanServer implements AutoCloseable {
             broadcastPlayer(actor);
             String line;
             while((line=hbnet.Lines.read(in,4096))!=null){
+                if(peer.outbound.finishing())continue;
                 if(line.length()>256)break;
                 long nowNanos=System.nanoTime();
                 if(nowNanos-peer.commandWindow>1_000_000_000L){
@@ -1146,7 +1147,10 @@ public final class LanServer implements AutoCloseable {
         Peer p=connections.get(id);
         if(p==null)return false;
         audit("kick id="+id);
-        try{p.socket.close();}catch(IOException ignored){}
+        if(p.authenticated){
+            p.outbound.finish(HostDisconnect.KICKED);
+            p.outbound.awaitTerminal(LanOutbox.terminalDeadline());
+        }else p.outbound.close();
         return true;
     }
     public boolean ban(String account)throws IOException{
@@ -1182,13 +1186,20 @@ public final class LanServer implements AutoCloseable {
     @Override public synchronized void close()throws IOException{
         if(!running)return;
         running=false;
+        ticks.shutdown();
         try(openingHostLease){
             IOException listenerFailure=null;
             try{listener.close();}catch(IOException failure){listenerFailure=failure;}
             try{
-                for(Peer p:connections.values())try{p.socket.close();}catch(IOException ignored){}
+                var peers=List.copyOf(connections.values());
+                long deadline=LanOutbox.terminalDeadline();
+                for(Peer p:peers){
+                    if(p.authenticated)p.outbound.finish(HostDisconnect.SHUTDOWN);
+                    else p.outbound.close();
+                }
+                for(Peer p:peers)if(p.outbound.finishing())p.outbound.awaitTerminal(deadline);
                 for(Socket s:transports)try{s.close();}catch(IOException ignored){}
-                ticks.shutdownNow();saves.shutdownNow();workers.shutdownNow();
+                saves.shutdownNow();workers.shutdownNow();
                 synchronized(weather){weather.close();}
                 if(dataDirectory!=null){
                     writeSaveFiles();

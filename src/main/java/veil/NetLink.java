@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Thin async LAN wire client; never modifies Swing components on socket reader. */
 public final class NetLink implements AutoCloseable {
     private static final int HOST_READ_TIMEOUT_MS = 10_000;
+    private volatile HostDisconnect hostDisconnect;
     public static final class Remote {
         public volatile double x,y,angle,opacity;
         public volatile int hp,classId;
@@ -672,6 +673,13 @@ public final class NetLink implements AutoCloseable {
                                 if(s.length==2)accountKey=s[1];
                             }
                             case "AUTH_DENIED" -> {connected=false;}
+                            case "SESSION_END" -> {
+                                var reason=HostDisconnect.read(line);
+                                if(reason!=null){
+                                    hostDisconnect=reason;
+                                    return;
+                                }
+                            }
                             case "PONG" -> {
                                 if(s.length==2){
                                     long nonce=Long.parseLong(s[1]);
@@ -785,6 +793,10 @@ public final class NetLink implements AutoCloseable {
     public String accountKey(){return accountKey;}
     public int[] spawnScores(){return spawnScores.clone();}
     public boolean connected(){return connected;}
+    public String disconnectTitle(){
+        var reason=hostDisconnect;
+        return reason==null?"HOST CONNECTION LOST":reason.title();
+    }
     public long roundTripMs(){return roundTripMs;}
     private synchronized void send(String s){
         if(!connected)return;

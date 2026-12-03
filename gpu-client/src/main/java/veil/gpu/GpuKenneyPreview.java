@@ -933,7 +933,7 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
     }
     private void drawLiveHud(MaleficVeil.GpuFrame frame){
         boolean driving=frame.driverEye()!=null;
-        boolean panelOpen=frame.inventory()||frame.skills()||frame.arsenalMenu()||
+        boolean panelOpen=!frame.connected()||frame.inventory()||frame.skills()||frame.arsenalMenu()||
             frame.map()||frame.continent()||frame.dead();
         if(!frame.arsenalMenu()){
             menu.panel(sprites,8,336,163,56);
@@ -977,12 +977,9 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
                     drawHudTooltip(frame.interactPrompt(),HEIGHT/2f-39);
             }
         }
-        if(!frame.notice().isBlank())drawHudTooltip(frame.notice(),HEIGHT-93);
-        if(!frame.connected()){
-            menu.frame(sprites,178,HEIGHT/2f+13,285,39);
-            font.draw(sprites,"HOST CONNECTION LOST",194,HEIGHT/2f+38);
-        }
-        if(frame.dead()){
+        if(!frame.connected())drawHudTooltip(gameplay.gpuDisconnectTitle(),HEIGHT/2f+13);
+        else if(!frame.notice().isBlank())drawHudTooltip(frame.notice(),HEIGHT-93);
+        if(frame.dead()&&frame.connected()){
             menu.frame(sprites,90,HEIGHT/2f-36,460,87);
             font.draw(sprites,"YOU HAVE FALLEN",118,HEIGHT/2f+20);
             font.draw(sprites,"1/2/3 RESPAWN  ENTER DEPLOY",115,HEIGHT/2f-7);

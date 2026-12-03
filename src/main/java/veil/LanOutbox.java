@@ -17,10 +17,12 @@ final class LanOutbox implements AutoCloseable {
     private static final int MAX_PENDING = 1024;
     private static final int MAX_LINE = 16384;
     private static final int RELIABLE_WAIT_SECONDS = 4;
+    private static final int TERMINAL_GRACE_MS = 500;
     private final ArrayBlockingQueue<String> pending = new ArrayBlockingQueue<>(MAX_PENDING);
     private final Socket socket;
     private final Thread writer;
     private volatile boolean closed;
+    private volatile String terminalFrame;
 
     LanOutbox(PrintWriter out, Socket socket) {
         this.socket = socket;
@@ -28,8 +30,9 @@ final class LanOutbox implements AutoCloseable {
             try {
                 while (!closed) {
                     String message = pending.take();
-                    out.println(message);
-                    if (out.checkError()) break;
+                    String terminal = terminalFrame;
+                    out.println(terminal == null ? message : terminal);
+                    if (out.checkError() || terminal != null) break;
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -47,14 +50,40 @@ final class LanOutbox implements AutoCloseable {
     /** Backpressure for one peer's initial snapshot and direct command replies. */
     boolean sendReliable(String message) { return enqueue(message, true); }
 
+    /** Schedule one final notice on the same writer as every other frame. */
+    synchronized void finish(HostDisconnect reason) {
+        if (closed || finishing()) return;
+        terminalFrame = reason.frame();
+        // A kicked player must close promptly even with a snapshot backlog.
+        pending.clear();
+        pending.offer(terminalFrame);
+    }
+
+    boolean finishing() { return terminalFrame != null; }
+
+    static long terminalDeadline() {
+        return System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TERMINAL_GRACE_MS);
+    }
+
+    void awaitTerminal(long deadline) {
+        try {
+            long left = deadline - System.nanoTime();
+            if (left > 0) TimeUnit.NANOSECONDS.timedJoin(writer, left);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (writer.isAlive()) stop(true);
+        }
+    }
+
     private boolean enqueue(String message, boolean reliable) {
-        if (closed) return false;
+        if (closed || finishing()) return false;
         if (message == null || message.length() > MAX_LINE) { close(); return false; }
         try {
             boolean queued = reliable
                 ? pending.offer(message, RELIABLE_WAIT_SECONDS, TimeUnit.SECONDS)
                 : pending.offer(message);
-            if (!queued) close();
+            if (!queued && !finishing()) close();
             return queued;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -63,10 +92,16 @@ final class LanOutbox implements AutoCloseable {
         }
     }
 
-    @Override public void close() {
-        if (closed) return;
-        closed = true;
+    private void stop(boolean abort) {
+        synchronized (this) {
+            if (closed && !abort) return;
+            closed = true;
+        }
         writer.interrupt();
+        // Abortive SSL close avoids waiting for the stalled writer's record lock.
+        if (abort) try { socket.setSoLinger(true, 0); } catch (IOException ignored) { }
         try { socket.close(); } catch (IOException ignored) { }
     }
+
+    @Override public void close() { stop(false); }
 }

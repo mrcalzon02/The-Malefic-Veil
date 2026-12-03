@@ -56,6 +56,39 @@ public final class LanOutboxTest {
             for (int i = 0; i < 2048; i++) out.send("TICK|" + i);
             check(socket.isClosed(), "Non-draining tick output must fail closed");
         } finally { release.countDown(); }
-        System.out.println("PASS LanOutboxTest: 1536 ordered snapshot frames, bounded tick overflow disconnect");
+        SlowWriter notice = new SlowWriter();
+        try (Socket socket = new Socket();
+             LanOutbox out = new LanOutbox(new PrintWriter(notice, true), socket)) {
+            out.finish(HostDisconnect.KICKED);
+            out.finish(HostDisconnect.SHUTDOWN);
+            out.awaitTerminal(LanOutbox.terminalDeadline());
+            check(notice.snapshot().strip().equals("SESSION_END|1|KICKED"),
+                "Exactly one notice must be flushed by the normal writer");
+            check(socket.isClosed(), "Terminal notice must finish the socket");
+        }
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch unblock = new CountDownLatch(1);
+        Writer stalled = new Writer() {
+            @Override public void write(char[] chars, int off, int len) {
+                writing.countDown();
+                while (unblock.getCount()!=0) {
+                    try { unblock.await(); }
+                    catch (InterruptedException ignored) { /* simulate a stuck output stream */ }
+                }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        try (Socket socket = new Socket();
+             LanOutbox out = new LanOutbox(new PrintWriter(stalled, true), socket)) {
+            out.send("SELF");
+            check(writing.await(2, TimeUnit.SECONDS), "Stalled writer did not start");
+            long start=System.nanoTime();
+            out.finish(HostDisconnect.SHUTDOWN);
+            out.awaitTerminal(LanOutbox.terminalDeadline());
+            check(socket.isClosed() && System.nanoTime()-start<TimeUnit.SECONDS.toNanos(2),
+                "A stalled writer held up moderator shutdown");
+        } finally { unblock.countDown(); }
+        System.out.println("PASS LanOutboxTest: 1536 FIFO frames, overflow, first terminal reason and deadline");
     }
 }

@@ -609,6 +609,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             "FACTION "+net.faction()+"  CREW "+net.crew()+"  ROLE "+net.crewRole();
     }
     public boolean gpuHasNetworkCrew(){return net!=null;}
+    public String gpuDisconnectTitle(){return net==null?"":net.disconnectTitle();}
     public void gpuCrewAction(String action,String argument){
         if(net==null)throw new IllegalStateException("No connected multiplayer host");
         String input=argument==null?"":argument.strip();
@@ -2262,12 +2263,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(net!=null&&!net.connected()){
             g.setColor(new Color(0,0,0,220));g.fillRect(0,h/3,w,h/3);
             g.setColor(new Color(255,126,126));g.setFont(new Font(Font.MONOSPACED,Font.BOLD,23));
-            g.drawString("HOST CONNECTION LOST",Math.max(15,w/2-170),h/2);
+            g.drawString(net.disconnectTitle(),Math.max(15,w/2-170),h/2);
             g.setFont(new Font(Font.MONOSPACED,Font.PLAIN,14));
             g.drawString("This match is no longer synchronized. Close to reconnect.",
                 Math.max(15,w/2-235),h/2+27);
         }
-        if(dead){
+        if(dead&&(net==null||net.connected())){
             int panelWidth=Math.min(590,w-30),left=(w-panelWidth)/2,top=Math.max(46,(h-282)/2);
             g.setColor(new Color(10,12,19,238));g.fillRoundRect(left,top,panelWidth,282,14,14);
             g.setColor(new Color(238,114,128));g.setFont(new Font(Font.MONOSPACED,Font.BOLD,24));
@@ -2294,7 +2295,6 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             }
             g.setColor(Color.WHITE);g.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
             g.drawString("1–3 SELECT  /  CLICK ROW  /  ENTER DEPLOY",left+20,top+258);
-            if(net!=null&&!net.connected())g.drawString("CONNECTION LOST — RECONNECT REQUIRED",left+20,top+275);
         }
         g.dispose();
     }

@@ -13,6 +13,7 @@ public final class ContinentPopulation {
     public record PlayerSpawn(int id,int x,int y,char city,SpawnKind kind) {}
     public record NpcSpawn(int id,int x,int y,EncounterKind kind,int groupSize) {}
     public record BuildCheck(boolean allowed,String reason) {}
+    private static final int CITY_SPAWN_GAP=5;
     private final ContinentLayout world;
     private final List<PlayerSpawn> players=new ArrayList<>();
     private final List<NpcSpawn> npcs=new ArrayList<>();
@@ -49,13 +50,11 @@ public final class ContinentPopulation {
                 return r!=0?r:Integer.compare(a[0]*ContinentLayout.SIZE+a[1],
                     b[0]*ContinentLayout.SIZE+b[1]);
             });
-            int added=0;
-            for(int[] site:options){
-                if(!farEnough(site[0],site[1],5))continue;
+            options.removeIf(site -> !farEnough(site[0],site[1],CITY_SPAWN_GAP));
+            List<int[]> selected=citySpawnTriple(options);
+            if(selected.isEmpty())throw new IllegalStateException("Insufficient city spawn routes: "+city.id());
+            for(int[] site:selected)
                 players.add(new PlayerSpawn(players.size(),site[0],site[1],city.id(),SpawnKind.CITY));
-                if(++added==3)break;
-            }
-            if(added<3)throw new IllegalStateException("Insufficient city spawn routes: "+city.id());
         }
         // Scattered wilderness rally points on buildable ground near, not over, highways.
         List<int[]> wild=new ArrayList<>();
@@ -77,6 +76,27 @@ public final class ContinentPopulation {
             if(players.size()>=35)break;
         }
         if(players.size()<25)throw new IllegalStateException("Too few continental player rally points");
+    }
+    private static List<int[]> citySpawnTriple(List<int[]> options){
+        // Keep the earlier ranked picks when they admit a complete set. Narrow
+        // road layouts can need a different first or second pick to fit all three.
+        for(int i=0;i<options.size()-2;i++){
+            int[] first=options.get(i);
+            for(int j=i+1;j<options.size()-1;j++){
+                int[] second=options.get(j);
+                if(!citySpawnSeparated(first,second))continue;
+                for(int k=j+1;k<options.size();k++){
+                    int[] third=options.get(k);
+                    if(citySpawnSeparated(first,third)&&citySpawnSeparated(second,third))
+                        return List.of(first,second,third);
+                }
+            }
+        }
+        return List.of();
+    }
+    private static boolean citySpawnSeparated(int[] first,int[] second){
+        int dx=first[0]-second[0],dy=first[1]-second[1];
+        return dx*dx+dy*dy>=CITY_SPAWN_GAP*CITY_SPAWN_GAP;
     }
     private void createNpcs(){
         for(int x=3;x<ContinentLayout.SIZE-3;x++)for(int y=3;y<ContinentLayout.SIZE-3;y++){

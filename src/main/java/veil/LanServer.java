@@ -445,6 +445,7 @@ public final class LanServer implements AutoCloseable {
             socket.setSoTimeout(30000);
             if(secureTransport==null&&!hbnet.Hbnet.trustedLan(socket.getInetAddress()))return;
             String signer=secureTransport==null?null:secureTransport.admit(socket,"malefic-veil");
+            socket.setSoTimeout(30000); // TLS admission uses a shorter handshake deadline.
             String transportAccount=signer==null?null:"acct_"+signer;
             if(transportAccount!=null&&moderation!=null&&!moderation.permitted(transportAccount))return;
             verifyCityScene(socket,in,out);

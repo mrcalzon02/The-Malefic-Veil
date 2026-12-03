@@ -6,7 +6,7 @@ import java.util.*;
 public final class ContinentPopulationTest {
     private static void check(boolean yes,String msg){if(!yes)throw new AssertionError(msg);}
     public static void main(String[] args) {
-        for(long seed:new long[]{1,12,42,20261020L}){
+        for(long seed:new long[]{1,12,42,200085L,20261020L}){
             ContinentLayout layout=ContinentLayout.generate(seed);
             ContinentPopulation a=new ContinentPopulation(layout);
             ContinentPopulation b=new ContinentPopulation(layout);
@@ -14,6 +14,13 @@ public final class ContinentPopulationTest {
             check(a.npcSpawns().equals(b.npcSpawns()),"npc sites must be deterministic seed "+seed);
             check(a.playerSpawns().size()>=25,"seven cities plus wilderness sites "+seed);
             check(!a.npcSpawns().isEmpty(),"population must include NPC sites "+seed);
+            var citySpawns=a.playerSpawns().stream().filter(site->site.kind()==ContinentPopulation.SpawnKind.CITY).toList();
+            for(int i=0;i<citySpawns.size();i++)for(int j=i+1;j<citySpawns.size();j++){
+                var first=citySpawns.get(i);
+                var second=citySpawns.get(j);
+                check(Math.hypot(first.x()-second.x(),first.y()-second.y())>=5,
+                    "city spawns must retain minimum separation at seed "+seed);
+            }
             for(ContinentLayout.City city:layout.cities()){
                 long count=a.playerSpawns().stream().filter(site->site.city()==city.id()).count();
                 check(count==3,"each city has three selectable player spawns "+city.id());
@@ -56,6 +63,6 @@ public final class ContinentPopulationTest {
             check(!a.reviewConstruction(-1,0,1,1,0,false).allowed(),"out of bounds forbidden");
             check(!a.reviewConstruction(5,5,99,2,0,false).allowed(),"giant invalid footprints rejected");
         }
-        System.out.println("PASS ContinentPopulationTest: four seeds, all city cells immutable, wilderness building permitted");
+        System.out.println("PASS ContinentPopulationTest: five seeds, separated road spawns, immutability and wilderness building");
     }
 }

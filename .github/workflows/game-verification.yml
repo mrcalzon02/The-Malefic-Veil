@@ -87,6 +87,9 @@ jobs:
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest
+      - name: Detect a silent host and recover the same signed account after restart
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.HostSilenceRejoinTest
       - name: Host-owned LAN weather and late-join synchronization
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.WeatherLanTest

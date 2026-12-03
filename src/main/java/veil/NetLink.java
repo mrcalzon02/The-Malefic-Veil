@@ -7,6 +7,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 /** Thin async LAN wire client; never modifies Swing components on socket reader. */
 public final class NetLink implements AutoCloseable {
+    private static final int HOST_READ_TIMEOUT_MS = 10_000;
     public static final class Remote {
         public volatile double x,y,angle,opacity;
         public volatile int hp,classId;
@@ -217,7 +218,7 @@ public final class NetLink implements AutoCloseable {
             if(legacy)writer.println("AUTH|"+(localWorld==null?
                 PlayerIdentity.forServer(host,port):PlayerIdentity.forLocalWorld(localWorld)));
             if(writer.checkError())throw hbnet.Hbnet.failure();
-            socket.setSoTimeout(0);
+            socket.setSoTimeout(HOST_READ_TIMEOUT_MS);
             return new Greeting(reader,writer,id,seed,layout,scene,verifiedWorld);
         }catch(IOException|RuntimeException failed){try{socket.close();}catch(IOException ignored){}throw hbnet.Hbnet.failure();}
     }
@@ -653,7 +654,7 @@ public final class NetLink implements AutoCloseable {
                     }catch(NumberFormatException ignored){}
                 }
             }catch(IOException ignored){}
-            finally{connected=false;}
+            finally{try{close();}catch(IOException ignored){}}
         },"Veil-LAN-reader");
         t.setDaemon(true);t.start();
     }

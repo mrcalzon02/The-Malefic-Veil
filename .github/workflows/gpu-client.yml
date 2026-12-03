@@ -152,6 +152,10 @@ jobs:
           $app = Join-Path $env:RUNNER_TEMP 'malefic-role-test'
           $profile = Join-Path $app 'profile'
           New-Item -ItemType Directory -Path $profile -Force | Out-Null
+          python tools/release_assets.py stage --package $app
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the locked desktop assets' }
+          New-Item -ItemType Directory -Path (Join-Path $app 'lib') -Force | Out-Null
+          Copy-Item 'lib/shared-psx-weather-java17-v1.jar' -Destination (Join-Path $app 'lib')
           New-Item -ItemType Directory -Path 'build/test-visuals' -Force | Out-Null
           $receipt = Join-Path (Get-Location).Path 'build/test-visuals/role-revive.log'
           Push-Location $app

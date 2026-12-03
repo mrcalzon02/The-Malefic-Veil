@@ -108,7 +108,7 @@ public final class DedicatedHostWaterPersistenceTest {
         }
     }
     public static void main(String[] args)throws Exception{
-        long seed=92233L;
+        long seed=200085L; // City F has one valid three-spawn road arrangement.
         Path directory=Files.createTempDirectory("malefic-host-authored-water-");
         Path waterFile=directory.resolve("city-A.water");
         try{

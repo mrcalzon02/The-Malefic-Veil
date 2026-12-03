@@ -4,12 +4,33 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Parse and rank *published* GitHub Releases, including prereleases. */
 final class ReleaseCatalog {
     private ReleaseCatalog() {}
     record Release(String tag, Instant published, Map<String,URI> assets) {
         URI asset(String name) { return assets.get(name); }
+    }
+    record StableVersion(int major,int minor,int patch) implements Comparable<StableVersion> {
+        static final String NUMBER="(?:0|[1-9][0-9]{0,8})";
+        static final String FORMAT=NUMBER+"\\."+NUMBER+"\\."+NUMBER;
+        private static final Pattern VERSION=Pattern.compile(FORMAT);
+        private static final Comparator<StableVersion> ORDER=Comparator
+            .comparingInt(StableVersion::major).thenComparingInt(StableVersion::minor)
+            .thenComparingInt(StableVersion::patch);
+
+        static StableVersion parse(String value) {
+            if(!VERSION.matcher(value).matches())return null;
+            String[] parts=value.split("\\.");
+            return new StableVersion(Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),
+                Integer.parseInt(parts[2]));
+        }
+        static StableVersion fromTag(String tag) {
+            return tag.startsWith("v")?parse(tag.substring(1)):null;
+        }
+        @Override public int compareTo(StableVersion other) {return ORDER.compare(this,other);}
+        @Override public String toString() {return major+"."+minor+"."+patch;}
     }
     private static final class Json {
         final String input; int at;
@@ -91,13 +112,22 @@ final class ReleaseCatalog {
         return list.size();
     }
     static List<Release> parse(String json)throws IOException {
+        return parse(json,false);
+    }
+    static List<Release> parseStable(String json)throws IOException {
+        return parse(json,true);
+    }
+    private static List<Release> parse(String json,boolean stable)throws IOException {
         Object data=new Json(json).parse();
         if(!(data instanceof List<?> list))throw new IOException("GitHub releases response not an array");
         List<Release> releases=new ArrayList<>();
         for(Object object:list) {
             if(!(object instanceof Map<?,?> r)||Boolean.TRUE.equals(r.get("draft")))continue;
-            if(!(r.get("tag_name") instanceof String tag)||
-                !tag.matches("dev-[a-f0-9]{12}"))continue;
+            if(!(r.get("tag_name") instanceof String tag))continue;
+            if(stable) {
+                if(!Boolean.FALSE.equals(r.get("draft"))||
+                    !Boolean.FALSE.equals(r.get("prerelease"))||StableVersion.fromTag(tag)==null)continue;
+            }else if(!tag.matches("dev-[a-f0-9]{12}"))continue;
             if(!(r.get("published_at") instanceof String date))continue;
             Instant published;
             try {published=Instant.parse(date);}catch(RuntimeException invalid){continue;}
@@ -111,12 +141,17 @@ final class ReleaseCatalog {
                 if(!name.matches("[A-Za-z0-9._-]{1,120}"))continue;
                 assets.put(name,URI.create(url));
             }
-            if(assets.containsKey("update.properties"))releases.add(new Release(tag,published,assets));
+            if(stable||assets.containsKey("update.properties"))
+                releases.add(new Release(tag,published,assets));
         }
         return releases;
     }
     static Release newest(Collection<Release> releases) {
         return releases.stream().max(Comparator.comparing(Release::published)
             .thenComparing(Release::tag)).orElse(null);
+    }
+    static Release newestStable(Collection<Release> releases) {
+        return releases.stream()
+            .max(Comparator.comparing(r->StableVersion.fromTag(r.tag()))).orElse(null);
     }
 }

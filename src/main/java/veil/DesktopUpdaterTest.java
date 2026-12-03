@@ -4,6 +4,8 @@ import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.*;
@@ -53,6 +55,62 @@ public final class DesktopUpdaterTest {
         }
         DesktopUpdater.recover(root);
         yes(!Files.exists(stage),"Abandoned staging directory remained after the lock was released");
+    }
+    private static void verifyStableUpdate(Path root,String previous,String next)throws Exception{
+        Path marker=root.resolve("version.txt"),trust=root.resolve("stable-release.pub");
+        String current="stable=1.0.0\ncommit="+previous;
+        String target="stable=1.0.1\ncommit="+next;
+        Files.writeString(marker,current);
+        DesktopUpdater.Download noNetwork=(url,cap)->{throw new AssertionError("Stable preflight contacted "+url);};
+        try{
+            DesktopUpdater.update(root,"--check",false,noNetwork);
+            throw new AssertionError("Stable marker without trust anchor accepted");
+        }catch(IOException rejected){yes(rejected.getMessage().contains("trust anchor"),rejected.getMessage());}
+        var key=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        Files.write(trust,key.getPublic().getEncoded());
+        Files.writeString(marker,previous);
+        try{
+            DesktopUpdater.update(root,"--check",false,noNetwork);
+            throw new AssertionError("Incomplete stable setup fell back to the development feed");
+        }catch(IOException rejected){yes(rejected.getMessage().contains("stable install version"),rejected.getMessage());}
+        Files.writeString(marker,current);
+        String archive="MaleficVeil-1.0.1.zip";
+        byte[] payload=zip(Map.of("MaleficVeil.jar","stable game","version.txt",target,
+            "updater.jar","stable updater","assets/game/version.txt","stable assets",
+            "lib/shared-psx-weather-java17-v1.jar","stable weather"));
+        byte[] manifest=("channel=stable\nversion=1.0.1\ntag=v1.0.1\ncommit="+next+
+            "\narchive="+archive+"\nsha256="+DesktopUpdater.sha256(payload)+"\n").getBytes(StandardCharsets.US_ASCII);
+        var signer=Signature.getInstance("Ed25519");
+        signer.initSign(key.getPrivate());
+        signer.update(manifest);
+        byte[] signature=signer.sign();
+        String base="https://github.com/mrcalzon02/The-Malefic-Veil/releases/download/v1.0.1/";
+        byte[] catalog=("""
+            [{"tag_name":"v1.0.1","published_at":"2026-12-03T00:00:00Z","draft":false,"prerelease":false,"assets":[
+              {"name":"update.properties","browser_download_url":"%supdate.properties"},
+              {"name":"update.properties.sig","browser_download_url":"%supdate.properties.sig"},
+              {"name":"%s","browser_download_url":"%s%s"}]}]
+            """).formatted(base,base,archive,base,archive).getBytes(StandardCharsets.UTF_8);
+        Map<String,byte[]> assets=Map.of(base+"update.properties",manifest,base+"update.properties.sig",signature,
+            base+archive,payload,"https://api.github.com/repos/mrcalzon02/The-Malefic-Veil/releases?per_page=100&page=1",catalog);
+        DesktopUpdater.Download feed=(url,cap)->Objects.requireNonNull(assets.get(url.toString()));
+        manifest[0]^=1;
+        try{
+            DesktopUpdater.update(root,"--install",false,feed);
+            throw new AssertionError("Invalid stable update signature accepted");
+        }catch(IOException rejected){yes(rejected.getMessage().contains("signature mismatch"),rejected.getMessage());}
+        yes(DesktopUpdater.installed(root).equals(current),"Failed signature changed the installed version");
+        manifest[0]^=1;
+        DesktopUpdater.update(root,"--install",false,feed);
+        yes(DesktopUpdater.installed(root).equals(target),"Signed stable update did not install");
+        yes(Files.readString(root.resolve("MaleficVeil.jar")).equals("stable game"),"Signed game payload was lost");
+        yes(Arrays.equals(Files.readAllBytes(trust),key.getPublic().getEncoded()),"Stable trust anchor was replaced");
+        yes(Files.readString(root.resolve("worlds/settlement/save.dat")).equals("my pre-1.0 save"),
+            "Stable update changed the save");
+        DesktopUpdater.update(root,"--install",false,(url,cap)->{
+            yes(url.getHost().equals("api.github.com"),"Installed stable version downloaded an equal release");
+            return catalog;
+        });
     }
     public static void main(String[] args)throws Exception{
         Path root=Files.createTempDirectory("malefic-updater-test-");
@@ -135,6 +193,7 @@ public final class DesktopUpdaterTest {
                 .equals("my pre-1.0 save"),"Recovery damaged saved world");
             yes(!Files.exists(root.resolve(".update-state")),"Journal not cleared");
             verifyExclusiveLauncher(root);
+            verifyStableUpdate(root,previous,next);
             System.out.println("PASS DesktopUpdaterTest");
         }finally{delete(root);}
     }

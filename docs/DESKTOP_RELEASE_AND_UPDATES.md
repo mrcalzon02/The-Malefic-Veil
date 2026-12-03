@@ -24,6 +24,25 @@ The launcher can use the recorded backup updater during recovery if the managed 
 
 **Unfinished for production:** independent code signing / publisher trust (GitHub SHA-256 is an integrity check, not independent authenticity), full internet multiplayer security review, automatic save migrations and a complete hands-on Windows installer UI session test. For native setup deliveries, require the EXE asset and its published download verification in addition to the main release pipeline passing. Successful automated checks plus a downloaded GitHub Release prove release publication, not full production readiness.
 
+## Stable candidate packaging
+
+A stable package must include the current updater, a two-line `version.txt` with the stable version and source commit, and the release publisher's Ed25519 public key as X.509 SubjectPublicKeyInfo DER in `stable-release.pub` beside `updater.jar`. The stable version marker or the public key file selects stable mode. Missing or invalid stable configuration stops the update check before it connects. Packaging tests can also require stable mode with `--stable`.
+
+Use LF separators in `version.txt` and include the exact 40-character lowercase commit. For version `1.0.1`, the file starts with `stable=1.0.1` and the second line starts with `commit=`. Include the same version file in `MaleficVeil-1.0.1.zip`. Keep `stable-release.pub` outside the OTA archive.
+
+Publish stable update assets together on the corresponding published stable tag. The updater checks that `update.properties` binds the version, tag, commit, archive name and archive digest, then verifies `update.properties.sig` using the installed public key. Encode the metadata as ASCII with LF separators and a final LF. The signature is the raw 64-byte Ed25519 signature of those exact bytes. Replace the example commit and digest below with the release values.
+
+```properties
+channel=stable
+version=1.0.1
+tag=v1.0.1
+commit=<40 lowercase hexadecimal commit digits>
+archive=MaleficVeil-1.0.1.zip
+sha256=<64 lowercase hexadecimal archive SHA-256 digits>
+```
+
+Stable update verification has passed with generated test keys. The production release still requires an approved OTA public key and corresponding signing authority, Windows Authenticode for the exact launcher and setup, independent verification of the published files, and human release approval. Rotate the OTA trust anchor through an authenticated installer.
+
 ## Update ZIP compatibility — October 29, 2026
 
 The native/portable Windows icon `TheMaleficVeil.ico` is included in the desktop ZIP and Windows installer, **not** in `MaleficVeil-<commit>.zip` (the automatic updater payload). Existing pre-1.0 updater installations have a deliberately strict allowlist for only `MaleficVeil.jar`, `updater.jar`, `version.txt`, `assets/game/`, and `lib/shared-psx-weather-java17-v1.jar`. Including the ICO in the OTA archive made previously shipped updaters reject the entire release as `Unsafe update entry: TheMaleficVeil.ico`. Removing only that unmanaged file from the OTA archive preserves the old security boundary and allows older clients to update without requiring an impossible updater-first migration. The release workflow asserts the icon stays present in the desktop ZIP but absent from the internal update ZIP, and installs the published update as an end-to-end gate.

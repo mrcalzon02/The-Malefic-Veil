@@ -10,13 +10,17 @@ public final class ReleaseCatalogTest {
         if(!condition)throw new AssertionError(message);
     }
     private static String item(String tag,String date,boolean draft){
+        return item(tag,date,draft,true);
+    }
+    private static String item(String tag,String date,boolean draft,boolean prerelease){
         String base="https://github.com/mrcalzon02/The-Malefic-Veil/releases/download/"+tag+"/";
+        String release=tag.startsWith("dev-")?tag.substring(4):tag.substring(1);
         return "{\"tag_name\":\""+tag+"\",\"draft\":"+draft+
-            ",\"prerelease\":true,\"published_at\":\""+date+"\",\"body\":\"test {nested} \\\", text\", "+
+            ",\"prerelease\":"+prerelease+",\"published_at\":\""+date+"\",\"body\":\"test {nested} \\\", text\", "+
             "\"assets\":[{\"name\":\"update.properties\",\"browser_download_url\":\""+
-            base+"update.properties\"},{\"name\":\"MaleficVeil-"+tag.substring(4)+
+            base+"update.properties\"},{\"name\":\"MaleficVeil-"+release+
             ".zip\",\"browser_download_url\":\""+base+
-            "MaleficVeil-"+tag.substring(4)+".zip\"}]}";
+            "MaleficVeil-"+release+".zip\"}]}";
     }
     public static void main(String[] args)throws Exception{
         String early="dev-aaaaaaaaaaaa",later="dev-bbbbbbbbbbbb";
@@ -37,6 +41,15 @@ public final class ReleaseCatalogTest {
             "bbbbbbbbbbbb"+"b".repeat(28),releases),"Same installed release selected again");
         yes(DesktopUpdater.isNewer(ReleaseCatalog.newest(releases),
             "aaaaaaaaaaaa"+"a".repeat(28),releases),"Newer release not offered");
+        String mixed="["+item(later,"2026-12-03T00:00:00Z",false)+","+
+            item("v1.9.0","2026-12-02T00:00:00Z",false,false)+","+
+            item("v1.10.0","2026-12-01T00:00:00Z",false,false)+","+
+            item("v2.0.0","2026-12-03T00:00:00Z",false,true)+","+
+            item("v3.0.0","2026-12-03T00:00:00Z",true,false)+"]";
+        var stable=ReleaseCatalog.parseStable(mixed);
+        yes(stable.size()==2&&ReleaseCatalog.newestStable(stable).tag().equals("v1.10.0"),
+            "Stable selection must ignore development, preview and draft releases and compare numeric versions");
+        yes(ReleaseCatalog.parse(mixed).size()==1,"Stable releases entered the development channel");
         System.out.println("PASS ReleaseCatalogTest");
     }
 }

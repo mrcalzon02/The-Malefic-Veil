@@ -26,11 +26,7 @@ jobs:
           java-version: ${{ matrix.java }}
       - name: Acquire verified GGBot CC0 car atlas source
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p assets/game/ggbot
-          curl -fL --retry 3 'https://opengameart.org/sites/default/files/psx_style_cars_by_ggbot_august2023.zip' -o assets/game/ggbot/psx-style-cars.zip
-          echo 'db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4  assets/game/ggbot/psx-style-cars.zip' | sha256sum -c -
+        run: bash tools/fetch_ggbot.sh
       - name: Compile all Java 17 sources
         shell: bash
         run: |

@@ -12,6 +12,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import veil.CityLayout;
+import veil.CityParcelFit;
 import veil.HostCitySceneManifest;
 import veil.HostCitySceneSelection;
 import veil.World;
@@ -256,10 +257,34 @@ public final class EditorGeometryIdentityTest {
                 "Review removed the west jamb or mutated the live editor world");
             rejects(() -> reopened.clearFacadeSelection(facade.revision()),
                 "Prior facade revision could remove the doorway");
-            reopened.clearFacadeSelection(installed.revision());
-            check(HostCitySceneSelection.load(settings) == null, "Rollback left a selected doorway");
+            var pair = reopened.prepareParcelFitReview();
+            check(pair.edit().equals(new CityParcelFit(true)) && pair.resultRevision() != null,
+                "Fitting the two parcels lost the approved south opening");
+            Path fitArchive = scratch.resolve("fitted-parcels.city-review.zip");
+            reopened.exportFacadeReview(fitArchive, pair);
+            var checkedFit = CitySceneReviewBundle.read(fitArchive);
+            check(checkedFit.selection().equals(pair) && Arrays.equals(checkedFit.geometryDocument(),
+                Files.readAllBytes(reopened.documentPath())), "Paired fit lost its typed operation or saved geometry");
+            rejects(() -> reopened.activateFacadeReview(fitArchive, pair.revision(), facade.revision()),
+                "Stale activation selected a fitted pair");
+            reopened.activateFacadeReview(fitArchive, pair.revision(), installed.revision());
+            var hostFit = HostCitySceneSelection.load(settings);
+            var fittedWorld = hostFit.resolve(settings, frontage);
+            check(hostFit.equals(pair) && fittedWorld.canWalk(41.5, 119.5)
+                    && fittedWorld.lineClear(41.5, 120.5, 41.5, 118.5)
+                    && !fittedWorld.canWalk(39.5, 119.5),
+                "Fitted pair changed the verified opening or west jamb");
+            reopened.transform("edit-1", 5, 7, 0, 1, 0);
+            rejects(() -> reopened.readFacadeReview(fitArchive), "Unsaved geometry reused a fitted review");
+            reopened.save();
+            rejects(() -> reopened.activateFacadeReview(fitArchive, pair.revision(), pair.revision()),
+                "A fresh geometry revision reused an old fitted review");
+            reopened.clearFacadeSelection(hostFit.revision());
+            check(HostCitySceneSelection.load(settings) == null, "Rollback left a fitted pair selected");
+            check(!reopened.prepareParcelFitReview().widensSouthDoor(), "A seeded world offered a hidden widening");
             check(Arrays.equals(archived, Files.readAllBytes(archive)), "Activation or reset changed the review ZIP");
             System.out.println("PASS EDITOR_DOORWAY_REVIEW exact ZIP, replaces facade, restart passage and reset");
+            System.out.println("PASS EDITOR_PARCEL_FIT_REVIEW both parcels, exact saved bytes and widened-door continuity");
         } finally {
             // Only the unique fixture created by saveNew is eligible for this cleanup.
             try (var paths = Files.walk(settings.directory())) {

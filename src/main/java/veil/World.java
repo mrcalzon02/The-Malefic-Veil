@@ -120,7 +120,14 @@ public final class World {
         // Site-local caps, persistent slot identity and cooldowns govern respawns.
         lostSites=new LostSpawnSites(this);
         // Keep originally seeded placements stable before changing the one reviewed wall tile.
-        if (edit instanceof CityOpeningEdit opening) opening.applyTo(this, walls);
+        if (edit instanceof CityOpeningEdit opening) {
+            opening.applyTo(this, walls);
+        } else if (edit instanceof CityParcelFit fit) {
+            if (CityParcelFit.approved(this, fit.widenedSouthDoor()).isEmpty())
+                throw new IllegalArgumentException("Reference shop and freight terminal do not match the generated city");
+            if (fit.widenedSouthDoor()) new CityOpeningEdit(CityParcelFit.SHOP).applyTo(this, walls);
+            CityParcelKit.applyTo(this);
+        }
     }
     private void addReferenceCityPickups() {
         if(seed!=20261020L||city.version()!=CityLayout.Version.FRONTAGE)return;

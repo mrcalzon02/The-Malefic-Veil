@@ -34,6 +34,10 @@ litter. `data/city-street-source-parts.json` holds recommended source models,
 scales and mounts. The street demonstration pairs a two-bay diner with a
 covered fuel stop and keeps the door and pump approaches open.
 
+## Fitted City A parcels
+
+Open a named Frontage world with seed 20261020 and save its editor geometry. In **City Reviews**, choose **Export fitted shop and freight terminal**, then select the exported ZIP with **Activate reviewed edit**. Restart the host to load both kits. The selection uses the shop at (6, 18) and the terminal at (18, 4). It carries the current shop doorway width and preserves the established stairs, room lights, upstairs pickups and freight yard. **Restore seeded City A** returns the buildings to the generated layout on next start. A wider opening with a parked truck must be cleared before resealing.
+
 ## Function and construction
 
 The searchable catalog records proposed actions, weighted resource pools,

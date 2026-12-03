@@ -142,7 +142,7 @@ public record HostCitySceneManifest(UUID worldId, long seed, CityLayout.Version 
             && passesStairRoundTrip(world, stairs.get(0));
     }
 
-    private static Resolved resolve(World world, PlotKey key) throws IOException {
+    static Resolved resolve(World world, PlotKey key) throws IOException {
         CityLayout.Plot plot = world.city.plots().stream()
             .filter(p -> p.x() == key.x() && p.y() == key.z() && p.template().id().equals(key.template()))
             .findFirst().orElseThrow(() -> new IOException("Exact City A plot was not found"));

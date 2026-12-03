@@ -8,6 +8,7 @@ import veil.CityEditorParts;
 import veil.CityEditorPilot;
 import veil.CityFacadeEdit;
 import veil.CityOpeningEdit;
+import veil.CityParcelFit;
 import veil.CitySceneEdit;
 import veil.HostCitySceneManifest;
 import veil.HostCitySceneSelection;
@@ -301,6 +302,14 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         return prepareCityEditReview(edit);
     }
 
+    public synchronized HostCitySceneSelection prepareParcelFitReview() throws IOException {
+        var active = activeFacadeSelection();
+        boolean widened = active != null && active.widensSouthDoor();
+        var fit = CityParcelFit.approved(generatedWorld, widened).orElseThrow(() ->
+            new IOException("Open a saved Frontage world using City A reference seed 20261020."));
+        return prepareCityEditReview(fit);
+    }
+
     private HostCitySceneSelection prepareCityEditReview(CitySceneEdit edit) throws IOException {
         if (edit == null) throw new IOException("Choose an eligible City A edit");
         var saved = savedGeometryForReview();
@@ -330,7 +339,7 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
             throws IOException {
         var bundle = CitySceneReviewBundle.read(file);
         if (bundle.selection() == null)
-            throw new IOException("This review has no City A edit. Export a facade or doorway review first.");
+            throw new IOException("This review has no selectable City A edit. Export a facade, doorway or fitted-parcel review first.");
         if (!Arrays.equals(exactGeometry, bundle.geometryDocument()))
             throw new IOException("Saved editor geometry differs from this City A review");
         validateFacadeReview(bundle.selection(), revision);

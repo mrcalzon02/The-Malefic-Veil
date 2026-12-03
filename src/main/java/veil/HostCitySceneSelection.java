@@ -26,6 +26,8 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
     private static final String FACADE_FORMAT = "malefic-city-a-selection-v1";
     private static final String OPENING_FORMAT = "malefic-city-a-selection-v2";
     private static final String OPENING_OPERATION = "south-door-east-one-metre";
+    private static final String PARCEL_FORMAT = "malefic-city-a-selection-v3";
+    private static final String PARCEL_OPERATION = "fit-reference-kits";
     private static final String LOCK_NAME = ".city-A-selection.lock";
 
     public HostCitySceneSelection {
@@ -33,9 +35,9 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
         Objects.requireNonNull(edit, "reviewed city edit");
         if (!manifest.plot().equals(edit.plot()))
             throw new IllegalArgumentException("City edit has a different plot than the review");
-        if (edit instanceof CityOpeningEdit) {
+        if (edit instanceof CityOpeningEdit || edit instanceof CityParcelFit) {
             if (resultRevision == null || !resultRevision.matches("[0-9a-f]{64}"))
-                throw new IllegalArgumentException("Expected a SHA-256 result for the approved opening");
+                throw new IllegalArgumentException("Expected a SHA-256 result for the approved city edit");
         } else if (resultRevision != null) {
             throw new IllegalArgumentException("Facade v1 receipts have no result revision");
         }
@@ -72,7 +74,9 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
         manifest.validate(worldId, baseline, manifest.editorRevision());
         World applied = apply(baseline, edit);
         if (!Objects.equals(resultRevision, resultRevision(applied, edit)))
-            throw new IOException("Approved south doorway result revision changed");
+            throw new IOException(edit instanceof CityOpeningEdit
+                ? "Approved south doorway result revision changed"
+                : "Fitted City A parcel result revision changed");
         return applied;
     }
 
@@ -83,6 +87,9 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
         if (edit instanceof CityOpeningEdit opening
                 && CityOpeningEdit.approved(baseline, opening.plot()).filter(opening::equals).isEmpty())
             throw new IOException("South doorway does not match the approved opening of this plot");
+        if (edit instanceof CityParcelFit fit
+                && CityParcelFit.approved(baseline, fit.widenedSouthDoor()).isEmpty())
+            throw new IOException("The reference shop and freight parcels are unavailable in this city");
         try {
             return new World(baseline.seed, baseline.city.version(), edit);
         } catch (IllegalArgumentException | IllegalStateException invalid) {
@@ -91,12 +98,18 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
     }
 
     private static String resultRevision(World applied, CitySceneEdit edit) throws IOException {
-        if (!(edit instanceof CityOpeningEdit opening)) return null;
         try {
-            return opening.recipeRevision(applied);
+            if (edit instanceof CityOpeningEdit opening) return opening.recipeRevision(applied);
+            if (edit instanceof CityParcelFit fit) return fit.recipeRevision(applied);
+            return null;
         } catch (IllegalArgumentException | IllegalStateException invalid) {
-            throw new IOException("Could not verify the applied south doorway", invalid);
+            throw new IOException("Could not verify the applied City A edit", invalid);
         }
+    }
+
+    public boolean widensSouthDoor() {
+        return edit instanceof CityOpeningEdit
+            || edit instanceof CityParcelFit fit && fit.widenedSouthDoor();
     }
 
     private void checkIdentity(WorldCreationConfig config) throws IOException {
@@ -112,6 +125,10 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
             content = FACADE_FORMAT + review + "\nlevel=" + facade.level() + "\nside=" + facade.side()
                 + "\nbay=" + facade.bay() + "\nexpected=" + facade.expectedModel()
                 + "\nreplacement=" + facade.replacementModel() + "\n";
+        } else if (edit instanceof CityParcelFit fit) {
+            content = PARCEL_FORMAT + review + "\noperation=" + PARCEL_OPERATION
+                + "\nsouth-door=" + (fit.widenedSouthDoor() ? "widened" : "seeded")
+                + "\nresult=" + resultRevision + "\n";
         } else {
             content = OPENING_FORMAT + review + "\noperation=" + OPENING_OPERATION
                 + "\nresult=" + resultRevision + "\n";
@@ -127,7 +144,8 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
         String[] fields = new String(bytes, StandardCharsets.US_ASCII).split("\n", -1);
         boolean facade = fields.length == 8 && FACADE_FORMAT.equals(fields[0]);
         boolean opening = fields.length == 5 && OPENING_FORMAT.equals(fields[0]);
-        if (!facade && !opening) throw new IOException("Unknown or malformed City A selection");
+        boolean fit = fields.length == 6 && PARCEL_FORMAT.equals(fields[0]);
+        if (!facade && !opening && !fit) throw new IOException("Unknown or malformed City A selection");
         try {
             byte[] review = Base64.getDecoder().decode(value(fields[1], "manifest"));
             HostCitySceneManifest manifest = HostCitySceneManifest.read(new ByteArrayInputStream(review));
@@ -137,6 +155,16 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
                     CityLayout.Side.valueOf(value(fields[3], "side")), Integer.parseInt(value(fields[4], "bay")),
                     value(fields[5], "expected"), value(fields[6], "replacement"));
                 selection = new HostCitySceneSelection(manifest, edit);
+            } else if (fit) {
+                if (!PARCEL_OPERATION.equals(value(fields[2], "operation")))
+                    throw new IllegalArgumentException("Unsupported City A parcel fit operation");
+                boolean widened = switch (value(fields[3], "south-door")) {
+                    case "seeded" -> false;
+                    case "widened" -> true;
+                    default -> throw new IllegalArgumentException("Unsupported shop door for the City A fit");
+                };
+                selection = new HostCitySceneSelection(manifest, new CityParcelFit(widened),
+                    value(fields[4], "result"));
             } else {
                 if (!OPENING_OPERATION.equals(value(fields[2], "operation")))
                     throw new IllegalArgumentException("Unsupported City A opening operation");
@@ -205,8 +233,7 @@ public record HostCitySceneSelection(HostCitySceneManifest manifest, CitySceneEd
             String current = prior == null ? null : prior.revision();
             if (!Objects.equals(current, expectedRevision))
                 throw new IOException("City A selection changed, confirm against the current revision");
-            if (prior != null && prior.edit instanceof CityOpeningEdit
-                    && (next == null || !(next.edit instanceof CityOpeningEdit))) {
+            if (prior != null && prior.widensSouthDoor() && (next == null || !next.widensSouthDoor())) {
                 // The stopped host's exact ledger must fit the narrower door
                 // before the selected receipt can change.
                 try (var lease = CityOpeningHostLease.acquire(directory)) {

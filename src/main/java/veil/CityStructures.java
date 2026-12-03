@@ -223,10 +223,12 @@ final class CityStructures {
     }
 
     static boolean isPanel(String id) {
+        id = CityParcelKit.seededModel(id);
         return CityOpeningEdit.WIDENED_MODEL.equals(id) || id.matches("city-wall-[ab]-([1-7]|door(-[014])?)");
     }
 
     static boolean isUpperWindow(String id) {
+        id = CityParcelKit.seededModel(id);
         return id.equals("city-upper-a-window") || id.equals("city-upper-b-window");
     }
 
@@ -248,8 +250,10 @@ final class CityStructures {
     static synchronized GlbMesh mesh(String id) throws IOException {
         GlbMesh cached = MESHES.get(id);
         if (cached != null) return cached;
-        GlbMesh mesh = isDeck(id) ? deck(id) : isStair(id) ? stairs(id) :
-            isUpperWindow(id) ? upperWindow(id) : panel(id);
+        String seeded = CityParcelKit.seededModel(id);
+        GlbMesh mesh = !id.equals(seeded) ? CityParcelKit.finish(id, mesh(seeded)) :
+            isDeck(id) ? deck(id) : isStair(id) ? stairs(id) :
+                isUpperWindow(id) ? upperWindow(id) : panel(id);
         MESHES.put(id, mesh);
         return mesh;
     }

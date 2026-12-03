@@ -136,6 +136,11 @@ jobs:
           java -Djava.awt.headless=true -cp build/classes veil.CityFloorLanTest
           java -Djava.awt.headless=true -cp build/classes veil.CityShopPickupLanTest
           java -Djava.awt.headless=true -cp build/classes veil.WarehouseCargoLanTest
+      - name: Verify paired City A parcel fits and real client routes
+        shell: bash
+        run: |
+          java -Djava.awt.headless=true -cp build/classes veil.CityParcelFitTest
+          java -Djava.awt.headless=true -cp build/classes veil.CityParcelFitLanTest
       - name: Lost NPC origin, lifetime and cooldown population tests
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LostSpawnSitesTest

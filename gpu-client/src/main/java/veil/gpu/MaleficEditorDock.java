@@ -8,6 +8,7 @@ import veil.CityEditorParts;
 import veil.CityEditorPilot;
 import veil.CityFacadeEdit;
 import veil.CityOpeningEdit;
+import veil.CityParcelFit;
 import veil.CitySceneEdit;
 import veil.HostCitySceneManifest;
 import veil.HostCitySceneSelection;
@@ -263,7 +264,32 @@ public final class MaleficEditorDock implements AutoCloseable {
         }
     }
 
+    private void exportParcelFitReview() {
+        try {
+            var review = project.prepareParcelFitReview();
+            if (JOptionPane.showConfirmDialog(frame, summarizeFacade(review), "Review the fitted parcels",
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.INFORMATION_MESSAGE) != JOptionPane.OK_OPTION)
+                return;
+            var chooser = facadeChooser("Export both fitted City A parcels");
+            String name = "city-A-fitted-shop-freight-" + review.revision().substring(0, 12) + ".city-review.zip";
+            chooser.setSelectedFile(project.documentPath().resolveSibling(name).toFile());
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            Path output = chooser.getSelectedFile().toPath();
+            project.exportFacadeReview(output, review);
+            status.setText("Fitted shop and freight terminal review exported");
+        } catch (IOException | RuntimeException failure) {
+            JOptionPane.showMessageDialog(frame, failure.getMessage(),
+                "Cannot export fitted City A parcels", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private static String summarizeFacade(HostCitySceneSelection selection) {
+        if (selection.edit() instanceof CityParcelFit fit) {
+            String width = fit.widenedSouthDoor() ? "2 m widened" : "1 m seeded";
+            return "Reference shop at (6, 18) and freight terminal at (18, 4)"
+                + "\nThe fitted kits use the existing 3 m bays, stair routes and upstairs rooms."
+                + "\nShop south doorway: " + width + ". Freight keeps its east doorway and loading approach.";
+        }
         String description = new ReviewPlot(selection.manifest().plot()) + "\n" + new ReviewChoice(selection.edit());
         if (selection.edit() instanceof CityOpeningEdit)
             description += "\nGround-floor passage widens eastward from 1 m to 2 m, with 2.10 m of head clearance."
@@ -278,7 +304,7 @@ public final class MaleficEditorDock implements AutoCloseable {
             Path bundle = chooser.getSelectedFile().toPath();
             var reviewed = project.readFacadeReview(bundle);
             var active = project.activeFacadeSelection();
-            String current = active == null ? "Seeded facade and doorway" : summarizeFacade(active);
+            String current = active == null ? "Seeded City A" : summarizeFacade(active);
             String message = "Apply on next host start:\n" + summarizeFacade(reviewed)
                 + "\n\nCurrent selection:\n" + current
                 + "\n\nWorld file: " + project.facadeSelectionPath()
@@ -297,17 +323,17 @@ public final class MaleficEditorDock implements AutoCloseable {
         try {
             var active = project.activeFacadeSelection();
             if (active == null) {
-                status.setText("The seeded facade and doorway are already selected");
+                status.setText("Seeded City A is already selected");
                 return;
             }
             String message = "Remove this selection?\n" + summarizeFacade(active)
-                + "\n\nThe original seeded facade and doorway load on the next host start.";
-            if (JOptionPane.showConfirmDialog(frame, message, "Confirm seeded facade and doorway restoration",
+                + "\n\nSeeded City A loads on the next host start.";
+            if (JOptionPane.showConfirmDialog(frame, message, "Confirm seeded City A restoration",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
             project.clearFacadeSelection(active.revision());
-            status.setText("Seeded facade and doorway selected  ·  takes effect on next host start");
+            status.setText("Seeded City A selected  ·  takes effect on next host start");
         } catch (IOException | RuntimeException failure) {
-            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot restore seeded facade and doorway",
+            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Cannot restore seeded City A",
                 JOptionPane.ERROR_MESSAGE);
         }
     }
@@ -394,13 +420,14 @@ public final class MaleficEditorDock implements AutoCloseable {
         tabs.addTab("SOURCE MODELS",geometryTab);
         JPanel facadeTab = skin.panel(new BorderLayout(4, 4));
         JPanel facadeActions = skin.panel(new GridLayout(0, 1, 3, 3));
+        facadeActions.add(action("Export fitted shop and freight terminal", this::exportParcelFitReview));
         facadeActions.add(action("Export facade or doorway review", this::exportFacadeReview));
         facadeActions.add(action("Activate reviewed edit", this::activateFacadeReview));
-        facadeActions.add(action("Restore seeded facade and doorway", this::clearFacadeSelection));
+        facadeActions.add(action("Restore seeded City A", this::clearFacadeSelection));
         facadeTab.add(facadeActions, BorderLayout.NORTH);
-        facadeTab.add(new JLabel("<html>Save geometry, then review a wall replacement or the south doorway."
-            + "<br>Activate the review ZIP to select the edit for the next host start.</html>"), BorderLayout.CENTER);
-        tabs.addTab("CITY FACADES", facadeTab);
+        facadeTab.add(new JLabel("<html>Save geometry before exporting a City A review."
+            + "<br>Activate the review ZIP to load the edit on the next host start.</html>"), BorderLayout.CENTER);
+        tabs.addTab("CITY REVIEWS", facadeTab);
         JPanel waterTab=skin.panel(new BorderLayout(4,4));
         JPanel waterActions=skin.panel(new GridLayout(2,2,3,3));
         waterActions.add(action("Move selected water to camera",()->{

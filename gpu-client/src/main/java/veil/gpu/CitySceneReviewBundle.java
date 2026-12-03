@@ -76,7 +76,7 @@ final class CitySceneReviewBundle {
 
     static void writeFacade(Path selected, HostCitySceneSelection selection,
                             byte[] geometryDocument) throws IOException {
-        if (selection == null) throw new IOException("No City A facade review selection");
+        if (selection == null) throw new IOException("No City A edit review selection");
         writeArchive(selected, checked(selection.manifest(), geometryDocument, selection));
     }
 
@@ -117,7 +117,7 @@ final class CitySceneReviewBundle {
         if (manifest == null || geometry == null || geometry.length > EditorGeometryFile.MAX_FILE_BYTES)
             throw new IOException("Missing or oversized City A review document");
         if (selection != null && !manifest.equals(selection.manifest()))
-            throw new IOException("City A review manifest does not match its facade selection");
+            throw new IOException("City A review manifest does not match its host selection");
         Bundle bundle = new Bundle(manifest, geometry, selection);
         var identity = new EditorSceneIdentity(manifest.worldId(), manifest.seed(), manifest.layout(), true);
         EditorGeometryFile.verifyReviewBytes(bundle.geometryDocument, identity, manifest.editorRevision());

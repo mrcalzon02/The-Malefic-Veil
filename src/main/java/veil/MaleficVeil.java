@@ -100,12 +100,40 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     /** Absent for remote joins. Client-local draft geometry belongs only to its selected world. */
     public WorldCreationConfig gpuEditorWorld(){return gpuEditorWorld;}
     private WorldCreationConfig gpuEditorWorld;
+    static final String WARDEN_POSE_PREFIX = "hero-warden-pose";
+    static final String WARDEN_GLTF = "actors/unraveled-warden.glb";
+
+    private static final class WardenAsset {
+        private static final ActorAnimation ANIMATION = load();
+
+        private static ActorAnimation load() {
+            try (var packaged = MaleficVeil.class.getResourceAsStream("/" + WARDEN_GLTF)) {
+                if (packaged != null)
+                    return ActorAnimation.precompute(WARDEN_POSE_PREFIX, RigidGlb.read(packaged.readAllBytes()));
+                if (!Boolean.getBoolean("veil.preview.warden")) return null;
+                var preview = java.nio.file.Path.of("assets", "authoring", "actors", "unraveled-warden-preview.glb");
+                byte[] bytes = java.nio.file.Files.readAllBytes(preview);
+                return ActorAnimation.precompute(WARDEN_POSE_PREFIX, RigidGlb.read(bytes));
+            } catch (java.io.IOException | IllegalArgumentException invalid) {
+                DesktopDiagnostics.note("ACTOR_MODEL_LOAD_FAILED " + WARDEN_GLTF + " " + invalid.getMessage());
+                return null;
+            }
+        }
+    }
+
     private static java.util.Map<String,GlbMesh> loadActorModels(){
         var models=new java.util.LinkedHashMap<>(new GameplayMeshes().meshes());
         // The Begotten stand-in shares authored geometry with a Lost enemy.
         // Its separate identity keeps the player out of the Lost proximity cue.
         models.put("hero-begotten-harrower", models.get("enemy-walker"));
         models.putAll(PsxCharacterMeshes.models());
+        var warden = WardenAsset.ANIMATION;
+        if (warden != null) {
+            var bind = warden.bindPose();
+            models.put(bind.modelId(), bind.mesh());
+            for (var clip : PlayerMotion.Clip.values())
+                for (var pose : warden.frames(clip)) models.put(pose.modelId(), pose.mesh());
+        }
         return java.util.Collections.unmodifiableMap(models);
     }
 
@@ -1768,6 +1796,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         String mesh;
         if (actorId > 0 && appearance != null) {
             mesh = appearance.meshId();
+            if (appearance.appearanceId().equals("unraveled-warden") && WardenAsset.ANIMATION != null)
+                mesh = WardenAsset.ANIMATION.pose(actor.motion()).modelId();
         } else {
             var ai = net.aiActors.get(actorId);
             mesh = PsxCharacterMeshes.factionId(ai == null ? "THE_UNRAVELED" : ai.faction(),

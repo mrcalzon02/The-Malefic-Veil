@@ -23,7 +23,7 @@ public final class LanServer implements AutoCloseable {
     private final long startup=System.currentTimeMillis();
     private final ConcurrentMap<Integer,Peer> connections=new ConcurrentHashMap<>();
     public final ArenaSystems match;
-    private final CityOpeningHostLease openingHostLease;
+    private final CityOpeningHostLease worldHostLease;
     private final HostCitySceneSelection cityScene;
     private final String citySceneOffer;
     /** Read-only world-water geometry, loaded from this host's saved world directory. */
@@ -86,7 +86,7 @@ public final class LanServer implements AutoCloseable {
         if(creation==null&&saveDir!=null&&Files.exists(
             saveDir.resolve(HostCitySceneSelection.FILE_NAME),LinkOption.NOFOLLOW_LINKS))
             throw new IOException("A selected City A scene requires a named saved world");
-        openingHostLease=CityOpeningHostLease.required(creation)?CityOpeningHostLease.acquire(saveDir):null;
+        worldHostLease=saveDir==null?null:CityOpeningHostLease.acquire(Files.createDirectories(saveDir));
         VeilWeather openedWeather=null;
         ServerSocket boundListener=null;
         try{
@@ -122,7 +122,7 @@ public final class LanServer implements AutoCloseable {
             startHostTasks();
         }catch(IOException|RuntimeException|Error failure){
             running=false;
-            try(openingHostLease; ServerSocket socket=boundListener; VeilWeather atmosphere=openedWeather){
+            try(worldHostLease; ServerSocket socket=boundListener; VeilWeather atmosphere=openedWeather){
                 ticks.shutdownNow();saves.shutdownNow();workers.shutdownNow();
             }catch(IOException|RuntimeException|Error cleanup){
                 failure.addSuppressed(cleanup);
@@ -1187,7 +1187,7 @@ public final class LanServer implements AutoCloseable {
         if(!running)return;
         running=false;
         ticks.shutdown();
-        try(openingHostLease){
+        try(worldHostLease){
             IOException listenerFailure=null;
             try{listener.close();}catch(IOException failure){listenerFailure=failure;}
             try{

@@ -61,12 +61,6 @@ public final class CityOpeningHostLeaseTest {
             return;
         }
         var config = config(SEED, CityLayout.Version.FRONTAGE);
-        require(CityOpeningHostLease.required(config)
-                && !CityOpeningHostLease.required(null)
-                && !CityOpeningHostLease.required(config(SEED, CityLayout.Version.LEGACY))
-                && !CityOpeningHostLease.required(config(SEED + 1, CityLayout.Version.FRONTAGE)),
-            "The lock is limited to the eligible named world");
-
         config.saveNew();
         Path directory = config.directory();
         Path lockFile = directory.resolve(CityOpeningHostLease.FILE_NAME);
@@ -96,7 +90,17 @@ public final class CityOpeningHostLeaseTest {
                     try (var unexpected = start(config, 0)) { }
                 });
             }
-            System.out.println("PASS CITY_OPENING_HOST_LEASE seeded host, cross-process contention, final save, failed startup and offline lease");
+            Path legacy = directory.resolve("default-server-data");
+            try (var host = new LanServer(0, SEED + 1, legacy, false, HostAiSettings.defaults())) {
+                require(Files.isRegularFile(legacy.resolve(CityOpeningHostLease.FILE_NAME)),
+                    "The unnamed dedicated world did not acquire the shared lease");
+                expectBusy(() -> {
+                    try (var unexpected = new LanServer(0, SEED + 1, legacy,
+                            false, HostAiSettings.defaults())) { }
+                });
+                verifyAnotherProcessIsBlocked(legacy);
+            }
+            System.out.println("PASS CITY_OPENING_HOST_LEASE named and default dedicated worlds, cross-process contention, final save, failed startup and offline lease");
         } finally {
             // Only this unique fixture created by saveNew is eligible for cleanup.
             try (var paths = Files.walk(directory)) {

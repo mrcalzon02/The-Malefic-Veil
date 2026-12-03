@@ -9,8 +9,9 @@ import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Exclusive host lifetime and offline doorway rollback use the same persistent lock file. */
+/** A persistent world and offline doorway edits have one exclusive lifetime owner. */
 final class CityOpeningHostLease implements AutoCloseable {
+    // Keep the deployed filename so current and older City A writers contend on the same key.
     static final String FILE_NAME = ".city-A-opening-host.lock";
 
     // Never open a second descriptor for a locally held lock. Some systems release
@@ -23,11 +24,6 @@ final class CityOpeningHostLease implements AutoCloseable {
     private CityOpeningHostLease(Path file, FileChannel channel) {
         this.file = file;
         this.channel = channel;
-    }
-
-    static boolean required(WorldCreationConfig creation) {
-        return creation != null && creation.seed() == 20261020L
-            && creation.cityLayout() == CityLayout.Version.FRONTAGE;
     }
 
     static synchronized CityOpeningHostLease acquire(Path worldDirectory) throws IOException {
@@ -56,7 +52,7 @@ final class CityOpeningHostLease implements AutoCloseable {
     }
 
     private static IOException busy(Throwable cause) {
-        return new IOException("City A world is busy. Stop the current host or finish the doorway change first.", cause);
+        return new IOException("Saved world is busy. Stop the current host or finish the offline world edit first.", cause);
     }
 
     @Override public void close() throws IOException {

@@ -31,9 +31,17 @@ public final class UrbanPerformanceTest {
         UrbanScene scene=new UrbanScene(world);
         double sceneLoadMs=millis(System.nanoTime()-loadStart);
         UrbanScene second=new UrbanScene(duplicate);
-        check(scene.batches().instanceCount()==world.urbanProps.size(),"Instance buffer incomplete");
-        long uniquePlacedModels=world.urbanProps.stream().map(World.UrbanProp::model).distinct().count();
-        check(scene.batches().uniqueGeometryCount()==uniquePlacedModels,
+        long mountedCargo=world.urbanProps.stream().filter(prop -> prop.solid() &&
+            (prop.model().equals("truck-green-cargo") || prop.model().equals("truck-grey-cargo"))).count();
+        long ceilingFixtures=scene.lighting().lights().stream().filter(light -> light.room()!=null).count();
+        int streetWear=CityStreetWear.generate(world).sourceProps().size();
+        long expectedInstances=world.urbanProps.size()+mountedCargo+ceilingFixtures+streetWear;
+        check(scene.instances().size()==expectedInstances,
+            "Scene omitted or duplicated host props, mounted cargo, room fixtures or street wear");
+        check(scene.batches().instanceCount()==expectedInstances,"Instance buffer incomplete");
+        var placedModels=new HashSet<>(scene.instances().stream().map(UrbanScene.ModelInstance::model).toList());
+        var batchedModels=new HashSet<>(scene.batches().all().stream().map(UrbanInstanceBatches.Batch::modelId).toList());
+        check(scene.batches().uniqueGeometryCount()==placedModels.size() && batchedModels.equals(placedModels),
             "Instancing batches must match distinct PLACED meshes, not preloaded utility meshes");
         for(String id:scene.models().keySet())
             check(scene.models().get(id)==second.models().get(id),

@@ -19,10 +19,19 @@ public final class UrbanAssetTest {
             check(Float.isFinite(bounds[0])&&Float.isFinite(bounds[3])&&
                 (bounds[3]>bounds[0]||bounds[4]>bounds[1]||bounds[5]>bounds[2]),
                 asset.getKey()+" has no finite spatial extent");
-            // GGBot Blender car wheels sit up to 5 cm below the nominal origin.
-            // Do not falsify source geometry to satisfy Kenney-only floor assumptions.
-            float floor=asset.getKey().startsWith("ggbot-")?-.06f:0f;
-            check(model.bounds()[1]>=floor,asset.getKey()+" invalid floor");
+            if (UrbanLighting.ROOM_FIXTURE.equals(asset.getKey())) {
+                // This stock bulb hangs 0.62 m below its ceiling-mounted origin.
+                check(Math.abs(bounds[1]+.62f)<.001f && Math.abs(bounds[4])<.001f,
+                    asset.getKey()+" invalid ceiling pivot");
+                var mounts=city.lighting().roomFixtures();
+                check(!mounts.isEmpty() && mounts.stream().allMatch(mount ->
+                    mount.heightOffset()+mount.scale()*bounds[1]>0),
+                    asset.getKey()+" mounted below the world floor");
+            } else {
+                // GGBot Blender car wheels sit up to 5 cm below the nominal origin.
+                float floor=asset.getKey().startsWith("ggbot-")?-.06f:0f;
+                check(bounds[1]>=floor,asset.getKey()+" invalid floor");
+            }
             triangles+=model.triangleCount();
         }
         check(triangles>1200,"seed must parse substantial original source geometry");

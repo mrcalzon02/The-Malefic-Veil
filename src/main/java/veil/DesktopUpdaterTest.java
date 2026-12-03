@@ -1,9 +1,11 @@
 package veil;
 
 import java.io.*;
+import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.*;
 
 /** Offline updater checks: payload, traversal, recovery, saves and idempotency. */
@@ -28,6 +30,29 @@ public final class DesktopUpdaterTest {
             for(Path p:walk.sorted(Comparator.reverseOrder()).toList())
                 Files.deleteIfExists(p);
         }
+    }
+    private static void verifyExclusiveLauncher(Path root)throws Exception{
+        Path stage=Files.createDirectory(root.resolve(".update-stage"));
+        Path inProgress=stage.resolve("MaleficVeil.jar");
+        Files.writeString(inProgress,"another updater is preparing this payload");
+        String executable=System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")?"java.exe":"java";
+        Path java=Path.of(System.getProperty("java.home"),"bin",executable);
+        try(var channel=FileChannel.open(root.resolve(".update-lock"),
+                StandardOpenOption.CREATE,StandardOpenOption.WRITE);var lock=channel.lock()){
+            var second=new ProcessBuilder(java.toString(),"-Djava.awt.headless=true","-cp",
+                System.getProperty("java.class.path"),"veil.DesktopUpdater",root.toString(),"--check")
+                .redirectErrorStream(true).redirectOutput(root.resolve("second-launcher.log").toFile()).start();
+            if(!second.waitFor(20,TimeUnit.SECONDS)){
+                second.destroyForcibly();second.waitFor(5,TimeUnit.SECONDS);
+                throw new AssertionError("Concurrent launcher did not finish promptly");
+            }
+            yes(second.exitValue()==2&&Files.readString(root.resolve("logs/updater.log")).contains("UPDATE_BUSY"),
+                "Concurrent launcher did not report that the updater was busy");
+            yes(Files.readString(inProgress).equals("another updater is preparing this payload"),
+                "Concurrent launcher disturbed the active update stage");
+        }
+        DesktopUpdater.recover(root);
+        yes(!Files.exists(stage),"Abandoned staging directory remained after the lock was released");
     }
     public static void main(String[] args)throws Exception{
         Path root=Files.createTempDirectory("malefic-updater-test-");
@@ -109,6 +134,7 @@ public final class DesktopUpdaterTest {
             yes(Files.readString(root.resolve("worlds/settlement/save.dat"))
                 .equals("my pre-1.0 save"),"Recovery damaged saved world");
             yes(!Files.exists(root.resolve(".update-state")),"Journal not cleared");
+            verifyExclusiveLauncher(root);
             System.out.println("PASS DesktopUpdaterTest");
         }finally{delete(root);}
     }

@@ -24,9 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - name: Acquire verified GGBot CC0 car atlas source
-        shell: bash
-        run: bash tools/fetch_ggbot.sh
+      - name: Verify pinned source assets
+        run: python -B tools/release_assets.py sources
       - name: Compile all Java 17 sources
         shell: bash
         run: |

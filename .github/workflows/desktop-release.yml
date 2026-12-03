@@ -27,9 +27,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Acquire verified GGBot CC0 car atlas source
-        shell: bash
-        run: bash tools/fetch_ggbot.sh
       - name: Verify pinned release asset inputs
         run: |
           set -euo pipefail

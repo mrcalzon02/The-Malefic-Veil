@@ -3,6 +3,7 @@ build/
 *.class
 *.jar
 *.zip
+!/assets/game/ggbot/psx-style-cars.zip
 *.7z
 *.rar
 .DS_Store

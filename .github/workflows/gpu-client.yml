@@ -9,6 +9,7 @@ on:
       - 'src/main/java/veil/**'
       - 'src/main/java/dev/mrcalzon/water/**'
       - 'assets/game/kenney/**'
+      - 'assets/game/ggbot/**'
       - 'assets/game/beckenburg/level_light_bare_bulb_worn.glb'
       - 'assets/game/beckenburg/furnishings/**'
       - 'assets/game/arsenal/**'
@@ -17,7 +18,6 @@ on:
       - 'data/city-asset-index.json'
       - 'assets/game/aircraft/**'
       - 'tools/render_item_portraits.py'
-      - 'tools/fetch_ggbot.sh'
       - 'tools/install-editor-kit.sh'
       - 'tools/release_assets.py'
       - 'tools/verify_editor_smoke.sh'
@@ -33,13 +33,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Acquire verified GGBot CC0 car atlas source
-        run: bash tools/fetch_ggbot.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pinned-ggbot-source
-          path: assets/game/ggbot/psx-style-cars.zip
-          if-no-files-found: error
       - name: Install Blender for actual GLB rendering
         continue-on-error: true
         run: |
@@ -77,19 +70,14 @@ jobs:
         with:
           name: source-model-item-portraits
           path: build/generated/item-portraits
-      - uses: actions/download-artifact@v4
-        with:
-          name: pinned-ggbot-source
-          path: assets/game/ggbot
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
           cache-dependency-path: gpu-client/pom.xml
-      - name: Verify the shared GGBot CC0 car atlas source
-        shell: bash
-        run: bash tools/fetch_ggbot.sh
+      - name: Verify pinned source assets
+        run: python -B tools/release_assets.py sources
       - name: Verify deterministic sky cycle and asset-sourced streetlight bounds
         shell: bash
         run: |

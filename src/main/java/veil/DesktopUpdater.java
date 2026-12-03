@@ -3,6 +3,8 @@ package veil;
 import java.io.*;
 import java.net.URI;
 import java.net.http.*;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
@@ -248,6 +250,31 @@ public final class DesktopUpdater {
             throw failure;
         }
     }
+    private static void update(Path root,String mode)throws Exception{
+        recover(root);
+        List<ReleaseCatalog.Release> index=releases();
+        ReleaseCatalog.Release newest=ReleaseCatalog.newest(index);
+        if(newest==null){log(root,"NO_PUBLISHED_RELEASE No eligible development release found");return;}
+        Properties props=metadata(newest);
+        String version=props.getProperty("version"),local=installed(root);
+        if(!isNewer(newest,local,index)){
+            log(root,"CURRENT_OR_NEWER installed="+local+" latest="+newest.tag());
+            return;
+        }
+        log(root,"UPDATE_AVAILABLE current="+(local.isEmpty()?"none":local)+
+            " next="+version+" published="+newest.published()+" (prereleases included)");
+        if(mode.equals("--check"))return;
+        if(mode.equals("--ask")&&!approve(newest)){
+            log(root,"UPDATE_DECLINED");return;
+        }
+        log(root,"DOWNLOAD_START "+newest.tag());
+        byte[] bytes=fetch(newest.asset(props.getProperty("archive")),MAX_ZIP);
+        if(!sha256(bytes).equals(props.getProperty("sha256")))
+            throw new IOException("Archive SHA-256 mismatch; refusing to install");
+        applyVerified(root,bytes,version);
+        log(root,"INSTALL_VERIFIED version="+version);
+    }
+
     public static void main(String[] args){
         Path root=Path.of(".").toAbsolutePath().normalize();String mode="--ask";
         for(String arg:args){
@@ -258,28 +285,17 @@ public final class DesktopUpdater {
             if(!Set.of("--ask","--check","--install").contains(mode))
                 throw new IOException("Usage: DesktopUpdater [install-directory] [--ask|--check|--install]");
             log(root,"START mode="+mode+" location="+root);
-            recover(root);
-            List<ReleaseCatalog.Release> index=releases();
-            ReleaseCatalog.Release newest=ReleaseCatalog.newest(index);
-            if(newest==null){log(root,"NO_PUBLISHED_RELEASE No eligible development release found");return;}
-            Properties props=metadata(newest);
-            String version=props.getProperty("version"),local=installed(root);
-            if(!isNewer(newest,local,index)){
-                log(root,"CURRENT_OR_NEWER installed="+local+" latest="+newest.tag());
-                return;
+            // Keep the lock path stable across launches and recoveries.
+            try(FileChannel channel=FileChannel.open(root.resolve(".update-lock"),
+                    StandardOpenOption.CREATE,StandardOpenOption.WRITE);
+                FileLock lock=channel.tryLock()){
+                if(lock==null){
+                    log(root,"UPDATE_BUSY Another launcher is checking or updating this installation");
+                    System.exit(2);
+                    return;
+                }
+                update(root,mode);
             }
-            log(root,"UPDATE_AVAILABLE current="+(local.isEmpty()?"none":local)+
-                " next="+version+" published="+newest.published()+" (prereleases included)");
-            if(mode.equals("--check"))return;
-            if(mode.equals("--ask")&&!approve(newest)){
-                log(root,"UPDATE_DECLINED");return;
-            }
-            log(root,"DOWNLOAD_START "+newest.tag());
-            byte[] bytes=fetch(newest.asset(props.getProperty("archive")),MAX_ZIP);
-            if(!sha256(bytes).equals(props.getProperty("sha256")))
-                throw new IOException("Archive SHA-256 mismatch; refusing to install");
-            applyVerified(root,bytes,version);
-            log(root,"INSTALL_VERIFIED version="+version);
         }catch(Exception failure){
             log(root,"UPDATE_ERROR "+failure.getClass().getSimpleName()+": "+failure.getMessage());
             for(Throwable cause:failure.getSuppressed())

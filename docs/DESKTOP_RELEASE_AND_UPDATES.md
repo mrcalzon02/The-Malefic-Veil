@@ -16,7 +16,7 @@ A manual desktop workflow run builds and validates the candidate and saves its a
 
 **Archive integrity and recovery.** The update checks tag/full-commit consistency, the pinned archive filename, SHA-256, asset URLs and managed-path allowlist; it also limits downloads, file counts and extracted sizes. A disk journal and backup restore the last installation after an interrupted multi-file update. The package includes MaleficVeil.jar, updater.jar, assets/game, lib/shared-psx-weather-java17-v1.jar and version.txt. Player saves and diagnostic logs are outside the managed update paths.
 
-The launcher can use the recorded backup updater during recovery if the managed JARs were moved. A rollback interrupted after restoring one or more files resumes from the same journal. Existing native launchers receive the bootstrap change through the new installer. The candidate package checks upgrade and rollback against the latest previously published portable archive when it is available.
+The launcher can use the recorded backup updater during recovery if the managed JARs were moved. A rollback interrupted after restoring one or more files resumes from the same journal. A per-installation lock serializes update checks, staging and recovery. An overlapping launcher reports `UPDATE_BUSY` in the updater log. Existing native launchers receive the bootstrap change through the new installer. The candidate package checks upgrade and rollback against the latest previously published portable archive when it is available.
 
 **Save compatibility.** As agreed for pre-1.0 development, existing saves are preserved as files but there is no guarantee an updated build can read old-world formats. The updater does not delete, rewrite or migrate saved worlds.
 

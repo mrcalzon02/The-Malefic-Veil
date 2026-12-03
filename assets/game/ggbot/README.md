@@ -6,9 +6,9 @@ The **current city** uses GGBot cars as deterministic, collidable **parked civil
 
 ## Source integrity and release packaging
 
-The existing desktop and GPU build pipelines fetch the original 2023 CC0 source archive from https://opengameart.org/sites/default/files/psx_style_cars_by_ggbot_august2023.zip and verify SHA-256 `db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4`. Release packaging includes it as `assets/game/ggbot/psx-style-cars.zip` and the corresponding classpath resource. An unverified or changed download fails packaging; game clients do not silently substitute arbitrary textures. The runtime parses the original OBJ face corners and PNG atlases directly, preserving authored UV assignments and separate police/taxi source geometry. No guesswork remapping, global texture projection or recoloring is used.
+Clean checkouts include the original 2023 CC0 ZIP at `assets/game/ggbot/psx-style-cars.zip`. The release lock verifies SHA-256 `db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4` before packaging it as a loose asset and classpath resource. The runtime reads the original OBJ face corners and PNG atlases directly, preserving authored UVs and the separate police and taxi geometry. [Original archive and license](https://opengameart.org/content/psx-style-cars)
 
-For local source-tree development, place the same verified ZIP at `assets/game/ggbot/psx-style-cars.zip` before running `java -cp out veil.GGBotCarPackTest`. Without the optional source ZIP, local development builds keep Kenney trucks and omit GGBot decorative cars rather than crash. Published development releases require the archive and verify all 39 appearances, including source-UV rasterization and city placements.
+Run `java -cp out veil.GGBotCarPackTest` after compiling to verify all 39 appearances, source-UV rasterization and city placements.
 
 The GPU renderer draws the original source UV atlases with nearest-neighbor sampling. The Java2D gameplay renderer applies the original PNG atlas to each projected car triangle using its preserved UV corner coordinates (affine PSX texturing), instead of sampling one color at the triangle center. Asset and performance tests must approve both paths.
 

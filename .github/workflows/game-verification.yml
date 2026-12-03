@@ -127,6 +127,7 @@ jobs:
         shell: bash
         run: |
           java -Xmx384m -Djava.awt.headless=true -cp build/classes veil.SeededCityBaselineTest
+          java -Xmx384m -Djava.awt.headless=true -cp build/classes veil.CityRoomFurnishingsTest
           java -Djava.awt.headless=true -cp build/classes veil.HostCitySceneManifestTest
           java -Djava.awt.headless=true -cp build/classes veil.HostCitySceneSelectionTest
           java -Djava.awt.headless=true -cp build/classes veil.CityFacadeEditTest

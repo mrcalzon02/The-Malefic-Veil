@@ -35,7 +35,7 @@ public final class UrbanPerformanceTest {
             (prop.model().equals("truck-green-cargo") || prop.model().equals("truck-grey-cargo"))).count();
         long ceilingFixtures=scene.lighting().lights().stream().filter(light -> light.room()!=null).count();
         int streetWear=CityStreetWear.generate(world).sourceProps().size();
-        long expectedInstances=world.urbanProps.size()+mountedCargo+ceilingFixtures+streetWear;
+        long expectedInstances=world.urbanProps.size()+world.roomFurnishings().size()+mountedCargo+ceilingFixtures+streetWear;
         check(scene.instances().size()==expectedInstances,
             "Scene omitted or duplicated host props, mounted cargo, room fixtures or street wear");
         check(scene.batches().instanceCount()==expectedInstances,"Instance buffer incomplete");

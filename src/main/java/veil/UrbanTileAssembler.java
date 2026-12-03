@@ -137,6 +137,9 @@ public final class UrbanTileAssembler {
                     case OPEN -> from(local,"tree-small","tree-shrub",
                         "detail-bench","tree-pine-small");
                 };
+                // Roofed rooms have their own ceiling fixtures. The tall courtyard lamp
+                // crosses the deck of a shop when it is scattered on its interior floor.
+                if(model.startsWith("detail-light-") && traversal.roomAt(0,ox,oy)!=null)continue;
                 double scale=model.equals("detail-light-traffic")?TRAFFIC_SIGNAL_SCALE:
                     model.startsWith("detail-light-")?COURTYARD_LIGHT_SCALE:
                     model.contains("tree")?2.1:

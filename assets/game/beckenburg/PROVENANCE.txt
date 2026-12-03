@@ -22,3 +22,10 @@ The ceiling fixture is level_light_bare_bulb_worn.glb from
 assets/libraries/household/models, commit c1c0f0b70. Its exact source is
 listed in the household manifest. SHA-256
 667f0cea625077c360859656e4a574f4e8a330f738e76153c0419ef18ded3d23.
+
+The standalone furnishings under furnishings/ are unchanged CC0 1.0 GLBs
+from household and industrial at Beckenburg commit
+c1c0f0b707697100a33d644357c2834d514792fd.
+The original manifest paths, source SHA-256 values, and license hashes
+are recorded in data/city-associated-furnishings.json. The pantry's exact
+source path and source SHA-256 appear in data/city-asset-index.json.

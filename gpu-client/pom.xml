@@ -101,6 +101,7 @@
           <include>kenney/retro-urban-kit-2.0.zip</include>
           <include>ggbot/psx-style-cars.zip</include>
           <include>beckenburg/level_light_bare_bulb_worn.glb</include>
+          <include>beckenburg/furnishings/*.glb</include>
           <include>arsenal/*.glb</include>
           <include>arsenal-refined-approved/*.glb</include>
           <include>crafting/icons_index.csv</include>

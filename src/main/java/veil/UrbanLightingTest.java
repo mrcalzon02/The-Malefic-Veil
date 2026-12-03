@@ -30,6 +30,8 @@ public final class UrbanLightingTest {
                 if(!prop.solid())checkStreetCurb(world,prop,doubleArm);
             }else{
                 check(height>3.55&&height<3.75,"Courtyard lamp is out of scale");
+                check(world.cityTraversal.roomAt(0,prop.x(),prop.y())==null,
+                    "Courtyard lamp penetrates a roofed room");
             }
             int count=doubleArm?2:1;
             double totalIntensity=0;

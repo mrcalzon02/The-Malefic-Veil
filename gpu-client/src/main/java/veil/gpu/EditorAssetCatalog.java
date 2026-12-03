@@ -4,6 +4,7 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import org.beckenburg.editor.EditorProject;
 import veil.CityEditorParts;
+import veil.CityFurniturePack;
 import veil.GGBotCarPack;
 import veil.KenneyAssetPack;
 import veil.UrbanLighting;
@@ -135,6 +136,12 @@ final class EditorAssetCatalog {
         String runtime = "Editor placement unavailable";
         String category = family;
         if ("Beckenburg".equals(family)) {
+            if (CityFurniturePack.contains(id)) {
+                CityFurniturePack.model(id);
+                return new Entry(id, id, "Furnishings", family, State.PLACEABLE,
+                    "Original CC0 furnishing, release hash matched", source, license, sha,
+                    id + " (seeded rooms and editor overlay)", keywords);
+            }
             var installed = installedBeckenburg(id, sha);
             if (installed != null) {
                 state = State.GAMEPLAY;

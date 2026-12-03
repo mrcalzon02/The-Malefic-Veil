@@ -38,6 +38,7 @@ public final class UrbanScene {
         KenneyAssetPack pack=KenneyAssetPack.load();
         Set<String> used=new LinkedHashSet<>(Arrays.asList(IDS));
         for(World.UrbanProp p:city.urbanProps)used.add(p.model());
+        for(World.UrbanProp p:city.roomFurnishings())used.add(p.model());
         for(World.UrbanProp p:extraScenery)used.add(p.model());
         for (var prop : streetWear.sourceProps()) used.add(prop.model());
         GGBotCarPack cars=GGBotCarPack.available()?GGBotCarPack.required():null;
@@ -45,6 +46,8 @@ public final class UrbanScene {
             if(CityStructures.isPanel(id)||CityStructures.isDeck(id)||CityStructures.isUpperWindow(id)||
                 CityStructures.isStair(id))
                 models.put(id,CityStructures.mesh(id));
+            else if(CityFurniturePack.contains(id))
+                models.put(id,CityFurniturePack.model(id));
             else if(pack.modelNames().contains(id+".glb"))
                 models.put(id,GlbMesh.asset(id));
             else if(cars!=null&&cars.names().contains(id))
@@ -69,6 +72,8 @@ public final class UrbanScene {
             items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
         for (var prop : streetWear.sourceProps()) items.add(prop.instance());
         items.addAll(lighting.roomFixtures());
+        for(World.UrbanProp p:city.roomFurnishings())
+            items.add(new ModelInstance(p.model(),p.x(),p.y(),p.heading(),p.scale(),1,p.heightOffset()));
         positions=List.copyOf(items);
         instanceBatches=new UrbanInstanceBatches(models,positions);
         for(ModelInstance item:positions){

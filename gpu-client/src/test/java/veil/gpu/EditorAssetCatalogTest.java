@@ -44,13 +44,13 @@ public final class EditorAssetCatalogTest {
         check(filter != null && list != null, "The published palette lost its search or results control");
 
         int optional = GGBotCarPack.available() ? GGBotCarPack.required().names().size() : 0;
-        int placeable = 124 + CityEditorParts.ids().size() + optional;
+        int placeable = 124 + CityEditorParts.ids().size() + optional + 7;
         check(game.assets().size() == 294 + CityEditorParts.ids().size() + optional
                 && visible(list) == game.assets().size() && game.modelIds().size() == placeable,
             "Packaged inventory and placeable counts disagree");
         var states = game.assets().stream().map(game::sourceDetails).toList();
-        check(states.stream().filter(entry -> entry.state() == SOURCE).count() == 112
-                && states.stream().filter(entry -> entry.state() == STAGED).count() == 55
+        check(states.stream().filter(entry -> entry.state() == SOURCE).count() == 111
+                && states.stream().filter(entry -> entry.state() == STAGED).count() == 49
                 && states.stream().filter(entry -> entry.state() == GAMEPLAY).count() == 3,
             "Packaged source, staged or gameplay counts changed");
 
@@ -67,9 +67,9 @@ public final class EditorAssetCatalogTest {
             check(selected.get().state() == SOURCE && selected.get().runtime().contains("unavailable"),
                 "A loose-only Beckenburg tree is reported as included in the JAR");
         }
-        select(list, "assets://inventory/level_workbench_worn");
-        check(selected.get().state() == STAGED && selected.get().runtime().contains("unavailable"),
-            "Unexpected packaged workbench state: " + selected.get());
+        select(list, "assets://models/level_workbench_worn");
+        check(selected.get().state() == PLACEABLE && selected.get().runtime().contains("seeded rooms"),
+            "The packaged source workbench should work in the game and editor: " + selected.get());
 
         filter.setText("City A Kit");
         check(visible(list) == 16 && CityEditorParts.ids().size() == 16, "City A Kit text search lost runtime parts");
@@ -82,7 +82,7 @@ public final class EditorAssetCatalogTest {
         check(snapshot.placements().size() == 1, "Positive City A kit placement did not reach the document");
 
         filter.setText("source only");
-        check(visible(list) == 112, "Source availability is not searchable");
+        check(visible(list) == 111, "Source availability is not searchable");
         var tree = select(list, "assets://inventory/level_tree_broadleaf");
         reject(() -> MaleficEditorProject.modelFromAsset(tree), "Catalog-only URI was accepted as a model");
         reject(() -> game.add(selected.get().id(), 6, 6, 0, 1, 0), "Catalog-only model was placed");

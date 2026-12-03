@@ -224,7 +224,7 @@ public final class KenneyCityAssemblyTest {
             "Unreviewed wear entered the live renderer");
         long extraCargoBoxes = world.urbanProps.stream().filter(prop -> prop.solid() &&
             (prop.model().equals("truck-grey-cargo") || prop.model().equals("truck-green-cargo"))).count();
-        check(scene.instances().size() == world.urbanProps.size() + extraCargoBoxes + wear.sourceProps().size() + scene.instances().stream().filter(i -> i.model().equals(UrbanLighting.ROOM_FIXTURE)).count(),
+        check(scene.instances().size() == world.urbanProps.size() + world.roomFurnishings().size() + extraCargoBoxes + wear.sourceProps().size() + scene.instances().stream().filter(i -> i.model().equals(UrbanLighting.ROOM_FIXTURE)).count(),
             "Scene does not match the host props, mounted cargo and street wear");
         for (var plot : world.city.plots()) for (var entrance : world.city.entrances(plot)) {
             for (var prop : wear.sourceProps())

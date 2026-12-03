@@ -6,7 +6,7 @@ The 3 m assembly grid orders city sections, rooms and exterior pieces. The
 
 ## Search and reuse
 
-In the game editor, open **Source Models** and search by name, source, role or availability. Select a result to see its runtime status, review evidence and source provenance. **Placeable** enables Place. **In game** identifies models bound to existing gameplay uses. **Staged** and **Source only** entries expose the inventory for review. The full portable build lists 349 entries, including 179 placeable models.
+In the game editor, open **Source Models** and search by name, source, role or availability. Select a result to see its runtime status, review evidence and source provenance. **Placeable** enables Place. **In game** identifies models bound to existing gameplay uses. **Staged** and **Source only** entries expose the inventory for review. The full portable build lists 349 entries, including 186 placeable models.
 
 `python tools/index_city_assets.py --find "lamp"` searches the reusable catalog.
 Use `--find "fuel-pump" --details` for source hash, local dimensions, mount,
@@ -37,6 +37,10 @@ covered fuel stop and keeps the door and pump approaches open.
 ## Fitted City A parcels
 
 Open a named Frontage world with seed 20261020 and save its editor geometry. In **City Reviews**, choose **Export fitted shop and freight terminal**, then select the exported ZIP with **Activate reviewed edit**. Restart the host to load both kits. The selection uses the shop at (6, 18) and the terminal at (18, 4). It carries the current shop doorway width and preserves the established stairs, room lights, upstairs pickups and freight yard. **Restore seeded City A** returns the buildings to the generated layout on next start. A wider opening with a parked truck must be cleared before resealing.
+
+## Seeded room furnishings
+
+Shops, pharmacies and markets use pantry units, shelves and tables. Workshops, supply depots and freight terminals use benches, cabinets, equipment, and pallets. The renderer places the exact source-backed meshes at the floor elevation on each storey. The layout reserves paths through doorways and stairs and keeps upstairs pickups and loading approaches clear. The furniture is visual dressing in this build. The Source Models palette also allows individual placement in editor overlays. [Source provenance](../assets/game/beckenburg/PROVENANCE.txt)
 
 ## Function and construction
 

@@ -21,6 +21,7 @@ public final class World {
     public final List<Device> devices = new ArrayList<>();
     /** Same deterministic prop placements used by the client renderer and host collision. */
     public final List<UrbanProp> urbanProps = new ArrayList<>();
+    private final List<UrbanProp> roomFurnishings;
     /** Only extra physical obstacles, never every decorative Kenney tile. */
     private final List<UrbanProp> physicalProps = new ArrayList<>();
     public record UrbanProp(String model,double x,double y,double heading,double scale,double radius,
@@ -128,7 +129,10 @@ public final class World {
             if (fit.widenedSouthDoor()) new CityOpeningEdit(CityParcelFit.SHOP).applyTo(this, walls);
             CityParcelKit.applyTo(this);
         }
+        roomFurnishings = CityRoomFurnishings.place(this);
     }
+    /** Fixed, level-seated interior dressing derived after the authoritative scene and pickups. */
+    public List<UrbanProp> roomFurnishings() { return roomFurnishings; }
     private void addReferenceCityPickups() {
         if(seed!=20261020L||city.version()!=CityLayout.Version.FRONTAGE)return;
         // Keep the original 170 pickups and append upper-room supplies in save order.

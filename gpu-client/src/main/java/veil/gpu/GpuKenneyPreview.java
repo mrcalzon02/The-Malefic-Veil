@@ -1117,6 +1117,8 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
             GlbMesh mesh;
             if(CityEditorParts.find(id)!=null)
                 mesh=CityEditorParts.mesh(id);
+            else if(CityFurniturePack.contains(id))
+                mesh=CityFurniturePack.model(id);
             else if(KenneyAssetPack.load().modelNames().contains(id+".glb"))
                 mesh=GlbMesh.asset(id);
             else mesh=GGBotCarPack.required().model(id);

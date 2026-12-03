@@ -6,6 +6,8 @@ The 3 m assembly grid orders city sections, rooms and exterior pieces. The
 
 ## Search and reuse
 
+In the game editor, open **Source Models** and search by name, source, role or availability. Select a result to see its runtime status, review evidence and source provenance. **Placeable** enables Place. **In game** identifies models bound to existing gameplay uses. **Staged** and **Source only** entries expose the inventory for review. The full portable build lists 349 entries, including 179 placeable models.
+
 `python tools/index_city_assets.py --find "lamp"` searches the reusable catalog.
 Use `--find "fuel-pump" --details` for source hash, local dimensions, mount,
 proposed parts cost, resource pool and drop rows. The same search supports

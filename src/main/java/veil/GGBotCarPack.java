@@ -17,7 +17,7 @@ import java.util.zip.*;
  */
 public final class GGBotCarPack {
     public static final String ARCHIVE="psx-style-cars.zip";
-    private static final String SOURCE_SHA256=
+    public static final String SOURCE_SHA256=
         "db67b0b0fbaa02454a5d000dc9ec1cc53f360e8f41ab44f3fb1c7e8f71e699e4";
     private static GGBotCarPack singleton;
     private final Map<String,byte[]> contents=new HashMap<>();
@@ -112,6 +112,11 @@ public final class GGBotCarPack {
     }
     public static GGBotCarPack required()throws IOException{return load();}
     public Set<String> names(){return Collections.unmodifiableSet(models.keySet());}
+    public String sourceFiles(String name) {
+        var source = models.get(name);
+        if (source == null) throw new IllegalArgumentException("Unknown GGBot car " + name);
+        return source.obj() + " + " + source.png();
+    }
     public synchronized GlbMesh model(String name)throws IOException {
         if(!models.containsKey(name))throw new IOException("Unknown GGBot car "+name);
         GlbMesh cached=cache.get(name);

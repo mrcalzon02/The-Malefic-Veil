@@ -36,7 +36,8 @@ public final class MaleficEditorDock implements AutoCloseable {
     private final Supplier<View> view;
     private EditorHistory<MaleficEditorProject.Snapshot> history;
     private volatile String selectedId;
-    private EditorProject.Asset sourceAsset;
+    private EditorAssetCatalog.Entry sourceAsset;
+    private JButton placeButton;
     private JFrame frame;
     private WaterEditorPanel waterPanel;
     private JList<EditorProject.Node> objects;
@@ -81,13 +82,13 @@ public final class MaleficEditorDock implements AutoCloseable {
             val(x),val(z),val(yaw),val(scale),val(height))));
     }
     private void place(){
-        if(sourceAsset==null){
-            status.setText("Choose a model from the real asset palette");return;
+        if(sourceAsset==null||sourceAsset.state()!=EditorAssetCatalog.State.PLACEABLE){
+            status.setText("Select a Placeable model");return;
         }
         View camera=view.get();
         double targetX=camera.x()+Math.cos(camera.yaw())*5;
         double targetZ=camera.z()+Math.sin(camera.yaw())*5;
-        String model=MaleficEditorProject.modelFromAsset(sourceAsset);
+        String model=sourceAsset.id();
         var part=CityEditorParts.find(model);
         var pose=part==null?new CityEditorParts.Pose(targetX,targetZ,0,1,0):
             CityEditorParts.snap(part,targetX,targetZ,camera.yaw()-Math.PI/2,val(height));
@@ -326,6 +327,25 @@ public final class MaleficEditorDock implements AutoCloseable {
     private JButton action(String name,Runnable callback){
         return skin.button(name,callback);
     }
+    private JPanel modelPalette() {
+        var details = new JTextArea("Search by model, source, role or availability.", 5, 24);
+        details.setEditable(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.getAccessibleContext().setAccessibleName("Selected model provenance");
+        var search = new EditorPalettePanel(project, asset -> {
+            sourceAsset = project.sourceDetails(asset);
+            details.setText(sourceAsset.details());
+            details.setCaretPosition(0);
+            if (placeButton != null)
+                placeButton.setEnabled(sourceAsset.state() == EditorAssetCatalog.State.PLACEABLE);
+        });
+        var panel = skin.panel(new BorderLayout(0, 4));
+        panel.add(search, BorderLayout.CENTER);
+        panel.add(new JScrollPane(details), BorderLayout.SOUTH);
+        return panel;
+    }
+
     private void show(){
         if(frame!=null){frame.toFront();return;}
         // The portable EditorPalettePanel/EditorHistory still own editor logic;
@@ -347,14 +367,9 @@ public final class MaleficEditorDock implements AutoCloseable {
             scale.setValue(chosen.scale());
         });
         JPanel content=skin.panel(new BorderLayout(4,4));
-        content.add(new JLabel("AUTHORING LAYER / ORIGINAL SOURCE MODELS"),BorderLayout.NORTH);
         JSplitPane split=new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-            new JScrollPane(objects),
-            new EditorPalettePanel(project,asset->{
-                sourceAsset=asset;
-                status.setText("Selected asset: "+asset.label());
-            }));
-        split.setResizeWeight(.38);
+            new JScrollPane(objects), modelPalette());
+        split.setResizeWeight(.28);
         waterPanel=new WaterEditorPanel(project.water(),()->{
             View camera=view.get();
             return new WaterEditorPanel.Origin(
@@ -414,7 +429,9 @@ public final class MaleficEditorDock implements AutoCloseable {
         JPanel inspector=skin.panel(new BorderLayout(3,3));
         inspector.add(fields(),BorderLayout.NORTH);
         JPanel controls=skin.panel(new GridLayout(2,4,3,3));
-        controls.add(action("Place",this::place));
+        placeButton=action("Place",this::place);
+        placeButton.setEnabled(false);
+        controls.add(placeButton);
         controls.add(action("Apply",this::modify));
         controls.add(action("Delete",this::delete));
         controls.add(action("Undo",()->operation("Undo",()->{
@@ -429,7 +446,7 @@ public final class MaleficEditorDock implements AutoCloseable {
             View c=view.get();x.setValue(c.x());z.setValue(c.z());
         }));
         inspector.add(controls,BorderLayout.CENTER);
-        status=new JLabel("Choose source model, then Place or select a layer object");
+        status=new JLabel("Choose a Placeable model or select a layer object");
         inspector.add(status,BorderLayout.SOUTH);
         frame.add(inspector,BorderLayout.SOUTH);
         skin.style(frame.getContentPane());

@@ -9,6 +9,16 @@
   "optional_generated_jar_resources": "portraits/ from the existing advisory model portrait bake",
   "groups": [
     {
+      "id": "city-model-index",
+      "description": "Source provenance and authoring inventory metadata",
+      "provenance": "design/CITY_ASSET_INVENTORY.md",
+      "source_prefix": "data",
+      "files": {
+        "city-asset-index.json": "0ec3f863f75e0937df4cab7b2f18c055675811dacdc0b2c0c162e5e10eee875a"
+      },
+      "jar_prefix": "data"
+    },
+    {
       "id": "kenney-city",
       "description": "Licensed stock city source pack",
       "provenance": "assets/game/kenney/PROVENANCE.md",

@@ -110,7 +110,10 @@
       <resource>
         <directory>${project.basedir}/../data</directory>
         <targetPath>data</targetPath>
-        <includes><include>weapon-refinement-progress.json</include></includes>
+        <includes>
+          <include>weapon-refinement-progress.json</include>
+          <include>city-asset-index.json</include>
+        </includes>
       </resource>
       <resource>
         <directory>${project.basedir}/../build/generated/item-portraits</directory>

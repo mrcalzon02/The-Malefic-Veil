@@ -1449,10 +1449,15 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         }
         String weatherPreset=gameplay!=null&&gameplay.gpuFrame()!=null?
             gameplay.gpuFrame().weatherPreset():"CLEAR";
-        oceanSeconds+=Math.max(0,Math.min(.05,Gdx.graphics.getDeltaTime()));
-        // The two refraction proofs must share an identical ocean wave phase.
-        if(editorSmoke&&frames>=96&&frames<=107)oceanSeconds=0;
-        if(lanWaterSmoke)oceanSeconds=0;
+        if (editorSmoke) {
+            // Repeat viewport captures at the same simulation phase across machines.
+            // The paired refraction captures also share a phase within one run.
+            oceanSeconds = frames >= 96 && frames <= 107 ? 0 : frames / 60.0;
+        } else if (lanWaterSmoke) {
+            oceanSeconds = 0;
+        } else {
+            oceanSeconds += Math.max(0, Math.min(.05, Gdx.graphics.getDeltaTime()));
+        }
         // Paired diagnostic uses the SAME city, camera and seeded world;
         // stage one measures the scene without ocean draws, stage two with.
         // Neither mode changes host physics or climate.
@@ -2093,17 +2098,15 @@ public final class GpuKenneyPreview extends ApplicationAdapter {
         if(editorSmoke){
             frames++;
             if(frames==10){
-                var library=editorProject.assets();
-                var registered=library.stream().map(MaleficEditorProject::modelFromAsset)
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                var registered=editorProject.modelIds();
                 if(!registered.containsAll(CityEditorParts.ids()))
                     throw new IllegalStateException("City A pilot parts missing from editor palette");
                 for(String id:CityEditorParts.ids())ensureAuthoringModel(id);
                 System.out.println("PASS EDITOR_CITY_PARTS_OPENGL registered="+CityEditorParts.ids().size());
                 verifyEditorCityPilots();
-                String model=library.stream().map(MaleficEditorProject::modelFromAsset)
-                    .filter(id->id.equals("detail-bench")).findFirst()
-                    .orElse(MaleficEditorProject.modelFromAsset(library.get(0)));
+                String model="detail-bench";
+                ensureAuthoringModel(model);
+                registered.stream().filter(id -> id.startsWith("ggbot-")).min(String::compareTo).ifPresent(this::ensureAuthoringModel);
                 editorTestHistory.execute(()->{
                     smokeObject=editorProject.add(model,65.0,62.0,0,1.25,0).id();
                 });

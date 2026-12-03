@@ -120,6 +120,11 @@ public final class PsxHorrorSwingSkin {
             field.setCaretColor(INK);
             field.setFont(new Font(Font.MONOSPACED,Font.PLAIN,11));
             field.setBorder(frameBorder("line_edit"));
+        }else if(component instanceof JTextArea text){
+            text.setForeground(INK);text.setBackground(FIELD);
+            text.setCaretColor(INK);
+            text.setFont(new Font(Font.MONOSPACED,Font.PLAIN,11));
+            text.setMargin(new Insets(3,4,3,4));
         }else if(component instanceof JList<?> list){
             list.setBackground(FIELD);list.setForeground(INK);
             list.setSelectionBackground(new Color(101,60,48));

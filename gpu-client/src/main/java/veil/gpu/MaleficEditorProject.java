@@ -9,10 +9,8 @@ import veil.CityEditorPilot;
 import veil.CityFacadeEdit;
 import veil.CityOpeningEdit;
 import veil.CitySceneEdit;
-import veil.GGBotCarPack;
 import veil.HostCitySceneManifest;
 import veil.HostCitySceneSelection;
-import veil.KenneyAssetPack;
 import veil.UrbanScene;
 import veil.World;
 import veil.WorldCreationConfig;
@@ -46,7 +44,7 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
     private final EditorGeometryFile geometry;
     private String persistedGeometryRevision;
     private final Path waterFile;
-    private final Set<String> allowed;
+    private final EditorAssetCatalog catalog;
     private WaterEditorModel waterEditor;
     private Runnable detachWaterListener=()->{};
     private String persistedWaterRevision;
@@ -68,14 +66,8 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         Path root=Path.of(System.getProperty("veil.editor.dir","worlds/editor"));
         // The water SDK and host import paths remain separate from geometry.
         waterFile=identity.legacyPath(root).resolveSibling("city-A.water").toAbsolutePath().normalize();
-        Set<String> models=new TreeSet<>();
-        for(String name:KenneyAssetPack.load().modelNames())
-            if(name.endsWith(".glb"))models.add(name.substring(0,name.length()-4));
-        if(GGBotCarPack.available())models.addAll(GGBotCarPack.required().names());
-        models.addAll(CityEditorParts.ids());
-        allowed=Set.copyOf(models);
-        if(allowed.isEmpty())throw new IOException("No licensed editor source models");
-        geometry=new EditorGeometryFile(root,identity,allowed);
+        catalog = EditorAssetCatalog.load();
+        geometry = new EditorGeometryFile(root, identity, catalog.modelIds());
         load();
         reloadWater();
     }
@@ -86,7 +78,7 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         this.nextId=candidate.nextId();
     }
     public List<Placement> placements(){return published;}
-    public Set<String> modelIds(){return allowed;}
+    public Set<String> modelIds(){return catalog.modelIds();}
     public String id(){return "malefic-veil/city-A/"+identity.worldId()+"/layout-"+identity.layout().id();}
     public String title(){return "The Malefic Veil — City Authoring";}
     public Path documentPath(){return geometry.path();}
@@ -192,26 +184,15 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         }
         return List.copyOf(nodes);
     }
-    public List<Asset> assets(){
-        List<Asset> assets=new ArrayList<>();
-        for(String id:allowed){
-            var part=CityEditorParts.find(id);
-            String category=part!=null?"City A Kit":id.startsWith("road-")?"Roads":
-                id.startsWith("tree-")?"Nature":
-                id.startsWith("truck-")||id.startsWith("ggbot-")?"Vehicles":
-                id.startsWith("detail-")?"Details":"Structures";
-            assets.add(new Asset("assets://models/"+id,category,part==null?id:part.label()));
-        }
-        assets.sort(Comparator.comparing(Asset::category).thenComparing(Asset::label));
-        return List.copyOf(assets);
-    }
+    public List<Asset> assets(){return catalog.palette();}
+    EditorAssetCatalog.Entry sourceDetails(Asset asset){return catalog.selected(asset);}
     public synchronized Snapshot snapshot(){return new Snapshot(published,nextId);}
     public synchronized void restore(Snapshot copy){
         Objects.requireNonNull(copy);
         publish(copy.placements(),copy.nextId());
     }
     public static String modelFromAsset(Asset asset){
-        String prefix="assets://models/";
+        String prefix=EditorAssetCatalog.MODELS;
         if(!asset.uri().startsWith(prefix))
             throw new IllegalArgumentException("Not a source mesh: "+asset.uri());
         return asset.uri().substring(prefix.length());

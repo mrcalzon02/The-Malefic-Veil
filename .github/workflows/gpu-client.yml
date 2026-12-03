@@ -13,6 +13,7 @@ on:
       - 'assets/game/arsenal/**'
       - 'assets/game/arsenal-refined-approved/**'
       - 'data/weapon-refinement-progress.json'
+      - 'data/city-asset-index.json'
       - 'assets/game/aircraft/**'
       - 'tools/render_item_portraits.py'
       - '.github/workflows/gpu-client.yml'

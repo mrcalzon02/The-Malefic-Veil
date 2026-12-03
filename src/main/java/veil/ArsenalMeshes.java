@@ -23,7 +23,7 @@ public final class ArsenalMeshes {
     private static final Map<Integer,Model> MODELS=new HashMap<>();
     private final Map<String,GlbMesh> world=new HashMap<>();
     private record Approval(String file,String sha256) {}
-    private record Model(String file,RigidGlb mesh) {}
+    private record Model(String file,RigidGlb mesh,RigidGlb.WorldSocket rightGrip) {}
     public record Motion(String clip,double progress) {}
 
     private static byte[] read(String source,String resource)throws IOException {
@@ -71,19 +71,22 @@ public final class ArsenalMeshes {
             if(approved!=null){
                 String file=approved.file();
                 byte[] raw=read("assets/game/"+file,"/"+file);
-                if(raw!=null&&sha256(raw).equals(approved.sha256()))
-                    return new Model(file,RigidGlb.read(raw));
+                if(raw!=null&&sha256(raw).equals(approved.sha256())){
+                    RigidGlb mesh=RigidGlb.read(raw);
+                    return new Model(file,mesh,mesh.restSocket(id+"__hand_R_SOCKET"));
+                }
             }
             String file="arsenal/"+id+".glb";
             byte[] raw=read("assets/game/"+file,"/"+file);
             if(raw==null)throw new IOException("Missing authored arsenal GLB "+file);
-            return new Model(file,RigidGlb.read(raw));
+            return new Model(file,RigidGlb.read(raw),null);
         }catch(IOException ex){throw new IllegalStateException("Authored arsenal unavailable for "+id,ex);}
     }
 
     private static synchronized Model asset(int weapon){return MODELS.computeIfAbsent(weapon,ArsenalMeshes::load);}
     public static String sourceAsset(int weapon){return asset(weapon).file();}
     public static RigidGlb authored(int weapon){return asset(weapon).mesh();}
+    RigidGlb.WorldSocket worldRightGrip(int weapon){return asset(weapon).rightGrip();}
     public Map<String,GlbMesh> worldModels(){return Collections.unmodifiableMap(world);}
     public String worldId(int w){
         String id=ArsenalCatalog.get(w).id();

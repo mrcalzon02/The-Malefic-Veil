@@ -43,6 +43,7 @@ public final class LanServer implements AutoCloseable {
         Thread connectionWorker;
         volatile boolean authenticated;
         volatile boolean cityFloors,actorStyle,actorMotion,actorRole,fearScent,listeningHorror;
+        volatile boolean actorEquipment;
         long lastSkitter,lastListeningHorror;
         int commands;
         long commandWindow=System.nanoTime();
@@ -317,8 +318,10 @@ public final class LanServer implements AutoCloseable {
     private static String walkingSuffix(CityTraversal.Pose pose,boolean cityFloors){
         return cityFloors?"|"+pose.elevation()+"|"+pose.level()+"|"+pose.stair():"";
     }
-    private record PeerPackets(String legacy,String floors,String styled,String animated,String typed){
+    private record PeerPackets(String legacy,String floors,String styled,String animated,String typed,
+                               String equipped){
         String forPeer(Peer peer){
+            if(peer.actorEquipment)return equipped;
             if(peer.actorRole)return typed;
             if(peer.actorMotion)return animated;
             return peer.actorStyle?styled:peer.cityFloors?floors:legacy;
@@ -330,7 +333,7 @@ public final class LanServer implements AutoCloseable {
             String prefix="PEER|"+actor.id+"|"+pose.x()+"|"+pose.y()+"|"+actor.angle+"|"+actor.hp+"|";
             String legacy=prefix+(actor.onGround()?actor.visibility:0)+"|"+actor.classId;
             String floors=prefix+actor.visibility+"|"+actor.classId+walkingSuffix(pose,true);
-            if(actor.id<=0)return new PeerPackets(legacy,floors,floors,floors,floors);
+            if(actor.id<=0)return new PeerPackets(legacy,floors,floors,floors,floors,floors);
             var faction=match.factions.faction(actor.accountKey);
             var appearance=PlayerAppearance.resolve(faction,actor.classId);
             String styled=floors+appearanceSuffix(appearance);
@@ -340,7 +343,9 @@ public final class LanServer implements AutoCloseable {
             String selected=match.selectedRoleId(actor.id);
             String typed=selected==null?animated:
                 floors+appearanceSuffix(PlayerAppearance.resolve(faction,actor.classId,selected))+motionSuffix;
-            return new PeerPackets(legacy,floors,styled,animated,typed);
+            Peer owner=connections.get(actor.id);
+            int held=owner!=null&&owner.authenticated?match.arsenal.heldWeapon(actor.id):-1;
+            return new PeerPackets(legacy,floors,styled,animated,typed,typed+"|"+held);
         }
     }
     private static String appearanceSuffix(PlayerAppearance appearance){
@@ -762,6 +767,12 @@ public final class LanServer implements AutoCloseable {
                             peer.send("ACTOR_ROLE|1");
                             peer.actorRole=true;
                             roleStateTo(peer);
+                            sendRoster(peer);
+                        }
+                        case "ACTOR_EQUIPMENT" -> {
+                            if(!peer.actorRole||peer.actorEquipment||!line.equals("ACTOR_EQUIPMENT|1"))continue;
+                            peer.send("ACTOR_EQUIPMENT|1");
+                            peer.actorEquipment=true;
                             sendRoster(peer);
                         }
                         case "ROLE_SELECT" -> {

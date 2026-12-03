@@ -115,6 +115,10 @@ public final class ArsenalSystems {
     private State state(int id){return active.get(id);}
     private static boolean owns(State s,int w){return s!=null&&w>=0&&w<32&&(s.owned&(1L<<w))!=0;}
     private boolean alive(int id){ArenaSystems.Player p=host.player(id);return p!=null&&!p.dead&&host.vehicles.carDrivenBy(id)<0;}
+    int heldWeapon(int id){synchronized(host){
+        State inventory=state(id);
+        return inventory!=null&&alive(id)&&owns(inventory,inventory.selected)?inventory.selected:-1;
+    }}
     private void cancel(State s){s.reloadWeapon=-1;s.reloadEnd=0;s.charging=-1;s.chargeAt=-1;s.spinUntil=0;s.action=0;}
     public Result select(int id,int w){synchronized(host){State s=state(id);if(!alive(id)||!owns(s,w))return new Result(false,"NOT_OWNED");if(s.selected!=w){cancel(s);s.selected=w;}return new Result(true,"OK");}}
     public void release(int id){synchronized(host){State s=state(id);if(s!=null){s.charging=-1;s.chargeAt=-1;s.spinUntil=0;if(s.action==2)s.action=0;}}}

@@ -20,7 +20,8 @@ public final class RigidGlb {
     private static final float[] WORLD_AXIS={
         0,0,1,0, 0,1,0,0, -1,0,0,0, 0,0,0,1
     };
-    private record Node(int parent,int mesh,float[] translation,float[] rotation,float[] scale) {}
+    private record Node(int parent,int mesh,String name,float[] translation,float[] rotation,float[] scale) {}
+    record WorldSocket(float x,float y,float z) {}
     private record Track(int node,String path,float[] time,float[][] value,boolean step) {
         float[] at(float seconds){
             int exact=Arrays.binarySearch(time,seconds);
@@ -133,7 +134,7 @@ public final class RigidGlb {
             mesh=parts.size();
             parts.add(geometry.get(model));
         }
-        nodes.add(new Node(parent,mesh,
+        nodes.add(new Node(parent,mesh,data.get("name") instanceof String name?name:"",
             vector(data,"translation",new float[]{0,0,0}),
             vector(data,"rotation",new float[]{0,0,0,1}),
             vector(data,"scale",new float[]{1,1,1})));
@@ -171,6 +172,24 @@ public final class RigidGlb {
     }
     public List<GlbMesh> parts(){return parts;}
     public GlbMesh rest(){return rest;}
+    /** The marker's origin in the same Y-up axes as the exported world mesh. */
+    WorldSocket restSocket(String name){
+        float[][] assembled=new float[nodes.size()][];
+        WorldSocket found=null;
+        for(int i=0;i<nodes.size();i++){
+            Node node=nodes.get(i);
+            float[] local=matrix(node.translation(),node.rotation(),node.scale());
+            assembled[i]=node.parent()<0?local:multiply(assembled[node.parent()],local);
+            if(node.name().equals(name)){
+                if(found!=null)return null;
+                float[] world=multiply(WORLD_AXIS,assembled[i]);
+                if(!Float.isFinite(world[12])||!Float.isFinite(world[13])||!Float.isFinite(world[14]))
+                    return null;
+                found=new WorldSocket(world[12],world[13],world[14]);
+            }
+        }
+        return found;
+    }
     public GlbMesh flatten(String clip,double progress){
         float[][] transforms=transforms(clip,progress);
         for(int i=0;i<transforms.length;i++)transforms[i]=multiply(WORLD_AXIS,transforms[i]);

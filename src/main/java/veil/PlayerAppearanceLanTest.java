@@ -236,6 +236,22 @@ public final class PlayerAppearanceLanTest {
             check(motion.clip() == PlayerMotion.Clip.IDLE
                 && PlayerAppearance.read(animated[11], Integer.parseInt(animated[7]), animated[12], animated[13]).equals(STITCHER),
                 "Negotiated 16-field packet lost the authoritative idle and appearance");
+
+            writer.println("ACTOR_EQUIPMENT|1");
+            writer.println("PING|772");
+            packet(reader,line->{
+                check(!line.equals("ACTOR_EQUIPMENT|1"),"Equipment was accepted before role negotiation");
+                return line.equals("PONG|772");
+            },actor,observer,witness);
+            writer.println("ACTOR_ROLE|1");
+            packet(reader,line->line.equals("ACTOR_ROLE|1"),actor,observer,witness);
+            writer.println("ACTOR_EQUIPMENT|1");
+            packet(reader,line->line.equals("ACTOR_EQUIPMENT|1"),actor,observer,witness);
+            var equipped=packet(reader,line->line.startsWith(observed)&&line.split("\\|",-1).length==17,
+                actor,observer,witness).split("\\|",-1);
+            check(equipped[16].equals("0")&&equipped[8].equals("3.0")&&
+                PlayerAppearance.read(equipped[11],Integer.parseInt(equipped[7]),equipped[12],equipped[13]).equals(STITCHER),
+                "Negotiated equipment frame lost the host's starter weapon, floor or appearance");
         }
     }
 
@@ -257,6 +273,11 @@ public final class PlayerAppearanceLanTest {
             await(() -> observes(observer, actor, WARDEN) && observes(witness, actor, WARDEN)
                 && observes(actor, observer, CONFESSOR) && observes(witness, observer, CONFESSOR),
                 "exact initial roles and distinct faction appearances", actor, observer, witness);
+            await(()->{
+                var seen=observer.others.get(actor.id);
+                var corroborated=witness.others.get(actor.id);
+                return seen!=null&&corroborated!=null&&seen.heldWeapon==0&&corroborated.heldWeapon==0;
+            },"host-declared starter weapon on both observers",actor,observer,witness);
             actor.choose(STITCHER.classId());
             await(() -> observes(observer, actor, STITCHER) && observes(witness, actor, STITCHER),
                 "new class and its appearance on both observers", actor, observer, witness);
@@ -318,6 +339,6 @@ public final class PlayerAppearanceLanTest {
         } finally {
             clean(network);
         }
-        System.out.println("PASS PLAYER_APPEARANCE_LAN distinct installed meshes, same styled stair pose and motion, 8/11/14/16 peer packets, canonical validation, reconnect and restart");
+        System.out.println("PASS PLAYER_APPEARANCE_LAN distinct installed meshes, same styled stair pose and motion, 8/11/14/16/17 peer packets, canonical validation, reconnect and restart");
     }
 }

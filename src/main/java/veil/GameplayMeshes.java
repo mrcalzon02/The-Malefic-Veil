@@ -11,6 +11,9 @@ import java.awt.geom.*;
  */
 public final class GameplayMeshes {
     public static final String[] HERO={"hero-warden","hero-medic","hero-shade","hero-occultist"};
+    private static final double HERO_ARM_X=.40,HERO_ARM_CENTER=1.05,HERO_ARM_HEIGHT=.70,HERO_ARM_DEPTH=.22;
+    static final double HERO_WRIST_X=HERO_ARM_X,HERO_WRIST_HEIGHT=HERO_ARM_CENTER-HERO_ARM_HEIGHT/2,
+        HERO_WRIST_FRONT=-HERO_ARM_DEPTH/2;
     public static final String[] PICKUP={"pickup-health","pickup-sanity","pickup-pistol-ammo",
         "pickup-shells","pickup-cash","pickup-supplies","pickup-medkit"};
     public static final String[] DEVICE={"device-turret","device-healing","device-revival","device-barricade","device-field-camp","device-field-fire","device-field-workbench","device-field-storage",
@@ -96,8 +99,8 @@ public final class GameplayMeshes {
             p.box(-.15,.35,0,.20,.70,.25,dim(coat,.55));
             p.box(.15,.35,0,.20,.70,.25,dim(coat,.52));
             p.box(0,1.08,0,.60,.81,.32,coat);
-            p.box(-.40,1.05,0,.17,.70,.22,dim(coat,.78));
-            p.box(.40,1.05,0,.17,.70,.22,dim(coat,.78));
+            p.box(-HERO_ARM_X,HERO_ARM_CENTER,0,.17,HERO_ARM_HEIGHT,HERO_ARM_DEPTH,dim(coat,.78));
+            p.box(HERO_ARM_X,HERO_ARM_CENTER,0,.17,HERO_ARM_HEIGHT,HERO_ARM_DEPTH,dim(coat,.78));
             p.box(0,1.66,0,.39,.37,.36,0x9C8170);
             p.box(0,1.86,0,.42,.12,.38,dim(coat,.57));
             p.box(0,1.37,-.17,.40,.13,.03,trim);

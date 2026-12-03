@@ -19,11 +19,18 @@ public final class NetLink implements AutoCloseable {
         private final int level,stair;
         private final PlayerAppearance appearance;
         private final PlayerMotion motion;
+        final int heldWeapon;
         Remote(double x,double y,double a,int hp,double opacity,int classId,
                double elevation,int level,int stair,PlayerAppearance appearance,PlayerMotion motion){
+            this(x,y,a,hp,opacity,classId,elevation,level,stair,appearance,motion,-1);
+        }
+        Remote(double x,double y,double a,int hp,double opacity,int classId,
+               double elevation,int level,int stair,PlayerAppearance appearance,PlayerMotion motion,
+               int heldWeapon){
             this.x=x;this.y=y;this.angle=a;this.hp=hp;this.opacity=opacity;this.classId=classId;
             this.elevation=elevation;this.level=level;this.stair=stair;
             this.appearance=appearance;this.motion=motion;
+            this.heldWeapon=heldWeapon;
         }
         /** Null for legacy hosts and actors without a negotiated appearance. */
         public PlayerAppearance appearance(){return appearance;}
@@ -174,6 +181,7 @@ public final class NetLink implements AutoCloseable {
     private volatile String accountKey;
     private volatile boolean connected=true;
     private volatile boolean cityFloors,actorStyle,actorMotion,actorRole;
+    private volatile boolean actorEquipment;
     private volatile boolean fearScentSupported;
     private volatile boolean listeningHorrorSupported;
     private final AtomicLong listeningHorrorRequests = new AtomicLong();
@@ -314,6 +322,7 @@ public final class NetLink implements AutoCloseable {
         send("ACTOR_STYLE|1");
         send("ACTOR_MOTION|1");
         send("ACTOR_ROLE|1");
+        send("ACTOR_EQUIPMENT|1");
         send("FEAR_SCENT_CAP|1");
         send("LISTEN_HORROR_CAP|1");
         Thread t=new Thread(()->{
@@ -338,6 +347,9 @@ public final class NetLink implements AutoCloseable {
                             }
                             case "ACTOR_ROLE" -> {
                                 if(actorMotion&&line.equals("ACTOR_ROLE|1"))actorRole=true;
+                            }
+                            case "ACTOR_EQUIPMENT" -> {
+                                if(actorRole&&line.equals("ACTOR_EQUIPMENT|1"))actorEquipment=true;
                             }
                             case "ROLE_STATE" -> {
                                 if(!actorRole||s.length!=3)continue;
@@ -379,18 +391,22 @@ public final class NetLink implements AutoCloseable {
                                 if (listeningHorrorSupported && !line.endsWith("|")) decodeListeningHorror(s);
                             }
                             case "PEER" -> {
-                                boolean animated=s.length==16;
+                                boolean equipped=s.length==17;
+                                boolean animated=equipped||s.length==16;
                                 boolean styled=animated||s.length==14;
                                 if(!styled&&s.length!=8&&s.length!=11)continue;
                                 int pid=Integer.parseInt(s[1]);
                                 if(pid==id||pid==0||line.endsWith("|"))continue;
                                 if(pid>0&&(styled!=actorStyle||animated!=actorMotion))continue;
+                                if(pid>0&&equipped!=actorEquipment)continue;
                                 if(pid<0&&styled)continue;
                                 CityTraversal.Pose pose=decodeWalk(s,2,8);
                                 if(pose==null)continue;
                                 double angle=Double.parseDouble(s[4]),opacity=Double.parseDouble(s[6]);
                                 if(!Double.isFinite(angle)||!Double.isFinite(opacity))continue;
                                 int health=Integer.parseInt(s[5]),classId=Integer.parseInt(s[7]);
+                                int held=equipped?Integer.parseInt(s[16]):-1;
+                                if(held < -1 || held >= 32 || (health<=0&&held>=0))continue;
                                 PlayerAppearance appearance=null;
                                 PlayerMotion motion=null;
                                 if(styled)try{
@@ -399,7 +415,7 @@ public final class NetLink implements AutoCloseable {
                                 }catch(IllegalArgumentException invalid){continue;}
                                 others.put(pid,new Remote(pose.x(),pose.y(),angle,health,
                                     ArenaSystems.opacity(opacity),classId,pose.elevation(),pose.level(),pose.stair(),
-                                    appearance,motion));
+                                    appearance,motion,held));
                             }
                             case "LEFT" -> {
                                 if(s.length==2){

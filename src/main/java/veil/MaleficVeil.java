@@ -762,7 +762,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(net!=null){
             for(var entry:net.others.entrySet()){
                 var other=entry.getValue();
-                if(other.hp>0||entry.getKey()>0)actors.add(remoteActorModel(entry.getKey(),other));
+                if(other.hp>0||entry.getKey()>0){
+                    var body=remoteActorModel(entry.getKey(),other);
+                    actors.add(body);
+                    var equipment=remoteHeldModel(other,body);
+                    if(equipment!=null)actors.add(equipment);
+                }
             }
             for(var node:net.resourceNodes.values())
                 if(node.remaining()>0&&Math.hypot(node.x()-px,node.y()-py)<180)
@@ -1986,6 +1991,21 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if (downed && actorModels.containsKey(mesh + DOWNED_ACTOR_SUFFIX)) mesh += DOWNED_ACTOR_SUFFIX;
         return new UrbanScene.ModelInstance(mesh, actor.x, actor.y, actor.angle + Math.PI / 2,
             1, actor.opacity, actor.elevation);
+    }
+
+    private UrbanScene.ModelInstance remoteHeldModel(NetLink.Remote actor,UrbanScene.ModelInstance body){
+        // The starter sidearm is reviewed against the bundled static Warden's arm.
+        if(actor.hp<=0||actor.heldWeapon!=0||!body.model().equals(GameplayMeshes.HERO[0]))return null;
+        var grip=arsenalMeshes.worldRightGrip(actor.heldWeapon);
+        if(grip==null)return null;
+        double yaw=body.heading()+Math.PI; // The world weapon mesh faces +Z and the actor faces -Z.
+        double cos=Math.cos(body.heading()),sin=Math.sin(body.heading());
+        double wristX=body.x()+GameplayMeshes.HERO_WRIST_X*cos-GameplayMeshes.HERO_WRIST_FRONT*sin;
+        double wristY=body.y()+GameplayMeshes.HERO_WRIST_X*sin+GameplayMeshes.HERO_WRIST_FRONT*cos;
+        return new UrbanScene.ModelInstance(arsenalMeshes.worldId(actor.heldWeapon),
+            wristX-grip.x()*Math.cos(yaw)+grip.z()*Math.sin(yaw),
+            wristY-grip.x()*Math.sin(yaw)-grip.z()*Math.cos(yaw),yaw,body.scale(),body.opacity(),
+            body.heightOffset()+GameplayMeshes.HERO_WRIST_HEIGHT-grip.y());
     }
     private void interactTarget(){
         if(pendingSkitter!=0)return;

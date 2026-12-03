@@ -1464,6 +1464,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                 }
             }
             completeSkitter();
+            completeListeningHorror();
             if(pendingSkitter==0&&ticks%3==0){
                 if(net.drivenCar()>=0)net.drive((down(KeyEvent.VK_W)?1:0)-(down(KeyEvent.VK_S)?1:0),
                     (down(KeyEvent.VK_D)?1:0)-(down(KeyEvent.VK_A)?1:0));
@@ -1639,6 +1640,8 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     private String skitterStatus(){
         if(!hasSkitter()||dead)return "";
         if(pendingSkitter!=0)return "F  SKITTER  WAIT";
+        if(!atGroundLevel())return "F  SKITTER  GROUND ONLY";
+        if(net.drivenCar()>=0)return "F  SKITTER  ON FOOT ONLY";
         long remaining=net.skitterCooldownMs();
         return "F  SKITTER  "+(remaining==0?"READY":(remaining+999)/1000+"s");
     }
@@ -1654,12 +1657,29 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if (!hasListeningHorror() || dead || !net.connected()) return "";
         long active = net.listeningHorrorActiveMs();
         if (active > 0) return "LISTENING HORROR  " + (active + 999) / 1000 + "s";
+        if (cityStair >= 0) return "CTRL+F LISTENING HORROR  OFF STAIRS";
+        if (net.drivenCar() >= 0) return "CTRL+F LISTENING HORROR  ON FOOT";
         long cooldown = net.listeningHorrorCooldownMs();
         return "CTRL+F LISTENING HORROR  " + (cooldown == 0 ? "READY" : (cooldown + 999) / 1000 + "s");
     }
 
     private String listeningMovementCue() {
         return hasListeningHorror() && !dead ? ListeningHorror.movementLabel(net.listeningHorrorDirections(), angle) : "";
+    }
+
+    private void completeListeningHorror() {
+        var status = net.takeListeningHorrorDenial();
+        if (status == null || dead) return;
+        switch (status) {
+            case ROLE_REQUIRED -> toast("LISTENING HORROR  HARROWER REQUIRED");
+            case NOT_READY -> {
+                if (cityStair >= 0) toast("LISTENING HORROR  LEAVE THE STAIRS");
+                else if (net.drivenCar() >= 0) toast("LISTENING HORROR  ON FOOT ONLY");
+                else toast("LISTENING HORROR  NOT READY");
+            }
+            case COOLDOWN -> toast("LISTENING HORROR  ON COOLDOWN");
+            case OK -> { }
+        }
     }
 
     private void completeSkitter(){

@@ -5,6 +5,7 @@ import java.net.*;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 /** Thin async LAN wire client; never modifies Swing components on socket reader. */
 public final class NetLink implements AutoCloseable {
     private static final int HOST_READ_TIMEOUT_MS = 10_000;
@@ -148,6 +149,7 @@ public final class NetLink implements AutoCloseable {
     private final AtomicLong listeningHorrorRequests = new AtomicLong();
     private volatile long listeningSequence, listeningActiveUntil, listeningCooldownUntil;
     private long lastListeningResult;
+    private final AtomicReference<ListeningHorror.Status> listeningDenial = new AtomicReference<>();
     private record ListeningPulse(long sequence, int directions, long expiresAt) {}
     private volatile ListeningPulse listeningPulse;
     private record FearScentReceipt(FearScent direction, long receivedAt) {}
@@ -173,6 +175,7 @@ public final class NetLink implements AutoCloseable {
     public boolean listeningHorrorSupported() { return listeningHorrorSupported; }
     public long listeningHorrorCooldownMs() { return remainingMs(listeningCooldownUntil); }
     public long listeningHorrorActiveMs() { return remainingMs(listeningActiveUntil); }
+    ListeningHorror.Status takeListeningHorrorDenial() { return listeningDenial.getAndSet(null); }
     public int listeningHorrorDirections() {
         var current = self;
         var pulse = listeningPulse;
@@ -759,6 +762,7 @@ public final class NetLink implements AutoCloseable {
                     listeningSequence = sequence;
                     listeningActiveUntil = now + TimeUnit.MILLISECONDS.toNanos(active);
                 }
+                listeningDenial.set(status == ListeningHorror.Status.OK ? null : status);
             }
             case "LISTEN_HORROR_PULSE" -> {
                 var current = self;

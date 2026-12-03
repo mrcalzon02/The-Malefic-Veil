@@ -22,13 +22,13 @@ public final class ConveyorDirectionTest {
     private static void tick(ArenaSystems host,int seconds){
         for(int n=0;n<seconds;n++)host.advance(1000);
     }
-    /** Convert the saved fixture to V10, dropping the newer direction and empty salvage fields. */
+    /** Convert the saved fixture to V10, dropping the newer direction and empty depletion fields. */
     private static byte[] asV10(byte[] current)throws Exception{
         var in=new DataInputStream(new ByteArrayInputStream(current,0,current.length-8));
         var buffer=new ByteArrayOutputStream();
         var out=new DataOutputStream(buffer);
         out.writeInt(in.readInt());
-        check(in.readInt()==12,"Unexpected test snapshot version");
+        check(in.readInt()==13,"Unexpected test snapshot version");
         out.writeInt(10);
         out.writeLong(in.readLong());out.writeLong(in.readLong());
         int count=in.readInt();out.writeInt(count);
@@ -48,9 +48,12 @@ public final class ConveyorDirectionTest {
             in.readBoolean(); // Strip V11-only direction field.
         }
         byte[] tail=in.readAllBytes();
-        check(tail.length>=4&&ByteBuffer.wrap(tail).getInt(tail.length-4)==0,
-            "Conveyor fixture must not contain depleted city salvage sources");
-        out.write(tail,0,tail.length-4);out.flush();
+        int depletionFields=16; // City count (4), wilderness clock (8), wilderness count (4).
+        var metadata=ByteBuffer.wrap(tail);
+        check(tail.length>=depletionFields&&metadata.getInt(tail.length-depletionFields)==0
+            &&metadata.getLong(tail.length-12)==0&&metadata.getInt(tail.length-4)==0,
+            "Conveyor fixture must not contain city salvage or wilderness state");
+        out.write(tail,0,tail.length-depletionFields);out.flush();
         byte[] bytes=buffer.toByteArray();
         CRC32 crc=new CRC32();crc.update(bytes);
         var framed=new ByteArrayOutputStream();framed.write(bytes);

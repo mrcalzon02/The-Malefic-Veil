@@ -86,6 +86,12 @@ jobs:
       - name: Replicate the paid claim stock receipt without a refresh request
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.CampStockBuildLanTest
+      - name: Recover paired wilderness depletion, regeneration and bot inventory
+        shell: bash
+        run: |
+          java -Djava.awt.headless=true -cp build/classes veil.HarvestCheckpointProbe
+          java -Djava.awt.headless=true -cp build/classes veil.WildernessCheckpointClockProbe
+          java -Djava.awt.headless=true -cp build/classes veil.WildernessBotCheckpointProbe
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest

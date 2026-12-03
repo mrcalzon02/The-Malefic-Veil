@@ -11,7 +11,7 @@ import java.util.zip.CRC32;
  * Corrupt snapshots fail closed and may recover from an independently validated .bak.
  */
 public final class DurableRealm {
-    private static final int MAGIC=0x5645494c, VERSION=12, LIMIT=2_000_000;
+    private static final int MAGIC=0x5645494c, VERSION=13, LIMIT=2_000_000;
     private DurableRealm(){}
     private record DeviceSave(int kind,double x,double y,int hp,String owner,int tier,
                               Map<SurvivalCrafting.Item,Integer> stock,
@@ -20,7 +20,8 @@ public final class DurableRealm {
     private record NpcSave(double x,double y,int hp){}
     private record Snapshot(long seed,long timestamp,List<DeviceSave> devices,List<CarSave> cars,
         boolean[] picked,List<NpcSave> npcs,List<RaidProtection.Presence> owners,
-        CargoHaulage.Snapshot cargo,byte[] arsenal,Set<String> depletedCitySources){}
+        CargoHaulage.Snapshot cargo,byte[] arsenal,Set<String> depletedCitySources,
+        WildernessResources.Snapshot wilderness){}
     public static Path file(Path root){return root.resolve("realm.dat");}
     private static Snapshot capture(ArenaSystems game)throws IOException{
         List<DeviceSave> devices=new ArrayList<>();
@@ -39,7 +40,7 @@ public final class DurableRealm {
         for(World.Npc n:game.world.npcs)npcs.add(new NpcSave(n.x,n.y,n.hp));
         return new Snapshot(game.world.seed,System.currentTimeMillis(),List.copyOf(devices),
             List.copyOf(cars),picked,List.copyOf(npcs),game.raidProtection.snapshot(),
-            game.cargo.snapshot(),game.arsenal.save(),game.cityLoot.depletedSources());
+            game.cargo.snapshot(),game.arsenal.save(),game.cityLoot.depletedSources(),game.wilderness().checkpoint());
     }
     private static byte[] serialize(Snapshot snap)throws IOException{
         ByteArrayOutputStream payload=new ByteArrayOutputStream();
@@ -99,6 +100,11 @@ public final class DurableRealm {
             out.writeInt(snap.arsenal.length);out.write(snap.arsenal);
             out.writeInt(snap.depletedCitySources().size());
             for(String source:new TreeSet<>(snap.depletedCitySources()))out.writeUTF(source);
+            out.writeLong(snap.wilderness().clock());
+            out.writeInt(snap.wilderness().depletion().size());
+            for(var node:snap.wilderness().depletion()){
+                out.writeInt(node.id());out.writeInt(node.remaining());out.writeLong(node.replenishesAt());
+            }
         }
         byte[] bytes=payload.toByteArray();
         if(bytes.length>LIMIT-8)throw new IOException("Snapshot exceeds storage cap");
@@ -317,9 +323,20 @@ public final class DurableRealm {
                         throw new IOException("Invalid depleted city source");
                 }
             }
+            WildernessResources.Snapshot wilderness=null;
+            if(version>=13){
+                long clock=in.readLong();
+                List<WildernessResources.Depletion> depletion=new ArrayList<>();
+                var resources=target.wilderness().resources;
+                for(int i=count(in,resources.nodes().size());i>0;i--)
+                    depletion.add(new WildernessResources.Depletion(in.readInt(),in.readInt(),in.readLong()));
+                wilderness=new WildernessResources.Snapshot(seed,clock,List.copyOf(depletion));
+                try{resources.validate(wilderness);}
+                catch(IllegalArgumentException invalid){throw new IOException("Invalid wilderness checkpoint",invalid);}
+            }
             if(in.available()!=0)throw new IOException("Unexpected snapshot trailing data");
             return new Snapshot(seed,timestamp,devices,cars,picked,npcs,owners,cargo,arsenal,
-                Set.copyOf(depletedCitySources));
+                Set.copyOf(depletedCitySources),wilderness);
         }catch(EOFException e){throw new IOException("Incomplete world snapshot",e);}
     }
     /**
@@ -408,6 +425,7 @@ public final class DurableRealm {
             }
             game.arsenal.restore(snapshot.arsenal(),true);
             game.cityLoot.restoreDepletedSources(snapshot.depletedCitySources());
+            game.wilderness().restoreCheckpoint(snapshot.wilderness());
         }
         return true;
     }

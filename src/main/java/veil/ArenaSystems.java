@@ -15,6 +15,7 @@ public final class ArenaSystems {
     public final CargoHaulage cargo;
     public final ArsenalSystems arsenal;
     final CityLootEconomy cityLoot;
+    private WorldHarvesting wilderness;
     public final ThrownDeployables thrown;
     public final boolean hardcore;
     public final FactionGroups factions=new FactionGroups();
@@ -1239,6 +1240,17 @@ public final class ArenaSystems {
         Player player=players.get(id);
         return player!=null&&!player.dead&&player.onGround()&&
             cityLoot.scavenge(source,player.x,player.y,player.survival);
+    }
+    /** Commit the source debit, carried grant and progression under the checkpoint monitor. */
+    synchronized WorldHarvesting.Harvest harvest(int id,int source){
+        Player player=players.get(id);
+        var outcome=wilderness().harvest(player,source);
+        if(outcome.accepted())player.progression.reward(CharacterProgression.Skill.SCAVENGING,8,clock,3000);
+        return outcome;
+    }
+    synchronized WorldHarvesting wilderness(){
+        if(wilderness==null)wilderness=new WorldHarvesting(world);
+        return wilderness;
     }
     /** Host-validated material exchange with an actual owned wilderness crate. */
     public synchronized boolean transferCampStock(int id,boolean taking,

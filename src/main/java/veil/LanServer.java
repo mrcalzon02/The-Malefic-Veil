@@ -104,17 +104,19 @@ public final class LanServer implements AutoCloseable {
             authoredWater=new HostWorldWater(saveDir,seed);
             ContinentLayout continent=match.world.continent();
             continentSectors=new ContinentSectors(continent,new ContinentPopulation(continent));
-            harvesting=new WorldHarvesting(match.world);
+            harvesting=match.wilderness();
             loot=match.cityLoot;
             // One atmospheric simulation per connected world, NOT per player or
             // separate city/wilderness scene. Dedicated hosts do not load GLBs/audio.
             weather=openedWeather=new VeilWeather(seed,Path.of("."),false);
             if(saveDir!=null){
                 HostCheckpoint.load(match,saveDir);
-                harvesting.load(saveDir);
+                harvesting.loadLegacyIfNeeded(saveDir);
             }
             ai=new FactionAiDirector(match,harvesting,boundAI);
-            if(saveDir!=null)ai.load(saveDir);
+            // Bot inventories also live in the paired accounts file. The old
+            // mirror is only an input when opening a pre-V13 save.
+            if(saveDir!=null&&!harvesting.restoredFromCheckpoint())ai.load(saveDir);
             listener=boundListener=transport!=null?transport.listen(System.getProperty("veil.bind","127.0.0.1"),port):saveDir==null?new ServerSocket(port):
                 new ServerSocket(port,32,InetAddress.getByName(System.getProperty("veil.bind","127.0.0.1")));
             startHostTasks();
@@ -643,12 +645,10 @@ public final class LanServer implements AutoCloseable {
                             if(s.length!=2)continue;
                             ArenaSystems.Player p=match.player(peer.id);
                             int nodeId=Integer.parseInt(s[1]);
-                            var outcome=harvesting.harvest(p,nodeId);
+                            var outcome=match.harvest(peer.id,nodeId);
                             peer.send("HARVEST_RESULT|"+nodeId+"|"+outcome.reason());
                             if(outcome.accepted()){
                                 peer.send(inventoryPacket(p));
-                                p.progression.reward(CharacterProgression.Skill.SCAVENGING,
-                                    8,match.time(),3000);
                                 peer.send(progressionPacket(p));
                                 var node=outcome.node();
                                 for(Peer observer:connections.values()){
@@ -1151,8 +1151,6 @@ public final class LanServer implements AutoCloseable {
     private void writeSaveFiles()throws IOException{
         if(dataDirectory==null)throw new IOException("In-memory LAN match has no save directory");
         HostCheckpoint.save(match,dataDirectory);
-        harvesting.save(dataDirectory);
-        ai.save(dataDirectory);
     }
     public void saveNow()throws IOException{
         saveAll();audit("manual_save");

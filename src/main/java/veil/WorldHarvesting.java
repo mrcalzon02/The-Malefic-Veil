@@ -16,6 +16,7 @@ public final class WorldHarvesting {
     private final World world;
     private final Map<Integer,Long> lastHarvest=new HashMap<>();
     private long clock;
+    private boolean pairedStateRestored;
     public WorldHarvesting(World world){
         this.world=Objects.requireNonNull(world);
         resources=new WildernessResources(world.continent());
@@ -79,6 +80,24 @@ public final class WorldHarvesting {
         if(millis<0||millis>1000)throw new IllegalArgumentException("Bounded world tick");
         clock+=millis;resources.advance(millis);
     }
+    synchronized WildernessResources.Snapshot checkpoint(){
+        return resources.snapshot();
+    }
+    synchronized void restoreCheckpoint(WildernessResources.Snapshot snapshot){
+        restoreSnapshot(snapshot==null?new WildernessResources.Snapshot(world.seed,0,List.of()):snapshot);
+        pairedStateRestored=snapshot!=null;
+    }
+    synchronized void loadLegacyIfNeeded(Path root)throws IOException{
+        if(!pairedStateRestored)load(root);
+    }
+    synchronized boolean restoredFromCheckpoint(){
+        return pairedStateRestored;
+    }
+    private void restoreSnapshot(WildernessResources.Snapshot snapshot){
+        resources.restore(snapshot);
+        clock=snapshot.clock();
+        lastHarvest.clear();
+    }
     /** Retains the previous depletion journal schema and source seed. */
     public synchronized void save(Path root)throws IOException{
         Files.createDirectories(root);
@@ -114,9 +133,8 @@ public final class WorldHarvesting {
                 state.add(new WildernessResources.Depletion(Integer.parseInt(row[0]),
                     Integer.parseInt(row[1]),Long.parseLong(row[2])));
             }
-            resources.restore(new WildernessResources.Snapshot(Long.parseLong(head[1]),
+            restoreSnapshot(new WildernessResources.Snapshot(Long.parseLong(head[1]),
                 Long.parseLong(head[2]),state));
-            clock=Long.parseLong(head[2]);
         }catch(IllegalArgumentException err){
             throw new IOException("Corrupt resource journal",err);
         }

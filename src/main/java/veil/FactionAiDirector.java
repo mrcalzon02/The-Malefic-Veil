@@ -543,9 +543,12 @@ public final class FactionAiDirector {
             }else {
                 // Actual authored ray / LOS / cooldown / capacity are checked
                 // *again* inside WorldHarvesting.harvest.
-                p.angle=Math.atan2(y-p.y,x-p.x);
                 agent.activity=Activity.HARVESTING;
-                var earned=harvesting.harvest(p,resource.id());
+                WorldHarvesting.Harvest earned;
+                synchronized(arena){
+                    p.angle=Math.atan2(y-p.y,x-p.x);
+                    earned=harvesting.harvest(p,resource.id());
+                }
                 if(earned.accepted())agent.nextDecision=arena.time()+1800;
             }
         } else {

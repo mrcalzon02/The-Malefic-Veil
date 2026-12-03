@@ -74,7 +74,7 @@ public final class WildernessResources {
             changes.add(new Depletion(r.id,r.remaining,r.replenishesAt));
         return new Snapshot(map.seed(),now,List.copyOf(changes));
     }
-    public synchronized void restore(Snapshot save){
+    synchronized void validate(Snapshot save){
         if(save==null||save.seed()!=map.seed()||save.clock()<0||
            save.depletion()==null||save.depletion().size()>nodes.size())
             throw new IllegalArgumentException("Invalid wilderness resource save");
@@ -85,6 +85,9 @@ public final class WildernessResources {
                d.replenishesAt()<0||d.replenishesAt()>save.clock()+600_000L)
                 throw new IllegalArgumentException("Corrupt wilderness depletion");
         }
+    }
+    public synchronized void restore(Snapshot save){
+        validate(save);
         for(Resource r:nodes){r.remaining=r.capacity;r.replenishesAt=0;}
         now=save.clock();
         for(Depletion d:save.depletion()){

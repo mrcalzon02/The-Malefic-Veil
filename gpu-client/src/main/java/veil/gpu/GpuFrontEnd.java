@@ -544,9 +544,9 @@ public final class GpuFrontEnd extends ApplicationAdapter {
             if(audio!=null)audio.navigate();
         }
         if(Gdx.input.isKeyJustPressed(Input.Keys.LEFT))activate(-1);
-        if(Gdx.input.isKeyJustPressed(Input.Keys.RIGHT))activate(1);
-        if(Gdx.input.isKeyJustPressed(Input.Keys.ENTER))activate(0);
-        if(Gdx.input.justTouched()){
+        else if(Gdx.input.isKeyJustPressed(Input.Keys.RIGHT))activate(1);
+        else if(Gdx.input.isKeyJustPressed(Input.Keys.ENTER))activate(0);
+        else if(Gdx.input.justTouched()){
             float px=GpuScreenLayout.pointerX(Gdx.input.getX(),
                 Gdx.graphics.getWidth(),backdrop.frameWidth());
             float py=GpuScreenLayout.pointerY(Gdx.input.getY(),
@@ -695,6 +695,13 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     @Override public void render(){
         if(gameRenderer!=null){
             gameRenderer.render();
+            if(smoke){
+                gameRenderer.assertScreenOrientation();
+                capture("gpu-frontend-live-editor");
+                System.out.println("PASS GPU_FRONTEND_EDITOR_VIEWPORT seed="+chosenWorld.seed());
+                Gdx.app.exit();
+                return;
+            }
             if(harrowerFlow){
                 verifyHarrowerFlow();
                 return;
@@ -759,7 +766,10 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                     "Cannot join/start world (NET-04). No insecure fallback.");
             }
         }
-        input();
+        if(smoke&&frames==65)activate(0);
+        else input();
+        // A menu action can install the editor and dispose the backdrop this frame.
+        if(gameRenderer!=null)return;
         menuTicks++;
         // Both UI art and licensed GLBs enter the same FBO before screen
         // presentation. Do not draw an extra, reversed default-FBO overlay.
@@ -848,7 +858,13 @@ public final class GpuFrontEnd extends ApplicationAdapter {
                     System.out.println("PASS GPU_UNIFIED_FRONTEND_MENU camera=animated-city ui="+
                         skin.sourcedDraws()+" screens=HOME,VIDEO,AUDIO,CONTROLS,CREATE,JOIN"+
                         " resolution="+Gdx.graphics.getWidth()+"x"+Gdx.graphics.getHeight());
-                    Gdx.app.exit();
+                    selected=3;activate(0);
+                    if(screen!=Screen.WORLDS)throw new IllegalStateException("Editor world menu failed");
+                    selected=0;activate(0);
+                    if(screen!=Screen.CREATE)throw new IllegalStateException("Editor world creation menu failed");
+                    worldName="UIEdit"+Long.toUnsignedString(System.nanoTime(),36);
+                    seedText="20261020";
+                    selected=entries.size()-2;
                 }
                 default -> {}
             }

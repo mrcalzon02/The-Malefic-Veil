@@ -10,12 +10,16 @@ on:
       - 'src/main/java/dev/mrcalzon/water/**'
       - 'assets/game/kenney/**'
       - 'assets/game/beckenburg/level_light_bare_bulb_worn.glb'
+      - 'assets/game/beckenburg/furnishings/**'
       - 'assets/game/arsenal/**'
       - 'assets/game/arsenal-refined-approved/**'
       - 'data/weapon-refinement-progress.json'
       - 'data/city-asset-index.json'
       - 'assets/game/aircraft/**'
       - 'tools/render_item_portraits.py'
+      - 'tools/install-editor-kit.sh'
+      - 'tools/release_assets.py'
+      - 'tools/verify_editor_smoke.sh'
       - '.github/workflows/gpu-client.yml'
   pull_request:
   workflow_dispatch:
@@ -92,7 +96,8 @@ jobs:
         shell: bash
         run: |
           mvn -B -ntp -f gpu-client/pom.xml -DskipTests package
-          jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'org/beckenburg/editor/EditorProject.class'
+          python tools/release_assets.py editor-kit build/editor-kit/LevelEditorKit-Java17.jar \
+            gpu-client/target/MaleficVeil-GPU.jar
           test -s gpu-client/target/MaleficVeil-GPU.jar
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep 'veil/gpu/GpuKenneyPreview.class'
           jar tf gpu-client/target/MaleficVeil-GPU.jar | grep -qx 'veil-original-art/pack02/malefic-veil-64.png'

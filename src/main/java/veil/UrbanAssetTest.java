@@ -27,6 +27,12 @@ public final class UrbanAssetTest {
                 check(!mounts.isEmpty() && mounts.stream().allMatch(mount ->
                     mount.heightOffset()+mount.scale()*bounds[1]>0),
                     asset.getKey()+" mounted below the world floor");
+            } else if (CityFurniturePack.contains(asset.getKey())) {
+                var placements = city.instances().stream()
+                    .filter(instance -> instance.model().equals(asset.getKey())).toList();
+                check(!placements.isEmpty() && placements.stream().allMatch(instance ->
+                    restsOnRoomFloor(world, instance, bounds)),
+                    asset.getKey()+" must sit on its room floor below the ceiling");
             } else {
                 // GGBot Blender car wheels sit up to 5 cm below the nominal origin.
                 float floor=asset.getKey().startsWith("ggbot-")?-.06f:0f;
@@ -72,5 +78,13 @@ public final class UrbanAssetTest {
         catch(java.io.IOException expected){}
         System.out.println("PASS UrbanAssetTest: "+triangles+" original GLB triangles, "+city.instances().size()+
             " deterministic placements, "+painted+" visible pixels, "+pixels.size()+" shades");
+    }
+
+    private static boolean restsOnRoomFloor(World world, UrbanScene.ModelInstance instance, float[] bounds) {
+        double bottom = instance.heightOffset() + instance.scale() * bounds[1];
+        double top = instance.heightOffset() + instance.scale() * bounds[4];
+        int level = (int) Math.round(bottom / CityLayout.SECTION);
+        var room = world.cityTraversal.roomAt(level, instance.x(), instance.y());
+        return room != null && Math.abs(bottom - room.elevation()) < .001 && top < room.ceiling();
     }
 }

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = Path("data/release-assets.json")
 PACKAGED_LOCK = "assets/game/release-assets.json"
 JAR_NAME = "MaleficVeil.jar"
+EDITOR_CLASS_PREFIX = "org/beckenburg/editor/"
 JAR_LIMIT_BYTES = 200 * 1024 * 1024
 TEXT_LIMIT_BYTES = 4 * 1024 * 1024
 TEXT_SUFFIXES = {".csv", ".json", ".md", ".txt"}
@@ -214,6 +215,26 @@ def check_digests(archive, members, pinned, label, errors) -> None:
                 errors.append(f"SHA-256 mismatch in {label}: {member}")
 
 
+def verify_editor_kit(kit_path: Path, game_path: Path) -> int:
+    with zipfile.ZipFile(kit_path) as kit, zipfile.ZipFile(game_path) as game:
+        expected = {
+            name: hashlib.sha256(kit.read(member)).hexdigest()
+            for name, member in zip_files(kit).items()
+            if name.startswith(EDITOR_CLASS_PREFIX) and name.endswith(".class")
+        }
+        if not expected:
+            raise AssetError(f"No Beckenburg editor classes in {kit_path}")
+        packaged = {
+            name: member for name, member in zip_files(game).items()
+            if name.startswith(EDITOR_CLASS_PREFIX) and name.endswith(".class")
+        }
+        errors = [f"Unlisted editor class: {name}" for name in sorted(packaged.keys() - expected.keys())]
+        check_digests(game, packaged, expected, "editor class", errors)
+        if errors:
+            raise AssetError("\n".join(errors))
+        return len(expected)
+
+
 def check_jar(lock: AssetLock, outer, jar_info, errors) -> None:
     if jar_info.file_size > JAR_LIMIT_BYTES:
         errors.append(f"{JAR_NAME} exceeds the asset verification limit")
@@ -263,8 +284,16 @@ def main() -> int:
     prepare.add_argument("--package", required=True, type=Path)
     audit = command.add_parser("verify", help="verify all required asset bytes in each release ZIP")
     audit.add_argument("archives", nargs="+", type=Path)
+    editor = command.add_parser("editor-kit", help="compare the shaded editor classes to the verified SDK JAR")
+    editor.add_argument("sdk_jar", type=Path)
+    editor.add_argument("game_jar", type=Path)
     args = parser.parse_args()
     try:
+        if args.command == "editor-kit":
+            classes = verify_editor_kit(args.sdk_jar, args.game_jar)
+            print(f"PASS {args.game_jar}: {classes} byte-matched Beckenburg editor classes")
+            return 0
+
         lock = AssetLock.read(args.manifest or (args.checkout / LOCK_PATH))
         if args.command == "sources":
             errors = source_errors(lock, args.checkout)

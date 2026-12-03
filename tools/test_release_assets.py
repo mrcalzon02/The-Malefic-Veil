@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 
-from release_assets import AssetError, AssetLock, JAR_NAME, PACKAGED_LOCK, source_errors, stage, verify
+from release_assets import AssetError, AssetLock, JAR_NAME, PACKAGED_LOCK, source_errors, stage, verify, verify_editor_kit
 
 
 class ReleaseAssetsTest(unittest.TestCase):
@@ -97,6 +97,30 @@ class ReleaseAssetsTest(unittest.TestCase):
 
     def test_valid_nested_archive(self):
         self.assertEqual([], verify(self.lock, self.package()))
+
+    def test_editor_kit_requires_matching_class_bytes_and_membership(self):
+        project = "org/beckenburg/editor/EditorProject.class"
+        history = "org/beckenburg/editor/EditorHistory.class"
+        extra = "org/beckenburg/editor/Unexpected.class"
+        kit = self.home / "kit.jar"
+        game = self.home / "game.jar"
+        with zipfile.ZipFile(kit, "w") as archive:
+            archive.writestr(project, b"original project class")
+            archive.writestr(history, b"original history class")
+        with zipfile.ZipFile(game, "w") as archive:
+            archive.writestr(project, b"original project class")
+            archive.writestr(history, b"original history class")
+            archive.writestr("veil/Main.class", b"game class")
+        self.assertEqual(2, verify_editor_kit(kit, game))
+
+        with zipfile.ZipFile(game, "w") as archive:
+            archive.writestr(project, b"unexpected class bytes")
+            archive.writestr(extra, b"unexpected class")
+        with self.assertRaises(AssetError) as rejected:
+            verify_editor_kit(kit, game)
+        self.assertIn(f"SHA-256 mismatch in editor class: {project}", str(rejected.exception))
+        self.assertIn(f"Missing editor class: {history}", str(rejected.exception))
+        self.assertIn(f"Unlisted editor class: {extra}", str(rejected.exception))
 
     def test_rejects_missing_tampered_and_unlisted_assets_in_loose_and_jar(self):
         def outer(members):

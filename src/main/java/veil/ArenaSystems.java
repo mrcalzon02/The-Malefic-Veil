@@ -12,6 +12,7 @@ import java.security.NoSuchAlgorithmException;
 public final class ArenaSystems {
     private static final long RESPAWN_DELAY_MS=1200;
     private static final long STATION_REVIVE_DELAY_MS=3000;
+    private static final int BLOCKED_SPAWN_SCORE=1000;
     public final World world;
     public final Vehicles vehicles;
     public final CargoHaulage cargo;
@@ -127,7 +128,8 @@ public final class ArenaSystems {
         if(free(profile.x(),profile.y())){
             p.x=profile.x();p.y=profile.y();p.angle=profile.angle();
         }else{
-            p.x=world.spawns[0][0];p.y=world.spawns[0][1];
+            double[] arrival=clearArrival();
+            p.x=arrival[0];p.y=arrival[1];
         }
         p.resetWalkingPose();
         p.moveAt=clock;refreshVisibility(p);
@@ -315,11 +317,26 @@ public final class ArenaSystems {
     }
     public synchronized Player join(int id){
         if(players.containsKey(id))throw new IllegalArgumentException("duplicate peer");
-        Player p=new Player(id,world.spawns[0][0],world.spawns[0][1],clock);
+        double[] arrival=clearArrival();
+        Player p=new Player(id,arrival[0],arrival[1],clock);
         players.put(id,p);
         arsenal.join(id);
         // Disposable guest peers have no durable property claim; only authenticated accounts do.
         refreshVisibility(p);return p;
+    }
+
+    private double[] clearArrival(){
+        for(double[] spawn:world.spawns)
+            if(free(spawn[0],spawn[1]))return spawn;
+        // An arrival or blocked saved position can still use the floor around an occupied spawn.
+        for(double[] spawn:world.spawns)
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                double x=spawn[0]+dx,y=spawn[1]+dy;
+                if(free(x,y))return new double[]{x,y};
+            }
+        for(int y=1;y<World.SIZE-1;y++)for(int x=1;x<World.SIZE-1;x++)
+            if(free(x+.5,y+.5))return new double[]{x+.5,y+.5};
+        throw new IllegalStateException("No clear city arrival point");
     }
     public synchronized void leave(int id){
         arsenal.leave(id);
@@ -2169,21 +2186,26 @@ public final class ArenaSystems {
     public record SpawnRisk(int index,int score,String label){}
     public synchronized List<SpawnRisk> spawnRisks(int id){
         Player player=player(id);
+        String account=player==null?null:player.accountKey;
         List<SpawnRisk> ranks=new ArrayList<>();
+        boolean needsWireCompression=false;
         for(int i=0;i<world.spawns.length;i++){
             double[] point=world.spawns[i];
+            if(!free(point[0],point[1])){
+                ranks.add(new SpawnRisk(i,BLOCKED_SPAWN_SCORE,"BLOCKED"));
+                continue;
+            }
             int risk=player==null?0:player.earlySpawnDeaths[i]*14;
-            if(!free(point[0],point[1]))risk=1000;
             for(Player enemy:players.values()){
                 if(enemy.id==id||enemy.dead||
-                   factions.allied(player.accountKey,enemy.accountKey))continue;
+                   factions.allied(account,enemy.accountKey))continue;
                 double distance=Math.hypot(enemy.x-point[0],enemy.y-point[1]);
                 if(distance<10)risk+=Math.max(0,(int)(65-distance*5));
                 if(distance<15&&clear(enemy.x,enemy.y,point[0],point[1]))risk+=30;
             }
             for(World.Device device:world.devices){
                 if(device.hp<=0||device.kind!=TURRET||device.ownerId==id||
-                   factions.allied(player==null?null:player.accountKey,device.ownerKey))continue;
+                   factions.allied(account,device.ownerKey))continue;
                 double distance=Math.hypot(device.x-point[0],device.y-point[1]);
                 if(distance<7&&clear(device.x,device.y,point[0],point[1]))
                     risk+=Math.max(0,95-(int)(distance*8));
@@ -2193,10 +2215,23 @@ public final class ArenaSystems {
                 double distance=Math.hypot(npc.x-point[0],npc.y-point[1]);
                 if(distance<4)risk+=Math.max(0,35-(int)(distance*7));
             }
-            String label=risk>=1000?"BLOCKED":risk>=55?"DANGER":risk>=20?"CAUTION":"SAFE";
+            String label=risk>=55?"DANGER":risk>=20?"CAUTION":"SAFE";
             ranks.add(new SpawnRisk(i,risk,label));
+            needsWireCompression|=risk>=BLOCKED_SPAWN_SCORE;
         }
-        return List.copyOf(ranks);
+        // Old and current clients reserve 1000 and above for physically blocked starts.
+        if(!needsWireCompression)return List.copyOf(ranks);
+        var scores=ranks.stream().filter(risk->!risk.label().equals("BLOCKED"))
+            .map(SpawnRisk::score).distinct().sorted(Comparator.reverseOrder()).toList();
+        Map<Integer,Integer> wireScores=new HashMap<>();
+        int ceiling=BLOCKED_SPAWN_SCORE-1;
+        for(int score:scores){
+            int limited=Math.min(score,ceiling);
+            wireScores.put(score,limited);
+            ceiling=limited-1;
+        }
+        return ranks.stream().map(risk->risk.label().equals("BLOCKED")?risk:
+            new SpawnRisk(risk.index(),wireScores.get(risk.score()),risk.label())).toList();
     }
     /** Remaining mandatory death lockout, measured only by the host simulation clock. */
     public synchronized long respawnRemainingMs(int id){

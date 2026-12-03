@@ -9,6 +9,23 @@ public final class SpawnSafetyTest {
     private static void check(boolean yes,String reason){
         assertions++;if(!yes)throw new AssertionError(reason);
     }
+    private static void verifyBlockedArrivalAndCrowdedSpawn(){
+        ArenaSystems arena=new ArenaSystems(20261020L);
+        arena.world.npcs.clear();
+        double[] blocked=arena.world.spawns[0],clear=arena.world.spawns[1];
+        check(arena.vehicles.restore(0,blocked[0]+.2,blocked[1],0,100,200),"park truck beside initial spawn");
+        ArenaSystems.Player arrival=arena.join(1);
+        check(arrival.x==clear[0]&&arrival.y==clear[1],"fresh arrival must use the clear alternate");
+        for(int id=2;id<=12;id++){
+            ArenaSystems.Player threat=arena.join(id);
+            threat.x=clear[0];threat.y=clear[1];
+        }
+        var risks=arena.spawnRisks(arrival.id);
+        check(risks.get(0).score()==1000&&risks.get(0).label().equals("BLOCKED"),
+            "parked truck must retain the geometry sentinel");
+        check(risks.get(1).score()==999&&risks.get(1).label().equals("DANGER")&&risks.get(2).score()<999,
+            "crowded walkable spawn must stay selectable below the sentinel");
+    }
     public static void main(String[] args)throws Exception{
         for(int seed=0;seed<20;seed++){
             ArenaSystems arena=new ArenaSystems(seed);
@@ -56,6 +73,7 @@ public final class SpawnSafetyTest {
             "city-owned spawn exits cannot accept turrets");
         check(arena.reviewBuild(4,ArenaSystems.BARRICADE).reason().equals("CITY_PROTECTED"),
             "city-owned spawn exits cannot accept barricades");
+        verifyBlockedArrivalAndCrowdedSpawn();
         System.out.println("PASS SpawnSafetyTest "+assertions+
             " assertions: 20 seeds x 100 enemy positions, risk previews, respawn protection, nonoffensive cooldown");
     }

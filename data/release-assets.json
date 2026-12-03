@@ -255,6 +255,17 @@
       "jar_prefix": ""
     },
     {
+      "id": "beckenburg-water-notice",
+      "description": "MIT notice for the water-code adaptation",
+      "provenance": "third_party/beckenburg-water/reference/provenance.json",
+      "source_prefix": "third_party/beckenburg-water",
+      "files": {
+        "LICENSE": "b65c06c1bb71c2cfbb1fdb4c5268670ad3448f7c110813731bdf2684cfda2e3a"
+      },
+      "loose_prefix": "assets/game/licenses/beckenburg-water",
+      "jar_prefix": "META-INF/licenses/beckenburg-water"
+    },
+    {
       "id": "arsenal-review-catalog",
       "description": "Selects approved refined weapons at runtime",
       "provenance": "docs/ARSENAL_IMPLEMENTATION.md",

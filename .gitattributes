@@ -1,3 +1,6 @@
 
 # Preserve exact multiplayer evidence bytes across operating systems.
 docs/network/receipts/* -text -whitespace
+
+# Preserve the locked distribution notice bytes across platforms.
+third_party/beckenburg-water/LICENSE text eol=lf

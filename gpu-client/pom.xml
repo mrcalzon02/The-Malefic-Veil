@@ -117,6 +117,11 @@
         </includes>
       </resource>
       <resource>
+        <directory>${project.basedir}/../third_party/beckenburg-water</directory>
+        <targetPath>META-INF/licenses/beckenburg-water</targetPath>
+        <includes><include>LICENSE</include></includes>
+      </resource>
+      <resource>
         <directory>${project.basedir}/../build/generated/item-portraits</directory>
         <includes>
           <include>portraits/**/*.png</include>

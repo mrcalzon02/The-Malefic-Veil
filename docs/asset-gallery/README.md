@@ -1,6 +1,6 @@
 # Construction test image gallery
 
-2143 original PNG renders and contact sheets. All four test views are included where generated: front, rear, closeup and neutral clay.
+2149 original PNG renders and contact sheets. All four test views are included where generated: front, rear, closeup and neutral clay.
 
 Private car/character reference renders and comparison panels containing them are excluded. Earlier studies remain visible; gallery inclusion does not imply approval.
 
@@ -80,7 +80,7 @@ Update and publish from the authoring workspace after each render batch: `python
 
 ## City modular sections and generated plot studies
 
-421 images Â· [Full image index](city-sections.md)
+427 images Â· [Full image index](city-sections.md)
 
 [![City modular sections and generated plot studies](images/city-sections/associated-demo/clay.png)](city-sections.md)
 

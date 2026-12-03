@@ -885,6 +885,7 @@ public final class LanServer implements AutoCloseable {
                                 int idx=outcome.deviceIndex();
                                 World.Device d=match.world.devices.get(idx);
                                 broadcast("DEVICE|"+idx+"|"+d.kind+"|"+d.x+"|"+d.y+"|"+d.hp,-1);
+                                peer.send(inventoryPacket(match.player(peer.id)));
                             }
                         }
                         case "CARGO_LOAD" -> {

@@ -70,6 +70,11 @@ Baseline reviewed December 3, 2026, Anchorage time. This is the active execution
 
 - A Java 17 portable fixture ran the actual dedicated CLI host in a child JVM. It reached 4, 8, 12 and 16 authenticated peers. The final 16-seat run recorded 7,054 host movement acknowledgements, three reconnects including a server kick, two provision debits and exact cold restores for all 16 saved accounts. A separate 65-second four-seat run also passed. The loopback fixture paces joins to stay within the existing admission window. Packet loss and representative external connections remain open.
 - The two-hour loopback soak started at 17:24 UTC on the Java 17 package for `f57efd4`. The original driver and host processes were alive at the 5,988-second full-cohort checkpoint with 16 authenticated clients, 706,996 acknowledged movements and 199 reconnects. The duration and final restart checks are pending.
+- The multiplayer workflow can now take a successful desktop run for the same commit and verify its portable archive before exercising the dedicated process and City A floor combat. It measures 0, 50, 100 and 150 ms RTT with 0%, 1% and 3% packet loss in isolated Linux loopback namespaces. The first workflow result is pending. Representative physical connections, the full combat-engagement count and operator signoff remain open.
+
+## I5 progress · December 3, 2026
+
+- A fresh Unraveled account entered the signed-TLS dedicated host at level 1 and walked from City A into the wilderness. It harvested three timber and four fiber, crafted a tent and paid to place a camp. The host now sends the builder the authoritative inventory immediately after spending the tent. The original runtime reproduced a stale tent in the client. Java 17 verification confirmed denied out-of-reach harvest, denied crafting and placement without inputs, one tent debit, saved camp and position, exact remaining inventory and resource depletion after a cold restart. The truck, stored-material production, trade and further faction routes remain open.
 
 ## Where development stands
 

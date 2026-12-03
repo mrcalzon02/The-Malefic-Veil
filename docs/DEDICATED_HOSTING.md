@@ -4,18 +4,18 @@
 
 ## Host and persistence
 
-Compile from repository root (JDK 17+):
+Build from the repository root with JDK 17 and Python 3. Create the server identity once, then retain the identity and save directories together when moving a host.
 
 ```sh
-mkdir -p out
-javac --release 17 -encoding UTF-8 -d out src/main/java/veil/*.java
-java -Dveil.bind=127.0.0.1 -Dveil.offlineGraceMinutes=30 \
-     -cp out veil.LanServer 7777 20261020 server-data
+python tools/build_server.py
+java -cp build/dedicated-server.jar hbnet.Setup server-network
+java -Djava.awt.headless=true -Dveil.secure=server-network -Dveil.bind=127.0.0.1 \
+     -Dveil.offlineGraceMinutes=30 -jar build/dedicated-server.jar 7777 20261020 server-data
 ```
 
-`veil.bind` defaults to `127.0.0.1` for the dedicated entrypoint. A bind of `0.0.0.0` opens the plaintext protocol to other machines; **do not put this prototype directly on the public internet.** First add TLS (or private-network authenticated tunneling), independent session authentication, anti-amplification, enforced admission/capacity tests, reconnect/backpressure and a realistic adversarial soak. Normal in-game `HOST LAN` remains a disposable nonpersistent match and is not governed by the persistent moderator.
+The dedicated entry point defaults to loopback. `veil.secure` enables TLS with a pinned server fingerprint and a signed installation identity. The legacy plaintext path is restricted to trusted local addresses. Select a reachable private bind for physical LAN testing. Public hosting still requires the release gates below. See the current host setup and identity backup procedure. [Dedicated server commands](network/DEDICATED_SERVER.md)
 
-`server-data/realm.dat` stores a versioned, seed-checked, CRC-verified snapshot of devices, built-owner identity hashes, placed car coordinates/fuel/durability, pickups, NPCs and offline-presence timestamps. The host saves every 60 seconds and on graceful close. Each save is staged then atomically renamed where the filesystem supports it, with `realm.bak` preserving a previously validated copy. A corrupt primary recovers from a valid backup (and restores that backup to the primary); an incompatible seed or corrupt primary **and** backup refuses to load instead of resetting the player world. Save contents are bound to the existing world generation model/collision, so changing the world model without migration can intentionally block loading. Character inventory and economic progression are still **session-only**, and are explicitly not yet recovered after restart.
+The host saves every 60 seconds and on graceful close. `host-ledger.current` commits the matched `realm.dat` and `accounts.dat` from one verified generation. The realm stores devices, ownership, vehicles, cargo, pickups and NPCs. Accounts store carried inventory, skills and progression. `host-ledger.previous` allows recovery from a damaged generation. A save with incompatible world rules or collision can block startup. Retain complete save directories for rollback so the ledger and its referenced files stay together.
 
 `moderation.properties` persists allowlist and ban decisions separately; `audit.log` appends timestamped administrative actions and connection events. Backup `server-data/` outside the game process as well. The single rotating `.bak` is not a historical retention policy. For a 24/7 service use a filesystem with atomic rename, persistent storage, off-machine backups, dedicated unprivileged service identity, disk monitoring and crash-loop bounds.
 
@@ -31,9 +31,9 @@ java -Dveil.bind=127.0.0.1 -Dveil.offlineGraceMinutes=30 \
 | `allowlist on`, `allowlist off` | Control authenticated admission to dedicated mode |
 | `shutdown` | Close listener and connections; save world before exit |
 
-Commands are local standard-input console only, **not** network packets any client can fake. Dedicated mode requires `AUTH` before gameplay commands; the host rejects duplicate active account identities, unauthorized entries, oversized lines and over 120 commands per second per connection. Maximum concurrent sockets currently 32; game-scaled performance, NAT/TLS, DDoS controls, role-based remote admin, IP bans, moderation appeals, world rollback tooling and ban evasion defenses remain release gates.
+Console commands are available through local standard input. The secure listener verifies the signed identity before allocating a game session. The host rejects duplicate active accounts, unauthorized entries, oversized lines and more than 120 gameplay commands per second per connection. Game-scaled performance, representative external connections, flood resilience, moderation appeals and administrative rollback require further testing.
 
-The client creates a cryptographically random secret in `~/.malefic-veil/identities/` for each host:port, sends it to the LAN host, and uses the SHA-256-derived account identity for long-lived build ownership. Password-equivalent tokens must remain private; anyone capturing a raw AUTH token on the current plaintext transport could impersonate that account. Changing hostname spelling or port currently yields a different local identity; account migration is not implemented. Multiple clients running from the same local OS profile and targeting the same host:port share this token; in disposable LAN mode the duplicate becomes a guest, while the dedicated server rejects the second login.
+Secure accounts derive from the installation public key. For two-player local testing use separate client profiles with separate identities. Legacy trusted-LAN accounts derive from endpoint-specific secrets. Keep those secrets private and preserve the original address spelling and port when testing legacy save recovery. Session and account migration across identity types remains open.
 
 ## Reviewed City A scene selection
 
@@ -91,7 +91,7 @@ Type=simple
 User=malefic
 Group=malefic
 WorkingDirectory=/srv/malefic-veil
-ExecStart=/usr/bin/java -Dveil.bind=127.0.0.1 -Dveil.offlineGraceMinutes=30 -cp out veil.LanServer 7777 20261020 server-data
+ExecStart=/usr/bin/java -Djava.awt.headless=true -Dveil.secure=server-network -Dveil.bind=127.0.0.1 -Dveil.offlineGraceMinutes=30 -jar build/dedicated-server.jar 7777 20261020 server-data
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=40
@@ -110,12 +110,12 @@ The service manager—not the JVM—keeps a process alive across an unexpected e
 ## Required release gates
 
 1. **World streaming:** map parcel world coordinates into stable collision sectors, materialize continent terrain/coast/roads/plots and generated world buildings, stream only interest-radius chunks, maintain 3D protected masks and all city connections. The new `ContinentPopulation` gives deterministic city/wilderness player and NPC spawn candidates, not active actors in those sectors.
-2. **Identity and network:** encrypted transport, authenticated reconnect/session tickets and custody for account secrets, bans/reputation not trivially evadable, rate/concurrency protections under hostile traffic, transport version migration and motion interpolation with vehicles at scale.
-3. **Persistence:** per-account inventories/recovery, clans/team claims, device and construction mutations across chunks, transactional building undo/redo, backups retention and crash consistency tests including disk full, power loss, restart during save and world migration.
+2. **Identity and network:** verify signed TLS admission, reconnect, account custody, bans, rate and concurrency limits, protocol compatibility and vehicle interpolation over representative connections.
+3. **Persistence:** verify paired inventory and world recovery, team claims, construction across supported chunks, backup retention and crash consistency under disk failure, interrupted saves and version migration.
 4. **QoL/administration:** claim/upkeep preview and raid timers visible in UI; dedicated console/API permission roles, player reports/appeals, kick reason, audit search, rollback, moderation tooling, server metrics/alarms and graceful maintenance windows.
 5. **Real hosting acceptance:** minimum 4–16 clients, 2+ hour soak, loss/latency/load injection, full host restart and reconnect without duplication, no item/device corruption, real human desktop traversal/vehicle tests and explicit operator signoff.
 
 
-## Local-first TLS implementation (2026-10-28)
+## Verification history
 
-See [current dedicated commands](network/DEDICATED_SERVER.md), [security gate](network/SECURITY_MODEL.md) and [fresh test receipts](network/TEST_RECEIPTS.md). TLS and signed installation identity are implemented in the existing host; local strict-TLS tests currently fail certificate pin verification. This does not supersede the existing persistence/backup limits or establish Internet readiness.
+The October 28 strict-TLS fixture recorded certificate pin failures in its environment. The December 3 Java 17 release-package fixture exercised signed TLS and exact cold restore with up to 16 loopback clients. The Ubuntu/Windows host matrix also passed the four-player dedicated fixture at `c6232af`. The local and simulated network results need physical LAN and external-connection acceptance. [October receipt](network/TEST_RECEIPTS.md) · [December host matrix](https://github.com/mrcalzon02/The-Malefic-Veil/actions/runs/47168154933) · [Current release plan](DEVELOPMENT_PLAN_TO_1_0.md)

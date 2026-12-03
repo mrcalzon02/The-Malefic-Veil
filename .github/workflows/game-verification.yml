@@ -81,6 +81,9 @@ jobs:
       - name: Four authenticated players on the dedicated process with cold restore
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.DedicatedHostLoadTest --players=4 --seconds=12
+      - name: New authenticated player harvests, crafts and places a paid camp with cold restore
+        shell: bash
+        run: java -Djava.awt.headless=true -cp build/classes veil.DedicatedCampJourneyTest
       - name: Bounded LAN initial-snapshot backpressure and slow-client isolation
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.LanOutboxTest

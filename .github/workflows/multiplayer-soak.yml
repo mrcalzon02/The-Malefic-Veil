@@ -2,6 +2,11 @@ name: Multiplayer soak and edge scenarios
 
 on:
   workflow_dispatch:
+    inputs:
+      desktop_run_id:
+        description: Successful Desktop release package run ID for this exact commit (optional)
+        type: string
+        required: false
   push:
     branches: [main]
     paths:
@@ -46,3 +51,80 @@ jobs:
         run: java -Djava.awt.headless=true -cp build/classes veil.GameplayAssetTest
       - name: Seeded city collision and spawn properties
         run: java -Djava.awt.headless=true -cp build/classes veil.WorldSelfTest
+
+  packaged-impairment:
+    if: github.event_name == 'workflow_dispatch' && inputs.desktop_run_id != ''
+    name: Packaged host at ${{ matrix.rtt }} ms RTT
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        rtt: [0, 50, 100, 150]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and unpack the exact desktop workflow payload
+        shell: bash
+        env:
+          DESKTOP_RUN_ID: ${{ inputs.desktop_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DESKTOP_RUN_ID" =~ ^[0-9]+$ ]]
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN_ID"
+          gh api "$run" | jq -e --arg sha "$GITHUB_SHA" '
+            .head_sha == $sha and .conclusion == "success"
+            and .path == ".github/workflows/desktop-release.yml"
+          '
+          artifact_name="malefic-desktop-$GITHUB_SHA"
+          artifact=$(gh api "$run/artifacts?name=$artifact_name" | jq -ce --arg name "$artifact_name" '
+            [.artifacts[] | select(.name == $name and .expired == false)]
+            | select(length == 1) | .[0]
+          ')
+          id=$(jq -r '.id' <<< "$artifact")
+          digest=$(jq -r '.digest' <<< "$artifact")
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          bundle="$RUNNER_TEMP/desktop-artifact.zip"
+          portable="$RUNNER_TEMP/MaleficVeil-desktop-${GITHUB_SHA:0:12}.zip"
+          app="$RUNNER_TEMP/desktop-app"
+          evidence="$RUNNER_TEMP/impairment-evidence"
+          mkdir -p "$app" "$evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$bundle"
+          printf '%s  %s\n' "${digest#sha256:}" "$bundle" | sha256sum --check
+          unzip -p "$bundle" "package/${portable##*/}" > "$portable"
+          python3 -B tools/release_assets.py verify "$portable"
+          unzip -q "$portable" -d "$app"
+          [[ $(< "$app/version.txt") == "$GITHUB_SHA" ]]
+          {
+            printf 'source=%s\nworkflowRun=%s\nartifact=%s\n' "$GITHUB_SHA" "$DESKTOP_RUN_ID" "$id"
+            sha256sum "$bundle" "$portable" "$app/MaleficVeil.jar"
+            java -version 2>&1
+          } | tee "$evidence/package.txt"
+      - name: Run packaged movement, recovery and floor-aware combat at each loss level
+        shell: bash
+        env:
+          RTT: ${{ matrix.rtt }}
+        run: |
+          set -euo pipefail
+          result=0
+          for loss in 0 1 3; do
+            bash tools/verify_multiplayer_impairment.sh "$RUNNER_TEMP/desktop-app" \
+              "$RUNNER_TEMP/impairment-evidence/loss-$loss" "$RTT" "$loss" || result=1
+          done
+          exit "$result"
+      - name: Keep packet, fixture and dedicated process receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: malefic-packaged-impairment-${{ github.sha }}-rtt-${{ matrix.rtt }}
+          path: ${{ runner.temp }}/impairment-evidence/
+          if-no-files-found: warn

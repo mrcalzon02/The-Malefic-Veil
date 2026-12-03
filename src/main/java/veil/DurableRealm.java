@@ -264,11 +264,19 @@ public final class DurableRealm {
             int npcCount=count(in,5000);
             if(npcCount!=target.world.npcs.size())throw new IOException("NPC catalog changed");
             List<NpcSave> npcs=new ArrayList<>();
+            World sourceDressing=null;
             for(int i=0;i<npcCount;i++){
                 double x=in.readDouble(),y=in.readDouble();int hp=in.readInt();
-                if(!Double.isFinite(x)||!Double.isFinite(y)||hp < -10000||hp>1000||
-                   !target.world.canWalk(x,y))throw new IOException("Invalid persisted NPC");
-                npcs.add(new NpcSave(x,y,hp));
+                if(!Double.isFinite(x)||!Double.isFinite(y)||hp < -10000||hp>1000)
+                    throw new IOException("Invalid persisted NPC");
+                if(target.world.canWalk(x,y)){
+                    npcs.add(new NpcSave(x,y,hp));
+                    continue;
+                }
+                if(target.world.solid(x,y)||!GGBotCarPack.available())
+                    throw new IOException("Invalid persisted NPC");
+                if(sourceDressing==null)sourceDressing=target.world.withoutOptionalCars();
+                npcs.add(restoreSourceSpawn(target.world,sourceDressing,i,x,y,hp));
             }
             List<RaidProtection.Presence> owners=new ArrayList<>();
             for(int i=count(in,10000);i>0;i--){
@@ -354,6 +362,26 @@ public final class DurableRealm {
     static void verifyGeometry(ArenaSystems target,Path realmFile)throws IOException{
         Snapshot snapshot=parse(Files.readAllBytes(realmFile),target);
         restoreGeometry(target,snapshot);
+    }
+    private static NpcSave restoreSourceSpawn(World world,World source,int slot,double x,double y,int hp)
+            throws IOException{
+        // Source builds without the optional GGBot cars placed some Lost sites on later wrecks.
+        // Only an exact alternate seeded origin may move, and only within the same hazard plot.
+        World.Npc older=source.npcs.get(slot),current=world.npcs.get(slot);
+        if(older.x!=x||older.y!=y||older.sourceSite!=current.sourceSite||!source.canWalk(x,y))
+            throw new IOException("Invalid persisted NPC");
+        var site=world.lostSites.sites().get(current.sourceSite);
+        double movedX=site.x()+.5,movedY=site.y()+.5;
+        boolean samePlot=world.city.plots().stream().anyMatch(plot->
+            plot.template().category()==CityLayout.Category.HAZARD&&inside(plot,x,y)&&
+            inside(plot,movedX,movedY));
+        if(!samePlot||!world.canWalk(movedX,movedY)||!world.lineClear(x,y,movedX,movedY))
+            throw new IOException("Invalid persisted NPC");
+        return new NpcSave(movedX,movedY,hp);
+    }
+    private static boolean inside(CityLayout.Plot plot,double x,double y){
+        return x>=plot.x()*CityLayout.CELL&&x<plot.right()*CityLayout.CELL&&
+            y>=plot.y()*CityLayout.CELL&&y<plot.bottom()*CityLayout.CELL;
     }
     private static void restoreGeometry(ArenaSystems game,Snapshot snapshot)throws IOException{
         for(DeviceSave d:snapshot.devices){

@@ -25,6 +25,9 @@ public final class UrbanDressing {
         return true;
     }
     public static List<World.UrbanProp> generate(long seed,CityLayout city,double[][] spawns){
+        return generate(seed,city,spawns,GGBotCarPack.available());
+    }
+    static List<World.UrbanProp> generate(long seed,CityLayout city,double[][] spawns,boolean carsAvailable){
         Objects.requireNonNull(city);
         Objects.requireNonNull(spawns);
         List<World.UrbanProp> out=new ArrayList<>();
@@ -82,7 +85,6 @@ public final class UrbanDressing {
                 (variant==0||variant==3||variant==4||variant==6||variant==7);
             boolean carPark=category==CityLayout.Category.OPEN&&variant==1;
             boolean wreckLot=category==CityLayout.Category.HAZARD&&(n&3)==1;
-            boolean carsAvailable=GGBotCarPack.available();
             if(depot||carPark||wreckLot&&carsAvailable){
                 List<String> civilians=List.of(),services=List.of(),wrecks=List.of();
                 if(carsAvailable){

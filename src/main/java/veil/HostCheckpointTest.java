@@ -186,5 +186,6 @@ public final class HostCheckpointTest {
             verifyOpeningCheckpoint(root.resolve("city-opening"));
         }finally{wipe(root);}
         System.out.println("PASS HostCheckpointTest: paired recovery, no duplicated material, same-opening truck restart and recovery, resealed collision rejected");
+        if(GGBotCarPack.available())NpcSourceDressingRestartTest.verify();
     }
 }

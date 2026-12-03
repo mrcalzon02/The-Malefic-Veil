@@ -95,6 +95,10 @@ public final class World {
         this(seed, cityVersion, null);
     }
     public World(long seed, CityLayout.Version cityVersion, CitySceneEdit edit) {
+        this(seed, cityVersion, edit, Dressing.INSTALLED);
+    }
+    private enum Dressing { INSTALLED, WITHOUT_OPTIONAL_CARS }
+    private World(long seed,CityLayout.Version cityVersion,CitySceneEdit edit,Dressing dressing) {
         this.seed=seed;
         sceneEdit=edit;
         city=CityLayout.generate(seed, cityVersion);
@@ -104,7 +108,8 @@ public final class World {
             for(int x=Math.max(1,sx-1);x<=Math.min(SIZE-2,sx+1);x++)
                 for(int y=Math.max(1,sy-1);y<=Math.min(SIZE-2,sy+1);y++) walls[x][y]=0;
         }
-        var fixedDressing=UrbanDressing.generate(seed,city,spawns);
+        var fixedDressing=UrbanDressing.generate(seed,city,spawns,
+            dressing==Dressing.INSTALLED&&GGBotCarPack.available());
         cityTraversal=new CityTraversal(city,fixedDressing);
         generateUrbanProps(fixedDressing);
         if (edit instanceof CityFacadeEdit facade) facade.applyTo(this);
@@ -130,6 +135,9 @@ public final class World {
             CityParcelKit.applyTo(this);
         }
         roomFurnishings = CityRoomFurnishings.place(this);
+    }
+    World withoutOptionalCars(){
+        return new World(seed,city.version(),sceneEdit,Dressing.WITHOUT_OPTIONAL_CARS);
     }
     /** Fixed, level-seated interior dressing derived after the authoritative scene and pickups. */
     public List<UrbanProp> roomFurnishings() { return roomFurnishings; }

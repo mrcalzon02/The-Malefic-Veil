@@ -11,8 +11,10 @@ if [[ "$runs" != 1 && "$runs" != 2 ]]; then
 fi
 mkdir -p "$(dirname "$log")" build/editor-geometry-test
 javac --release 17 -encoding UTF-8 -cp "$jar" -d build/editor-geometry-test \
-  gpu-client/src/test/java/veil/gpu/EditorGeometryIdentityTest.java
+  gpu-client/src/test/java/veil/gpu/EditorGeometryIdentityTest.java \
+  gpu-client/src/test/java/veil/gpu/CitySceneReviewBundleTest.java
 java -Djava.awt.headless=true -cp "$jar:build/editor-geometry-test" veil.gpu.EditorGeometryIdentityTest
+java -Djava.awt.headless=true -cp "$jar:build/editor-geometry-test" veil.gpu.CitySceneReviewBundleTest
 
 seed=20261020
 required_markers=(

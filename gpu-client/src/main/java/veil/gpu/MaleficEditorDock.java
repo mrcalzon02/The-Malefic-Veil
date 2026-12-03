@@ -6,6 +6,7 @@ import org.beckenburg.editor.EditorProject;
 import dev.mrcalzon.water.WaterEditorPanel;
 import veil.CityEditorParts;
 import veil.CityEditorPilot;
+import veil.HostCitySceneManifest;
 import veil.HostWorldWater;
 import veil.WorldCreationConfig;
 import java.nio.file.Files;
@@ -159,6 +160,36 @@ public final class MaleficEditorDock implements AutoCloseable {
                 "Host water export refused",JOptionPane.ERROR_MESSAGE);
         }
     }
+    private record ReviewPlot(HostCitySceneManifest.PlotKey key){
+        @Override public String toString(){
+            return key.template()+" (parcel "+key.x()+", "+key.z()+")";
+        }
+    }
+
+    private void exportPlotReview(){
+        try{
+            var plots=project.reviewablePlots().stream().map(ReviewPlot::new).toArray(ReviewPlot[]::new);
+            if(plots.length==0)
+                throw new IOException("Open a saved world with a reviewable City A shop or warehouse.");
+            Object choice=JOptionPane.showInputDialog(frame,"Choose a seeded plot to review",
+                "City A plot review",JOptionPane.QUESTION_MESSAGE,null,plots,plots[0]);
+            if(choice==null)return;
+            var review=project.preparePlotReview(((ReviewPlot)choice).key());
+            JFileChooser chooser=new JFileChooser(project.documentPath().getParent().toFile());
+            chooser.setDialogTitle("Export the saved editor scene and seeded plot review");
+            String name="city-A-"+review.plot().x()+"-"+review.plot().z()+"-"+
+                review.revision().substring(0,12)+".city-review.zip";
+            chooser.setSelectedFile(project.documentPath().resolveSibling(name).toFile());
+            if(chooser.showSaveDialog(frame)!=JFileChooser.APPROVE_OPTION)return;
+            Path output=chooser.getSelectedFile().toPath();
+            project.exportPlotReview(output,review);
+            status.setText("Exported review "+output.getFileName());
+        }catch(IOException|RuntimeException failure){
+            JOptionPane.showMessageDialog(frame,failure.getMessage(),"Cannot export plot review",
+                JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private void reload(){
         int result=JOptionPane.showConfirmDialog(frame,"Discard unsaved changes and reload?",
             "Reload scene",JOptionPane.YES_NO_OPTION);
@@ -221,6 +252,7 @@ public final class MaleficEditorDock implements AutoCloseable {
         JPanel geometryActions=skin.panel(new GridLayout(0,1,3,3));
         geometryActions.add(action("Place shop assembly",()->addPilot(CityEditorPilot.Kind.SHOP,"shop")));
         geometryActions.add(action("Place warehouse assembly",()->addPilot(CityEditorPilot.Kind.WAREHOUSE,"warehouse")));
+        geometryActions.add(action("Export plot review",this::exportPlotReview));
         geometryActions.add(legacyImport);
         geometryTab.add(geometryActions,BorderLayout.SOUTH);
         tabs.addTab("SOURCE MODELS",geometryTab);

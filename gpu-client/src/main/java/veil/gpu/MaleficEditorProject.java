@@ -7,6 +7,7 @@ import dev.mrcalzon.water.WaterPlacement;
 import veil.CityEditorParts;
 import veil.CityEditorPilot;
 import veil.GGBotCarPack;
+import veil.HostCitySceneManifest;
 import veil.KenneyAssetPack;
 import veil.UrbanScene;
 import veil.World;
@@ -35,6 +36,8 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         public Snapshot{placements=List.copyOf(placements);}
     }
     private final long seed;
+    private final World generatedWorld;
+    private final WorldCreationConfig worldSettings;
     private final EditorSceneIdentity identity;
     private final EditorGeometryFile geometry;
     private String persistedGeometryRevision;
@@ -51,7 +54,8 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         this(world,null);
     }
     public MaleficEditorProject(World world,WorldCreationConfig settings)throws IOException{
-        Objects.requireNonNull(world);
+        this.generatedWorld=Objects.requireNonNull(world);
+        this.worldSettings=settings;
         this.seed=world.seed;
         if(settings!=null&&(settings.seed()!=seed||settings.cityLayout()!=world.city.version()))
             throw new IOException("Editor world identity differs from the active city");
@@ -270,6 +274,30 @@ public final class MaleficEditorProject implements EditorProject<MaleficEditorPr
         if(!geometry.revision(working).equals(expectedRevision))
             throw new IOException("Stale geometry revision. Review the current editor state before saving.");
         persistedGeometryRevision=geometry.write(working,persistedGeometryRevision);
+    }
+
+    public List<HostCitySceneManifest.PlotKey> reviewablePlots(){
+        return worldSettings==null?List.of():HostCitySceneManifest.reviewablePlots(generatedWorld);
+    }
+
+    private EditorGeometryFile.Document savedGeometryForReview()throws IOException{
+        if(worldSettings==null)throw new IOException("Open a named saved world to export a plot review.");
+        EditorGeometryFile.Document saved=geometry.read();
+        if(saved==null||!saved.revision().equals(persistedGeometryRevision)||
+           !saved.revision().equals(geometryRevision()))
+            throw new IOException("Save the current geometry, or reload if it changed on disk.");
+        return saved;
+    }
+
+    public synchronized HostCitySceneManifest preparePlotReview(HostCitySceneManifest.PlotKey plot)throws IOException{
+        var saved=savedGeometryForReview();
+        return HostCitySceneManifest.prepare(worldSettings,generatedWorld,plot,saved.revision());
+    }
+
+    public synchronized void exportPlotReview(Path file,HostCitySceneManifest review)throws IOException{
+        var saved=savedGeometryForReview();
+        review.validate(worldSettings,generatedWorld,saved.revision());
+        CitySceneReviewBundle.write(file,review,geometry.reviewBytes(saved.revision()));
     }
 
     /** Import a copied, seed-only v1 snapshot into an unused target after explicit user action. */

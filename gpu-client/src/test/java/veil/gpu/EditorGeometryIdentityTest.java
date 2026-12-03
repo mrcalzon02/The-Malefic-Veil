@@ -112,6 +112,30 @@ public final class EditorGeometryIdentityTest {
               "Rejected import partially wrote geometry");
     }
 
+    private static void testPlotReviewExport(World frontage, Path scratch) throws Exception {
+        var settings = named("Review docks", CityLayout.Version.FRONTAGE);
+        var project = new MaleficEditorProject(frontage, settings);
+        var plot = project.reviewablePlots().stream().findFirst().orElseThrow();
+        var added = project.add(MODEL, 4, 7, 0, 1, 0);
+        rejects(() -> project.preparePlotReview(plot), "Prepared a review of unsaved geometry");
+        project.save();
+        var review = project.preparePlotReview(plot);
+        Path bundle = scratch.resolve("seeded-plot.city-review.zip");
+        project.exportPlotReview(bundle, review);
+        var reopened = CitySceneReviewBundle.read(bundle);
+        check(reopened.manifest().equals(review), "Review manifest failed local readback");
+        check(Arrays.equals(reopened.geometryDocument(), Files.readAllBytes(project.documentPath())),
+            "Review bundle exported different geometry than the saved document");
+        review.validate(settings, frontage, project.geometryRevision());
+        byte[] reviewed = Files.readAllBytes(bundle);
+        project.transform(added.id(), 5, 7, 0, 1, 0);
+        rejects(() -> project.exportPlotReview(bundle, review), "Exported an unsaved revision");
+        project.save();
+        rejects(() -> project.exportPlotReview(bundle, review), "Exported from a stale review selection");
+        check(Arrays.equals(reviewed, Files.readAllBytes(bundle)), "Rejected review replaced the artifact");
+        System.out.println("PASS EDITOR_CITY_REVIEW_EXPORT saved document, exact seeded plot, stale selection refused");
+    }
+
     private static void testCompetingFirstSave(World world) throws Exception {
         WorldCreationConfig config = named("Race docks", CityLayout.Version.LEGACY);
         MaleficEditorProject left = new MaleficEditorProject(world, config);
@@ -155,6 +179,7 @@ public final class EditorGeometryIdentityTest {
             testReopenAndRevisions(legacy, frontage);
             testLegacyImport(legacy);
             testCompetingFirstSave(legacy);
+            testPlotReviewExport(frontage, scratch);
             System.out.println("PASS EDITOR_GEOMETRY_IDENTITY same-seed isolation, explicit import, stale revisions and competing saves");
         } finally {
             if (previous == null) System.clearProperty("veil.editor.dir");

@@ -114,25 +114,41 @@ public record HostCitySceneManifest(UUID worldId, long seed, CityLayout.Version 
             throw new IOException("Generated city differs from the saved world's seed or layout");
     }
 
+    /** The editor lists the same exact seeded sites that the host review validator accepts. */
+    public static List<PlotKey> reviewablePlots(World world) {
+        return world.city.plots().stream().filter(HostCitySceneManifest::pilotTemplate)
+            .filter(plot -> world.city.entrances(plot).stream().anyMatch(door -> hasOpenStreetDoor(world, door)))
+            .filter(plot -> twoStoreyRoute(world, plot))
+            .map(plot -> new PlotKey(plot.x(), plot.y(), plot.template().id()))
+            .toList();
+    }
+
+    private static boolean pilotTemplate(CityLayout.Plot plot) {
+        String id = plot.template().id();
+        return (plot.template().category() == CityLayout.Category.SAFE && id.endsWith("_barricaded-shop"))
+            || (plot.template().category() == CityLayout.Category.RESOURCE
+                && (id.endsWith("_supply-depot") || id.endsWith("_freight-terminal")));
+    }
+
+    private static boolean twoStoreyRoute(World world, CityLayout.Plot plot) {
+        var rooms = world.cityTraversal.rooms(plot);
+        var stairs = world.cityTraversal.stairs(plot);
+        return rooms.size() == 2 && stairs.size() == 1 && stairs.get(0).lowerLevel() == 0
+            && passesStairRoundTrip(world, stairs.get(0));
+    }
+
     private static Resolved resolve(World world, PlotKey key) throws IOException {
         CityLayout.Plot plot = world.city.plots().stream()
             .filter(p -> p.x() == key.x() && p.y() == key.z() && p.template().id().equals(key.template()))
             .findFirst().orElseThrow(() -> new IOException("Exact City A plot was not found"));
-        String template = plot.template().id();
-        // Use the exact seeded category and name, rather than accepting every Safe or Resource plot.
-        boolean shop = plot.template().category() == CityLayout.Category.SAFE
-            && template.endsWith("_barricaded-shop");
-        boolean warehouse = plot.template().category() == CityLayout.Category.RESOURCE
-            && (template.endsWith("_supply-depot") || template.endsWith("_freight-terminal"));
-        if (!shop && !warehouse) throw new IOException("Plot is outside the City A host pilot");
+        if (!pilotTemplate(plot)) throw new IOException("Plot is outside the City A host pilot");
 
         var entrances = world.city.entrances(plot);
         if (entrances.stream().noneMatch(entrance -> hasOpenStreetDoor(world, entrance)))
             throw new IOException("Pilot plot requires an open road-facing entrance");
         var rooms = world.cityTraversal.rooms(plot);
         var stairs = world.cityTraversal.stairs(plot);
-        if (rooms.size() != 2 || stairs.size() != 1 || stairs.get(0).lowerLevel() != 0
-                || !passesStairRoundTrip(world, stairs.get(0)))
+        if (!twoStoreyRoute(world, plot))
             throw new IOException("Pilot plot has no supported upper-storey round trip");
 
         var parts = new ArrayList<World.UrbanProp>();

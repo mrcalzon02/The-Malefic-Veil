@@ -106,7 +106,14 @@ public final class CityEditorParts {
                 || Math.abs(snapped.elevation() - elevation) > TOLERANCE) {
             throw new IllegalArgumentException(part.label() + " requires its 3 m bay anchor and native scale");
         }
-        return new Socket(mount(part).name(), Math.round(x * 1000), Math.round(z * 1000),
+        Mount mount = mount(part);
+        if (mount == Mount.FLIGHT) {
+            // Both headings use the same bay centre even though the first
+            // tread sits at a different offset from it.
+            x -= Math.sin(snapped.yaw()) * FLIGHT_START_OFFSET;
+            z += Math.cos(snapped.yaw()) * FLIGHT_START_OFFSET;
+        }
+        return new Socket(mount.name(), Math.round(x * 1000), Math.round(z * 1000),
             Math.round(elevation * 1000));
     }
 

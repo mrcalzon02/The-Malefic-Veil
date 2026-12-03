@@ -1,5 +1,6 @@
 package veil.gpu;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -14,6 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -28,7 +30,7 @@ import veil.gpu.MaleficEditorProject.Snapshot;
 final class EditorGeometryFile {
     static final int MAX_PLACEMENTS = 2048;
     static final int ID_LIMIT = 10_000_000;
-    private static final long MAX_FILE_BYTES = 2_097_152;
+    static final int MAX_FILE_BYTES = 2_097_152;
     private static final String FORMAT = "2";
     private final Path path;
     private final Path legacy;
@@ -54,15 +56,19 @@ final class EditorGeometryFile {
 
     Document read() throws IOException {
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return null;
-        Properties fields = loadProperties(path);
+        return decode(loadProperties(path), identity, models);
+    }
+
+    private static Document decode(Properties fields, EditorSceneIdentity identity, Set<String> models)
+            throws IOException {
         if (!FORMAT.equals(fields.getProperty("format"))
                 || !identity.worldId().toString().equals(fields.getProperty("worldId"))
                 || !Integer.toString(identity.layout().id()).equals(fields.getProperty("layout"))
                 || !Long.toString(identity.seed()).equals(fields.getProperty("seed"))) {
             throw new IOException("Geometry belongs to a different world or city layout, or uses an unsupported format");
         }
-        Snapshot data = parseSnapshot(fields, 7);
-        String revision = revision(data);
+        Snapshot data = parseSnapshot(fields, 7, models);
+        String revision = digest(canonical(identity, data).getBytes(StandardCharsets.UTF_8));
         if (!revision.equals(fields.getProperty("revision"))) {
             throw new IOException("Geometry revision does not match its content");
         }
@@ -75,10 +81,14 @@ final class EditorGeometryFile {
                 || !Long.toString(identity.seed()).equals(fields.getProperty("seed"))) {
             throw new IOException("Legacy geometry uses a different seed or file format");
         }
-        return parseSnapshot(fields, 4);
+        return parseSnapshot(fields, 4, models);
     }
 
     void validate(Snapshot candidate) {
+        validate(candidate, models);
+    }
+
+    private static void validate(Snapshot candidate, Set<String> models) {
         if (candidate.placements().size() > MAX_PLACEMENTS
                 || candidate.nextId() < 1 || candidate.nextId() > ID_LIMIT) {
             throw new IllegalArgumentException("Editor document exceeds safe size");
@@ -88,7 +98,8 @@ final class EditorGeometryFile {
         for (Placement item : candidate.placements()) {
             if (item == null || item.id() == null || !item.id().matches("edit-[1-9][0-9]{0,8}")
                     || item.model() == null || !item.model().matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
-                    || !models.contains(item.model()) || !Double.isFinite(item.x()) || !Double.isFinite(item.z())
+                    || (models != null && !models.contains(item.model()))
+                    || !Double.isFinite(item.x()) || !Double.isFinite(item.z())
                     || !Double.isFinite(item.yaw()) || !Double.isFinite(item.scale()) || !Double.isFinite(item.elevation())
                     || Math.abs(item.x()) > 8192 || Math.abs(item.z()) > 8192 || Math.abs(item.elevation()) > 512
                     || Math.abs(item.yaw()) > 100_000 || item.scale() < .05 || item.scale() > 12) {
@@ -109,8 +120,14 @@ final class EditorGeometryFile {
         if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) || Files.size(source) > MAX_FILE_BYTES) {
             throw new IOException("Missing or invalid authoring document: " + source.getFileName());
         }
-        Properties fields = new Properties();
         try (InputStream input = Files.newInputStream(source)) {
+            return loadProperties(input);
+        }
+    }
+
+    private static Properties loadProperties(InputStream input) throws IOException {
+        Properties fields = new Properties();
+        try {
             fields.load(input);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Corrupt geometry document", invalid);
@@ -118,7 +135,8 @@ final class EditorGeometryFile {
         return fields;
     }
 
-    private Snapshot parseSnapshot(Properties fields, int headerFields) throws IOException {
+    private static Snapshot parseSnapshot(Properties fields, int headerFields, Set<String> models)
+            throws IOException {
         try {
             int count = Integer.parseInt(fields.getProperty("count", "-1"));
             int next = Integer.parseInt(fields.getProperty("next", "-1"));
@@ -136,7 +154,7 @@ final class EditorGeometryFile {
                     Double.parseDouble(fields.getProperty(key + "elevation"))));
             }
             Snapshot snapshot = new Snapshot(values, next);
-            validate(snapshot);
+            validate(snapshot, models);
             return snapshot;
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid saved editor geometry", invalid);
@@ -144,10 +162,10 @@ final class EditorGeometryFile {
     }
 
     String revision(Snapshot data) {
-        return digest(canonical(data).getBytes(StandardCharsets.UTF_8));
+        return digest(canonical(identity, data).getBytes(StandardCharsets.UTF_8));
     }
 
-    private String canonical(Snapshot data) {
+    private static String canonical(EditorSceneIdentity identity, Snapshot data) {
         var out = new StringBuilder()
             .append("format=").append(FORMAT).append('\n')
             .append("worldId=").append(identity.worldId()).append('\n')
@@ -167,6 +185,40 @@ final class EditorGeometryFile {
                 .append(key).append("elevation=").append(item.elevation()).append('\n');
         }
         return out.toString();
+    }
+
+    private static byte[] withRevision(String geometry, String revision) {
+        return (geometry + "revision=" + revision + "\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Read the saved file itself, so a review never normalizes unreviewed bytes. */
+    byte[] reviewBytes(String expectedRevision) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > MAX_FILE_BYTES)
+            throw new IOException("Missing or oversized saved geometry for review");
+        try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(MAX_FILE_BYTES + 1);
+            verifyReviewBytes(bytes, identity, expectedRevision, models);
+            return bytes;
+        }
+    }
+
+    /** Bundle decoding verifies canonical bytes even without a live palette. */
+    static void verifyReviewBytes(byte[] bytes, EditorSceneIdentity identity, String expectedRevision)
+            throws IOException {
+        verifyReviewBytes(bytes, identity, expectedRevision, null);
+    }
+
+    private static void verifyReviewBytes(byte[] bytes, EditorSceneIdentity identity,
+            String expectedRevision, Set<String> models) throws IOException {
+        if (bytes.length == 0 || bytes.length > MAX_FILE_BYTES)
+            throw new IOException("Missing or oversized City A review geometry");
+        Document document = decode(loadProperties(new ByteArrayInputStream(bytes)), identity, models);
+        if (!document.revision().equals(expectedRevision))
+            throw new IOException("City A review does not match the saved geometry revision");
+        String prefix = canonical(identity, document.snapshot());
+        byte[] canonicalBytes = withRevision(prefix, document.revision());
+        if (!Arrays.equals(canonicalBytes, bytes))
+            throw new IOException("City A review geometry is not canonical");
     }
 
     private static String digest(byte[] bytes) {
@@ -190,10 +242,10 @@ final class EditorGeometryFile {
                 if (!Objects.equals(expectedOnDisk, diskRevision)) {
                     throw new IOException("Geometry changed on disk. Reload before saving.");
                 }
-                String canonical = canonical(data);
+                String canonical = canonical(identity, data);
                 String revision = digest(canonical.getBytes(StandardCharsets.UTF_8));
                 if (!revision.equals(diskRevision)) {
-                    saveAtomic((canonical + "revision=" + revision + "\n").getBytes(StandardCharsets.UTF_8));
+                    saveAtomic(withRevision(canonical, revision));
                 }
                 return revision;
             }

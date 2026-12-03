@@ -153,5 +153,9 @@ public final class CityEditorPilotTest {
 
     public static void main(String[] args) throws Exception {
         for (CityEditorPilot.Kind kind : CityEditorPilot.Kind.values()) measure(kind);
+        var part = CityEditorParts.find("city-stair-a-3800");
+        var forward = CityEditorParts.socket(part, 1.5, .8, 0, 1, .21);
+        var backward = CityEditorParts.socket(part, 1.5, 2.2, Math.PI, 1, .21);
+        require(forward.equals(backward), "Rotated stairs occupy the same bay twice");
     }
 }

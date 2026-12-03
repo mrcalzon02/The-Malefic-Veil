@@ -303,6 +303,25 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     /** The in-world menu reads the real host or subscribed authoritative
      * stock ledger; no locally invented inventory or free material grant. */
     public java.util.Map<String,Integer> gpuCarriedItems(){return carried();}
+    public int gpuHandoffTarget(){
+        var frame=gpuFrame();
+        var position=net==null?null:net.self();
+        return frame==null||frame.dead()||position==null||position.level()!=0||position.stair()>=0
+            ?-1:aimedHandoffTarget(frame.x(),frame.z(),frame.yaw());
+    }
+    public void gpuHandOffItem(int recipient,String item,int quantity){
+        SwingUtilities.invokeLater(()->{
+            if(aimedHandoffTarget(px,py,angle)!=recipient||recipient<1||dead||!atGroundLevel()){
+                toast("LOOK AT THE SAME PLAYER WITHIN 3 METRES");
+                return;
+            }
+            if(quantity<1||quantity>carried().getOrDefault(item,0)){
+                toast("ITEM QUANTITY UNAVAILABLE");
+                return;
+            }
+            net.tradeItem(recipient,item,quantity);
+        });
+    }
     public java.util.Map<String,Integer> gpuCampStock(){
         if(net!=null)return java.util.Map.copyOf(net.campStock);
         java.util.Map<String,Integer> stock=new java.util.TreeMap<>();
@@ -2663,23 +2682,28 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             if(e.getValue()>0)map.put(e.getKey().name(),e.getValue());
         return map;
     }
+    private int aimedHandoffTarget(double x,double y,double facing){
+        if(net==null||!net.connected())return -1;
+        int recipient=-1;double distance=3;
+        double forwardX=Math.cos(facing),forwardY=Math.sin(facing);
+        for(var entry:net.others.entrySet()){
+            var other=entry.getValue();
+            var pose=other.walkingPose();
+            if(other.hp<=0||pose.level()!=0||pose.stair()>=0)continue;
+            double dx=pose.x()-x,dy=pose.y()-y,range=Math.hypot(dx,dy);
+            if(range>.01&&range<distance&&dx*forwardX+dy*forwardY>=range*Math.cos(Math.PI/6)&&
+                world.lineClear(x,y,pose.x(),pose.y())){
+                recipient=entry.getKey();distance=range;
+            }
+        }
+        return recipient;
+    }
     private void inventoryAction(boolean trading){
         if(net==null){toast("ITEM HANDOFF REQUIRES MULTIPLAYER HOST");return;}
         var carried=carried();
         if(carried.isEmpty()){toast("INVENTORY EMPTY");return;}
-        int recipient=-1;double distance=3;
-        if(trading){
-            for(var e:net.others.entrySet()){
-                var other=e.getValue();double dx=other.x-px,dy=other.y-py;
-                double range=Math.hypot(dx,dy);
-                if(range>.01&&range<distance&&
-                    dx*Math.cos(angle)+dy*Math.sin(angle)>=range*Math.cos(Math.PI/6)&&
-                    world.lineClear(px,py,other.x,other.y)){
-                    recipient=e.getKey();distance=range;
-                }
-            }
-            if(recipient<0){toast("LOOK AT A PLAYER WITHIN 3 METRES");return;}
-        }
+        int recipient=trading?aimedHandoffTarget(px,py,angle):-1;
+        if(trading&&recipient<0){toast("LOOK AT A PLAYER WITHIN 3 METRES");return;}
         var keys=carried.keySet().toArray(String[]::new);
         String item=(String)JOptionPane.showInputDialog(window,"Item",
             trading?"Give to player "+recipient:"Drop item",

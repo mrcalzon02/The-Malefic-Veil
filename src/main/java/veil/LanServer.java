@@ -714,22 +714,17 @@ public final class LanServer implements AutoCloseable {
                         }
                         case "TRADE_ITEM" -> {
                             if(s.length!=4)continue;
-                            var giver=match.player(peer.id);
                             int to=Integer.parseInt(s[1]);
-                            var receiver=match.player(to);
+                            Peer target=connections.get(to);
                             var item=SurvivalCrafting.Item.valueOf(s[2]);
-                            boolean ok=giver!=null&&receiver!=null&&!giver.dead&&!receiver.dead&&
-                                giver.onGround()&&receiver.onGround()&&connections.containsKey(to)&&loot.trade(giver.survival,
-                                receiver.survival,item,Integer.parseInt(s[3]),
-                                giver.x,giver.y,giver.angle,receiver.x,receiver.y);
-                            peer.send("TRADE_RESULT|"+to+"|"+(ok?"OK":"DENIED"));
-                            if(ok){
-                                peer.send(inventoryPacket(giver));
-                                Peer target=connections.get(to);
-                                if(target!=null){
-                                    target.send(inventoryPacket(receiver));
-                                    target.send("TRADE_RECEIVED|"+peer.id+"|"+item+"|"+s[3]);
-                                }
+                            int quantity=Integer.parseInt(s[3]);
+                            boolean accepted=target!=null&&match.tradeItem(peer.id,to,item,quantity);
+                            peer.send("TRADE_RESULT|"+to+"|"+(accepted?"OK":"DENIED"));
+                            if(accepted){
+                                peer.send(inventoryPacket(match.player(peer.id)));
+                                var receiver=match.player(to);
+                                if(receiver!=null)target.send(inventoryPacket(receiver));
+                                target.send("TRADE_RECEIVED|"+peer.id+"|"+item+"|"+quantity);
                             }
                         }
                         case "CITY_FLOORS" -> {

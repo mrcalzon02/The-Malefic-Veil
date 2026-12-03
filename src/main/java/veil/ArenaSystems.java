@@ -1322,6 +1322,13 @@ public final class ArenaSystems {
         if(outcome.accepted())player.progression.reward(CharacterProgression.Skill.SCAVENGING,8,clock,3000);
         return outcome;
     }
+    /** The paired checkpoint must see either both accounts before a handoff or both after it. */
+    synchronized boolean tradeItem(int from,int to,SurvivalCrafting.Item item,int quantity){
+        Player giver=players.get(from),receiver=players.get(to);
+        return giver!=null&&receiver!=null&&!giver.dead&&!receiver.dead&&
+            giver.onGround()&&receiver.onGround()&&cityLoot.trade(giver.survival,
+                receiver.survival,item,quantity,giver.x,giver.y,giver.angle,receiver.x,receiver.y);
+    }
     synchronized WorldHarvesting wilderness(){
         if(wilderness==null)wilderness=new WorldHarvesting(world);
         return wilderness;

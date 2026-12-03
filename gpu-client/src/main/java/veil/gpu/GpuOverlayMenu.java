@@ -15,7 +15,7 @@ import java.util.*;
  * never client-side item minting or unilateral faction changes.
  */
 public final class GpuOverlayMenu {
-    public enum Screen { GAME,PAUSE,VIDEO,AUDIO,CONTROLS,CRAFT,INDUSTRY,PRODUCTION_OVERVIEW,FACTORY_STATUS,UTILITIES,CONVEYOR,CONVEYOR_STATUS,SITES,WORK_ORDERS,QUEUE_ORDERS,STORAGE,BOOK,CREW,FACTION,CREW_INPUT,CONFIRM_DISBAND }
+    public enum Screen { GAME,PAUSE,VIDEO,AUDIO,CONTROLS,ITEMS,HANDOFF,CRAFT,INDUSTRY,PRODUCTION_OVERVIEW,FACTORY_STATUS,UTILITIES,CONVEYOR,CONVEYOR_STATUS,SITES,WORK_ORDERS,QUEUE_ORDERS,STORAGE,BOOK,CREW,FACTION,CREW_INPUT,CONFIRM_DISBAND }
     private static final int WIDTH=640,HEIGHT=400,MAX_RECIPES_PER_PAGE=4;
     private record Item(String label,Runnable action,Runnable prev,Runnable next){}
     private final PsxHorrorMenu skin;
@@ -45,6 +45,7 @@ public final class GpuOverlayMenu {
     private boolean conveyorReverse,repeatOrders;
     /** One / ten / full stack; host still validates actual item and crate capacity. */
     private int stockTransferSize=1;
+    private int handoffRecipient=-1,handoffSize=1;
     private String notice="",crewAction="",crewText="";
     public GpuOverlayMenu(PsxHorrorMenu skin,MaleficVeil game,
             GpuClientSettings settings,GpuAudioBus audio,
@@ -219,11 +220,8 @@ public final class GpuOverlayMenu {
             case GAME->{}
             case PAUSE->{
                 add("RESUME GAME",()->show(Screen.GAME));
-                add("INVENTORY",()->quickPanel(java.awt.event.KeyEvent.VK_I));
-                add("CHARACTER / SKILLS",()->quickPanel(java.awt.event.KeyEvent.VK_K));
+                add("INVENTORY / HANDOFF",()->show(Screen.ITEMS));
                 add("CITY / CONTINENT MAP",()->quickPanel(java.awt.event.KeyEvent.VK_M));
-                add("EAT CARRIED FOOD",()->{gameplay.gpuUseSupplies(false);toast("HOST FOOD REQUEST");});
-                add("DRINK CLEAN WATER",()->{gameplay.gpuUseSupplies(true);toast("HOST WATER REQUEST");});
                 add("FIELD CRAFTING",this::openCraft);
                 add("PERMANENT CAMP CRATE",this::openStorage);
                 add("RECIPE / INGREDIENT INDEX",this::openBook);
@@ -231,6 +229,38 @@ public final class GpuOverlayMenu {
                 add("VIDEO / GRAPHICS",()->show(Screen.VIDEO));
                 add("SOUND / CONTROLS",()->show(Screen.AUDIO));
                 add("RETURN TO MAIN MENU",goMain);
+            }
+            case ITEMS->{
+                add("VIEW INVENTORY",()->quickPanel(java.awt.event.KeyEvent.VK_I));
+                add("GIVE TO AIMED PLAYER",()->{
+                    if(gameplay.gpuCarriedItems().isEmpty()){toast("CARRIED INVENTORY EMPTY");return;}
+                    handoffRecipient=gameplay.gpuHandoffTarget();
+                    if(handoffRecipient<0){toast("LOOK AT A PLAYER WITHIN 3 METRES");return;}
+                    pageOffset=0;handoffSize=1;show(Screen.HANDOFF);
+                });
+                add("CHARACTER / SKILLS",()->quickPanel(java.awt.event.KeyEvent.VK_K));
+                add("EAT CARRIED FOOD",()->{gameplay.gpuUseSupplies(false);toast("HOST FOOD REQUEST");});
+                add("DRINK CLEAN WATER",()->{gameplay.gpuUseSupplies(true);toast("HOST WATER REQUEST");});
+                add("BACK TO PAUSE",()->show(Screen.PAUSE));
+            }
+            case HANDOFF->{
+                add("QUANTITY: "+(handoffSize==Integer.MAX_VALUE?"STACK":handoffSize),()->{
+                    handoffSize=handoffSize==1?10:handoffSize==10?Integer.MAX_VALUE:1;
+                    build();
+                });
+                var carried=new ArrayList<>(new TreeMap<>(gameplay.gpuCarriedItems()).entrySet());
+                int end=Math.min(carried.size(),pageOffset+6);
+                for(int i=pageOffset;i<end;i++){
+                    var item=carried.get(i);
+                    int quantity=Math.min(handoffSize,item.getValue());
+                    add("GIVE "+item.getKey()+" x"+quantity,()->{
+                        gameplay.gpuHandOffItem(handoffRecipient,item.getKey(),quantity);
+                        show(Screen.GAME);
+                    });
+                }
+                if(pageOffset>0)add("PREVIOUS ITEMS",()->{pageOffset-=6;show(Screen.HANDOFF);});
+                if(end<carried.size())add("MORE ITEMS",()->{pageOffset+=6;show(Screen.HANDOFF);});
+                add("BACK TO INVENTORY",()->show(Screen.ITEMS));
             }
             case VIDEO->{
                 slider("VIEW DISTANCE "+settings.distance+" M",
@@ -542,6 +572,7 @@ public final class GpuOverlayMenu {
             Gdx.input.isKeyJustPressed(Input.Keys.F11)){
             if(screen==Screen.GAME)show(Screen.PAUSE);
             else if(screen==Screen.PAUSE)show(Screen.GAME);
+            else if(screen==Screen.HANDOFF)show(Screen.ITEMS);
             else if(screen==Screen.CREW_INPUT||screen==Screen.CONFIRM_DISBAND||
                     screen==Screen.FACTION)show(Screen.CREW);
             else show(Screen.PAUSE);
@@ -616,6 +647,8 @@ public final class GpuOverlayMenu {
                 "HOST CHECKS REAL COSTS / LOCATION / DEPENDENCIES",43,331);
         }else if(screen==Screen.STORAGE){
             skin.font().draw(sprites,"OWN CRATE / HOST VALIDATES BULK TRANSFERS",43,331);
+        }else if(screen==Screen.HANDOFF){
+            skin.font().draw(sprites,"GIVE CARRIED ITEMS TO PLAYER "+handoffRecipient,43,331);
         }
         for(int i=0;i<items.size();i++){
             float row=297-i*24;

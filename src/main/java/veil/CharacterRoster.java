@@ -4,7 +4,7 @@ import java.util.*;
 
 /**
  * Character selection metadata; never trusts a client-selected mesh for combat,
- * ownership or hitboxes. Archive candidates stay unbound until licensed and converted.
+ * ownership or hitboxes. Model bindings refer to the locally installed Characters PSX cast.
  */
 public final class CharacterRoster {
     public enum Faction {
@@ -20,25 +20,25 @@ public final class CharacterRoster {
     }
     private static final List<Appearance> ALL=List.of(
         new Appearance("unraveled-warden",Faction.THE_UNRAVELED,"The Watcher",
-            "Reinforced survivor, unmistakable armored upper body","hero-warden","PROJECT_AUTHORED"),
+            "Police uniform and protective vest","psx-unraveled-warden","LOCAL_CHARACTERS_PSX"),
         new Appearance("unraveled-medic",Faction.THE_UNRAVELED,"The Stitcher",
-            "Medical satchel and civilian protective layers","hero-medic","PROJECT_AUTHORED"),
+            "Doctor's coat and civilian layers","psx-unraveled-medic","LOCAL_CHARACTERS_PSX"),
         new Appearance("unraveled-shade",Faction.THE_UNRAVELED,"The Hollow",
-            "Hooded silhouette and narrow shoulders","hero-shade","PROJECT_AUTHORED"),
+            "Dark shirt and narrow shoulders","psx-unraveled-shade","LOCAL_CHARACTERS_PSX"),
         new Appearance("unraveled-occultist",Faction.THE_UNRAVELED,"The Whisperer",
-            "Long coat, occult implements and visible ritual detail","hero-occultist","PROJECT_AUTHORED"),
+            "Long coat and ritual implements",null,"CHARACTERS_PSX_EXACT_ENTRY_PENDING"),
         new Appearance("penitent-flagellant",Faction.THE_PENITENT,"The Flagellant",
-            "Masked ascetic with ragged ceremonial garb",null,"CHARACTERS_PSX_EXACT_ENTRY_PENDING"),
+            "Masked ascetic with ragged ceremonial garb","psx-penitent-flagellant","LOCAL_CHARACTERS_PSX"),
         new Appearance("penitent-votary",Faction.THE_PENITENT,"The Votary",
-            "Layered robes and sigil-heavy armor",null,"CHARACTERS_PSX_EXACT_ENTRY_PENDING"),
+            "Layered ceremonial garb","psx-penitent-votary","LOCAL_CHARACTERS_PSX"),
         new Appearance("penitent-confessor",Faction.THE_PENITENT,"The Confessor",
-            "Distinctive high collar, hood and grim mask",null,"CHARACTERS_PSX_EXACT_ENTRY_PENDING"),
+            "Distinctive high collar, hood and grim mask","psx-penitent-confessor","LOCAL_CHARACTERS_PSX"),
         new Appearance("begotten-harrower",Faction.THE_BEGOTTEN,"The Harrower",
-            "Tall, visibly distorted inhuman silhouette",null,"MONSTER_ASSET_REVIEW_PENDING"),
+            "Tall, visibly distorted inhuman silhouette","psx-begotten-harrower","LOCAL_CHARACTERS_PSX"),
         new Appearance("begotten-mourner",Faction.THE_BEGOTTEN,"The Mourner",
-            "Collapsed asymmetrical form and long reaching limbs",null,"MONSTER_ASSET_REVIEW_PENDING"),
+            "Collapsed asymmetrical form and long reaching limbs","psx-begotten-mourner","LOCAL_CHARACTERS_PSX"),
         new Appearance("begotten-devourer",Faction.THE_BEGOTTEN,"The Devourer",
-            "Heavy inhuman mass, recognizable distant profile",null,"MONSTER_ASSET_REVIEW_PENDING")
+            "Heavy inhuman mass, recognizable distant profile","psx-begotten-devourer","LOCAL_CHARACTERS_PSX")
     );
     private CharacterRoster(){}
     public static List<Appearance> all(){return ALL;}

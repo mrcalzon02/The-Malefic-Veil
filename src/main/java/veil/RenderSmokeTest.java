@@ -65,24 +65,31 @@ public final class RenderSmokeTest {
                     "The two viewers and subject need independently authenticated accounts");
                 String privateModel = "psx-begotten-harrower";
                 boolean sourceAvailable = PsxCharacterMeshes.models().containsKey(privateModel);
-                String mesh = sourceAvailable ? "player-psx-begotten-harrower" : "hero-begotten-harrower";
+                String mesh = "player-psx-begotten-harrower";
                 SwingUtilities.invokeAndWait(() -> {
                     UrbanScene.ModelInstance firstView = null;
                     for (var viewer : viewers) {
                         var peer = viewer.others.get(actor.id);
-                        check(peer.classId == 0 && !mesh.equals(GameplayMeshes.HERO[0]),
-                            "The control must distinguish the host appearance from the legacy class mesh");
+                        check(peer.classId == 0,
+                            "Legacy class metadata must stay compatible");
                         var game = MaleficVeil.gpuLanWaterSmokeSession(seed, viewer);
                         try {
                             var expected = new UrbanScene.ModelInstance(mesh, peer.x, peer.y,
                                 heading + Math.PI / 2, 1, peer.opacity, peer.elevation);
+                            if (!sourceAvailable) {
+                                check(game.gpuFrame().dynamic().stream().noneMatch(model ->
+                                        model.model().startsWith("hero-") || PsxCharacterMeshes.isEnemy(model.model())
+                                            || model.model().startsWith("player-psx-")),
+                                    "A client without the cast must never render a substitute actor");
+                                continue;
+                            }
                             var rendered = game.gpuFrame().dynamic().stream().filter(expected::equals).findFirst()
                                 .orElseThrow(() -> new AssertionError(
                                     "Normal GPU frame did not project the authoritative actor mesh and pose"));
                             if (firstView == null) firstView = rendered;
                             else check(firstView.equals(rendered), "The two viewers rendered different remote actors");
                             var meshes = game.gpuDynamicMeshes();
-                            String enemyMesh = sourceAvailable ? privateModel : "enemy-walker";
+                            String enemyMesh = privateModel;
                             check(meshes.get(mesh) != null && meshes.get(mesh) == meshes.get(enemyMesh),
                                 "The player alias did not use the selected geometry available to this client");
                             check(!PsxCharacterMeshes.isEnemy(mesh) && PsxCharacterMeshes.isEnemy(enemyMesh),

@@ -4,16 +4,9 @@ import java.util.*;
 import java.awt.geom.*;
 
 /**
- * Authored, redistributable low-poly *interim* gameplay geometry.
- * These are original project meshes, NOT copies/conversions of the
- * Characters_psx_1.2 FBX archive (license + conversion pending).
- * All world-space shapes enter the very same shaded triangle renderer as CC0 urban GLBs.
+ * Gameplay prop meshes for equipment, pickups, structures and resources.
  */
 public final class GameplayMeshes {
-    public static final String[] HERO={"hero-warden","hero-medic","hero-shade","hero-occultist"};
-    private static final double HERO_ARM_X=.40,HERO_ARM_CENTER=1.05,HERO_ARM_HEIGHT=.70,HERO_ARM_DEPTH=.22;
-    static final double HERO_WRIST_X=HERO_ARM_X,HERO_WRIST_HEIGHT=HERO_ARM_CENTER-HERO_ARM_HEIGHT/2,
-        HERO_WRIST_FRONT=-HERO_ARM_DEPTH/2;
     public static final String[] PICKUP={"pickup-health","pickup-sanity","pickup-pistol-ammo",
         "pickup-shells","pickup-cash","pickup-supplies","pickup-medkit"};
     public static final String[] DEVICE={"device-turret","device-healing","device-revival","device-barricade","device-field-camp","device-field-fire","device-field-workbench","device-field-storage",
@@ -92,47 +85,6 @@ public final class GameplayMeshes {
             Math.min(255,(int)((rgb&255)*f));
     }
     public GameplayMeshes(){
-        int[] coats={0x536D8C,0xD0C5AE,0x343B55,0x5B3D73};
-        int[] trims={0xC2AD59,0x5DA993,0x806BA8,0xA95F9A};
-        for(int i=0;i<4;i++){
-            Model p=new Model();int coat=coats[i],trim=trims[i];
-            p.box(-.15,.35,0,.20,.70,.25,dim(coat,.55));
-            p.box(.15,.35,0,.20,.70,.25,dim(coat,.52));
-            p.box(0,1.08,0,.60,.81,.32,coat);
-            p.box(-HERO_ARM_X,HERO_ARM_CENTER,0,.17,HERO_ARM_HEIGHT,HERO_ARM_DEPTH,dim(coat,.78));
-            p.box(HERO_ARM_X,HERO_ARM_CENTER,0,.17,HERO_ARM_HEIGHT,HERO_ARM_DEPTH,dim(coat,.78));
-            p.box(0,1.66,0,.39,.37,.36,0x9C8170);
-            p.box(0,1.86,0,.42,.12,.38,dim(coat,.57));
-            p.box(0,1.37,-.17,.40,.13,.03,trim);
-            p.box(0,.72,.16,.45,.15,.12,dim(trim,.68));
-            if(i==0){ // Warden: heavy shoulder armor and hard helmet
-                p.box(-.40,1.46,0,.30,.23,.35,0x737D87);
-                p.box(.40,1.46,0,.30,.23,.35,0x737D87);
-                p.box(0,1.84,-.20,.48,.08,.11,0xD0BC6F);
-            }else if(i==1){ // Medic: coat, cross, satchel
-                p.box(0,.92,-.19,.22,.22,.035,0xBC4D52);
-                p.box(0,.92,-.21,.07,.36,.035,0xBC4D52);
-                p.box(.40,.87,.15,.19,.34,.27,0x576A54);
-            }else if(i==2){ // Shade: dark hood and pale narrow visor
-                p.box(0,1.68,-.23,.43,.27,.15,0x27273B);
-                p.box(0,1.67,-.31,.26,.045,.025,0x8392A9);
-            }else{ // Occultist: mantle and occult gem
-                p.box(0,1.36,.18,.72,.19,.10,0x281A40);
-                p.diamond(0,1.19,-.21,.11,.23,0xA858D2);
-            }
-            meshes.put(HERO[i],p.done());
-        }
-        Model enemy=new Model();
-        enemy.box(0,.91,0,.55,.94,.34,0x765154);
-        enemy.box(-.16,.27,0,.16,.54,.20,0x4C3D42);
-        enemy.box(.16,.27,0,.16,.54,.20,0x4C3D42);
-        enemy.box(-.40,1.08,-.03,.16,.65,.18,0x7B5351);
-        enemy.box(.40,1.08,-.03,.16,.65,.18,0x7B5351);
-        enemy.box(0,1.62,-.035,.38,.40,.39,0xA58C7F);
-        enemy.box(-.10,1.67,-.238,.08,.05,.02,0xEA3B42);
-        enemy.box(.10,1.67,-.238,.08,.05,.02,0xEA3B42);
-        meshes.put("enemy-walker",enemy.done());
-
         Model handgun=new Model();
         handgun.box(0,.13,0,.23,.17,.40,0x55575C);
         handgun.box(0,.20,-.22,.20,.16,.35,0x777D80);

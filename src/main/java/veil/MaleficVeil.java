@@ -102,51 +102,16 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
     /** Absent for remote joins. Client-local draft geometry belongs only to its selected world. */
     public WorldCreationConfig gpuEditorWorld(){return gpuEditorWorld;}
     private WorldCreationConfig gpuEditorWorld;
-    static final String WARDEN_POSE_PREFIX = "hero-warden-pose";
     static final String DOWNED_ACTOR_SUFFIX = "-downed";
-    static final String WARDEN_GLTF = "actors/unraveled-warden.glb";
-
-    private static final class WardenAsset {
-        private static final ActorAnimation ANIMATION = load();
-
-        private static ActorAnimation load() {
-            try (var packaged = MaleficVeil.class.getResourceAsStream("/" + WARDEN_GLTF)) {
-                if (packaged != null)
-                    return ActorAnimation.precompute(WARDEN_POSE_PREFIX, RigidGlb.read(packaged.readAllBytes()));
-                if (!Boolean.getBoolean("veil.preview.warden")) return null;
-                var preview = java.nio.file.Path.of("assets", "authoring", "actors", "unraveled-warden-preview.glb");
-                byte[] bytes = java.nio.file.Files.readAllBytes(preview);
-                return ActorAnimation.precompute(WARDEN_POSE_PREFIX, RigidGlb.read(bytes));
-            } catch (java.io.IOException | IllegalArgumentException invalid) {
-                DesktopDiagnostics.note("ACTOR_MODEL_LOAD_FAILED " + WARDEN_GLTF + " " + invalid.getMessage());
-                return null;
-            }
-        }
-    }
 
     private static java.util.Map<String,GlbMesh> loadActorModels(){
         var models=new java.util.LinkedHashMap<>(new GameplayMeshes().meshes());
-        // The Begotten stand-in shares authored geometry with a Lost enemy.
-        // Its separate identity keeps the player out of the Lost proximity cue.
-        models.put("hero-begotten-harrower", models.get("enemy-walker"));
         PsxCharacterMeshes.register(models);
-        var warden = WardenAsset.ANIMATION;
-        if (warden != null) {
-            var bind = warden.bindPose();
-            models.put(bind.modelId(), bind.mesh());
-            models.put(bind.modelId() + DOWNED_ACTOR_SUFFIX, downedActorPose(bind.mesh()));
-            for (var clip : PlayerMotion.Clip.values())
-                for (var pose : warden.frames(clip)) models.put(pose.modelId(), pose.mesh());
-        }
-        var staticBodies = new java.util.LinkedHashMap<String,GlbMesh>();
-        for (String id : GameplayMeshes.HERO) staticBodies.put(id, models.get(id));
-        for (String id : java.util.List.of("hero-begotten-harrower", "enemy-walker"))
-            staticBodies.put(id, models.get(id));
-        for (String id : PsxCharacterMeshes.models().keySet()) {
-            staticBodies.put(id, models.get(id));
-            if (models.containsKey("player-" + id)) staticBodies.put("player-" + id, models.get("player-" + id));
-        }
-        staticBodies.forEach((id,mesh) -> models.put(id + DOWNED_ACTOR_SUFFIX, downedActorPose(mesh)));
+        PsxCharacterMeshes.models().forEach((id,mesh) -> {
+            var downed = downedActorPose(mesh);
+            models.put(id + DOWNED_ACTOR_SUFFIX, downed);
+            if (models.containsKey("player-" + id)) models.put("player-" + id + DOWNED_ACTOR_SUFFIX, downed);
+        });
         return java.util.Collections.unmodifiableMap(models);
     }
 
@@ -762,12 +727,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(net!=null){
             for(var entry:net.others.entrySet()){
                 var other=entry.getValue();
-                if(other.hp>0||entry.getKey()>0){
-                    var body=remoteActorModel(entry.getKey(),other);
-                    actors.add(body);
-                    var equipment=remoteHeldModel(other,body);
-                    if(equipment!=null)actors.add(equipment);
-                }
+                if(other.hp>0||entry.getKey()>0)appendRemoteActor(actors,entry.getKey(),other);
             }
             for(var node:net.resourceNodes.values())
                 if(node.remaining()>0&&Math.hypot(node.x()-px,node.y()-py)<180)
@@ -1218,6 +1178,12 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
                     JOptionPane.showMessageDialog(null,problem.getMessage(),
                         "Level editor launch failed",JOptionPane.ERROR_MESSAGE);
                 }
+                return;
+            }
+            try{
+                PsxCharacterMeshes.requireCompleteForPlay();
+            }catch(IllegalStateException missing){
+                JOptionPane.showMessageDialog(null,missing.getMessage(),"Characters PSX 1.2",JOptionPane.WARNING_MESSAGE);
                 return;
             }
             WorldCreationConfig config=mode==2?null:worldSelection(mode==1);
@@ -1943,7 +1909,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             for(var entry:net.others.entrySet()){
                 var remote=entry.getValue();
                 if((remote.hp>0||entry.getKey()>0)&&Math.hypot(remote.x-px,remote.y-py)<21)
-                    displays.add(remoteActorModel(entry.getKey(),remote));
+                    appendRemoteActor(displays,entry.getKey(),remote);
             }
         }
         appendLostModels(displays,21);
@@ -1967,12 +1933,13 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             if(dx*dx+dy*dy>=rangeSquared)continue;
             NetLink.NpcRank hosted=net==null?null:net.npcRanks.get(index);
             String kind=hosted==null?npc.kind:hosted.archetype();
-            displays.add(new UrbanScene.ModelInstance(PsxCharacterMeshes.enemyId(kind),npc.x,npc.y,
-                Math.atan2(dy,dx)+Math.PI/2,1));
+            String mesh=PsxCharacterMeshes.enemyId(kind);
+            if(actorModels.containsKey(mesh))
+                displays.add(new UrbanScene.ModelInstance(mesh,npc.x,npc.y,Math.atan2(dy,dx)+Math.PI/2,1));
         }
     }
 
-    private UrbanScene.ModelInstance remoteActorModel(int actorId, NetLink.Remote actor) {
+    private void appendRemoteActor(java.util.List<UrbanScene.ModelInstance> models,int actorId,NetLink.Remote actor) {
         var appearance = actor.appearance();
         boolean downed = actorId > 0 && actor.hp == 0;
         String mesh;
@@ -1981,31 +1948,14 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
             boolean unassignedHarrower = FactionClasses.HARROWER_ID.equals(appearance.appearanceId()) &&
                 !FactionClasses.HARROWER_ID.equals(appearance.roleId());
             if (!unassignedHarrower && !downed) mesh = PsxCharacterMeshes.poseId(mesh, actor.motion());
-            if (mesh.equals("hero-warden") && WardenAsset.ANIMATION != null)
-                mesh = (downed ? WardenAsset.ANIMATION.bindPose() : WardenAsset.ANIMATION.pose(actor.motion())).modelId();
         } else {
             var ai = net.aiActors.get(actorId);
             mesh = PsxCharacterMeshes.factionId(ai == null ? "THE_UNRAVELED" : ai.faction(),
                 actorId, actor.classId);
         }
-        if (downed && actorModels.containsKey(mesh + DOWNED_ACTOR_SUFFIX)) mesh += DOWNED_ACTOR_SUFFIX;
-        return new UrbanScene.ModelInstance(mesh, actor.x, actor.y, actor.angle + Math.PI / 2,
-            1, actor.opacity, actor.elevation);
-    }
-
-    private UrbanScene.ModelInstance remoteHeldModel(NetLink.Remote actor,UrbanScene.ModelInstance body){
-        // The starter sidearm is reviewed against the bundled static Warden's arm.
-        if(actor.hp<=0||actor.heldWeapon!=0||!body.model().equals(GameplayMeshes.HERO[0]))return null;
-        var grip=arsenalMeshes.worldRightGrip(actor.heldWeapon);
-        if(grip==null)return null;
-        double yaw=body.heading()+Math.PI; // The world weapon mesh faces +Z and the actor faces -Z.
-        double cos=Math.cos(body.heading()),sin=Math.sin(body.heading());
-        double wristX=body.x()+GameplayMeshes.HERO_WRIST_X*cos-GameplayMeshes.HERO_WRIST_FRONT*sin;
-        double wristY=body.y()+GameplayMeshes.HERO_WRIST_X*sin+GameplayMeshes.HERO_WRIST_FRONT*cos;
-        return new UrbanScene.ModelInstance(arsenalMeshes.worldId(actor.heldWeapon),
-            wristX-grip.x()*Math.cos(yaw)+grip.z()*Math.sin(yaw),
-            wristY-grip.x()*Math.sin(yaw)-grip.z()*Math.cos(yaw),yaw,body.scale(),body.opacity(),
-            body.heightOffset()+GameplayMeshes.HERO_WRIST_HEIGHT-grip.y());
+        if(downed)mesh+=DOWNED_ACTOR_SUFFIX;
+        if(actorModels.containsKey(mesh))
+            models.add(new UrbanScene.ModelInstance(mesh,actor.x,actor.y,actor.angle+Math.PI/2,1,actor.opacity,actor.elevation));
     }
     private void interactTarget(){
         if(pendingSkitter!=0)return;
@@ -2139,7 +2089,7 @@ public final class MaleficVeil extends JPanel implements ActionListener, KeyList
         if(net!=null)for(java.util.Map.Entry<Integer,NetLink.Remote> entry:net.others.entrySet()){
             NetLink.Remote p=entry.getValue();
             if((p.hp>0||entry.getKey()>0)&&net.cars.values().stream().noneMatch(car->car.driverId()==entry.getKey()))
-                gameplay.add(remoteActorModel(entry.getKey(),p));
+                appendRemoteActor(gameplay,entry.getKey(),p);
         }
         // Material nodes outside City A remain visible through the ordinary
         // city camera when standing near a real border crossing.

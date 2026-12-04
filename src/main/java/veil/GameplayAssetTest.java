@@ -16,14 +16,14 @@ public final class GameplayAssetTest {
         g.setColor(new Color(18,20,28));g.fillRect(0,0,320,200);
         double[] depth=new double[320];Arrays.fill(depth,40);
         java.util.List<UrbanScene.ModelInstance> models=java.util.List.of(
-            new UrbanScene.ModelInstance(GameplayMeshes.HERO[0],3.5,1.5,-Math.PI/2,1,alpha),
+            new UrbanScene.ModelInstance(GameplayMeshes.DEVICE[2],3.5,1.5,-Math.PI/2,1,alpha),
             new UrbanScene.ModelInstance(GameplayMeshes.PICKUP[0],4.5,2.2,0,1,1,.95),
             new UrbanScene.ModelInstance(GameplayMeshes.DEVICE[0],5.3,.3,0,1));
         int visible=new PropRenderer().draw(g,pack.meshes(),models,1.5,1.5,0,
             depth,320,200);
         g.dispose();
         check(visible==(alpha==0?2:3),
-            "visible instances must exclude a fully transparent character");
+            "visible instances must exclude a fully transparent prop");
         return img;
     }
     public static void main(String[] ignored)throws Exception{
@@ -31,17 +31,15 @@ public final class GameplayAssetTest {
         // Preserve every legacy gameplay model while accepting actual
         // resource nodes and nine new static airframes in the same atlas.
         java.util.Set<String> required=new java.util.HashSet<>();
-        Collections.addAll(required,GameplayMeshes.HERO);
         Collections.addAll(required,GameplayMeshes.WEAPON);
         Collections.addAll(required,GameplayMeshes.PICKUP);
         Collections.addAll(required,GameplayMeshes.DEVICE);
-        required.add("enemy-walker");
         required.addAll(java.util.List.of(
             "resource-tree-broadleaf","resource-tree-conifer","resource-stone",
             "resource-ore","resource-fiber","resource-edibles",
             "resource-herbs","resource-water"));
         for(var aircraft:AirPowerMeshes.specs())required.add(aircraft.id());
-        check(required.size()==91,"Registered gameplay mesh count changed unexpectedly");
+        check(required.size()==86,"Registered gameplay mesh count changed unexpectedly");
         check(lib.meshes().keySet().containsAll(required),
             "No prior gameplay mesh may disappear during aircraft integration");
         check(lib.meshes().size()>=required.size(),
@@ -65,25 +63,23 @@ public final class GameplayAssetTest {
             }
         }
         check(changed>40,"mesh geometry never rasterized");
-        check(lessVisible>20,"25%-opaque character did not alpha blend into the scene");
+        check(lessVisible>20,"25%-opaque prop did not alpha blend into the scene");
         BufferedImage sheet=new BufferedImage(960,1400,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=sheet.createGraphics();
-        String[] gallery=new String[21];
-        System.arraycopy(GameplayMeshes.HERO,0,gallery,0,4);
-        gallery[4]="enemy-walker";
-        System.arraycopy(GameplayMeshes.WEAPON,0,gallery,5,2);
-        System.arraycopy(GameplayMeshes.PICKUP,0,gallery,7,7);
-        System.arraycopy(GameplayMeshes.DEVICE,0,gallery,14,7);
-        for(int row=0;row<7;row++)for(int col=0;col<3;col++){
-            int index=row*3+col;
+        String[] gallery=new String[16];
+        System.arraycopy(GameplayMeshes.WEAPON,0,gallery,0,2);
+        System.arraycopy(GameplayMeshes.PICKUP,0,gallery,2,7);
+        System.arraycopy(GameplayMeshes.DEVICE,0,gallery,9,7);
+        for(int index=0;index<gallery.length;index++){
+            int row=index/3,col=index%3;
             String id=gallery[index];
             BufferedImage panel=new BufferedImage(320,200,BufferedImage.TYPE_INT_RGB);
             Graphics2D pg=panel.createGraphics();
             pg.setColor(new Color(19,20,28));pg.fillRect(0,0,320,200);
             double[] depth=new double[320];Arrays.fill(depth,40);
-            if(index!=5&&index!=6){
-                boolean pickup=index>=7&&index<14;
-                double distance=pickup?3.0:index>=14?3.2:2.0;
+            if(index>=2){
+                boolean pickup=index<9;
+                double distance=pickup?3.0:3.2;
                 double rise=pickup?.96:0;
                 new PropRenderer().draw(pg,lib.meshes(),
                     java.util.List.of(new UrbanScene.ModelInstance(id,1.5+distance,1.5,

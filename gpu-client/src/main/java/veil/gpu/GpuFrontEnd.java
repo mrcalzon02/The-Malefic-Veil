@@ -369,6 +369,7 @@ public final class GpuFrontEnd extends ApplicationAdapter {
     private void startGame(FactionClasses.Role role){
         if(screen==Screen.CONNECTING)return;
         try{
+            if(!flowSmoke)PsxCharacterMeshes.requireCompleteForPlay();
             final int port=mode.equals("join")?Integer.parseInt(portText):0;
             MaleficVeil.GpuLaunch request=new MaleficVeil.GpuLaunch(
                 mode.equals("join")?null:chosenWorld,

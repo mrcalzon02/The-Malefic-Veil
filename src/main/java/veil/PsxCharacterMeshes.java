@@ -23,7 +23,6 @@ public final class PsxCharacterMeshes {
     private static final List<String> BEGOTTEN = List.of(HARROWER, DEVOURER, MOURNER);
     private static final List<String> IDS = List.of(WARDEN, MEDIC, SHADE, PENITENT.get(0),
         PENITENT.get(1), PENITENT.get(2), HARROWER, DEVOURER, MOURNER, WAILER);
-    private static final String ENEMY_FALLBACK = "enemy-walker";
     private static final String PLAYER_PREFIX = "player-";
     private static final String CAST_DIRECTORY_PROPERTY = "veil.psx.cast";
     private static final long MAX_MODEL_BYTES = 8_000_000;
@@ -40,8 +39,7 @@ public final class PsxCharacterMeshes {
 
     private static List<Path> localSources() {
         String configured = System.getProperty(CAST_DIRECTORY_PROPERTY);
-        if (configured != null) {
-            if (configured.isBlank()) throw new IllegalArgumentException("The authored PSX cast directory is empty");
+        if (configured != null && !configured.isBlank()) {
             return List.of(Path.of(configured).toAbsolutePath().normalize());
         }
         return List.of(Path.of("build", "runtime-characters"),
@@ -49,13 +47,8 @@ public final class PsxCharacterMeshes {
     }
 
     private static Map<String, GlbMesh> loadLocal(List<Path> sources) {
-        Path first = sources.get(0);
-        var local = load(first);
-        if (local.size() == IDS.size()) return local;
-        if (sources.size() == 1) {
-            var missing = IDS.stream().filter(id -> !local.containsKey(id)).toList();
-            throw new IllegalStateException("Authored PSX cast is incomplete in " + first + ". Missing or invalid models " + missing);
-        }
+        var local = load(sources.get(0));
+        if (sources.size() == 1 || local.size() == IDS.size()) return local;
         var merged = new LinkedHashMap<>(load(sources.get(1)));
         merged.putAll(local);
         return Map.copyOf(merged);
@@ -72,6 +65,12 @@ public final class PsxCharacterMeshes {
 
     public static Map<String, GlbMesh> models() { return LocalCast.MODELS; }
 
+    /** Check before opening an interactive game so missing actors never become invisible opponents. */
+    public static void requireCompleteForPlay() {
+        if (models().size() != IDS.size())
+            throw new IllegalStateException("Install the complete Characters PSX 1.2 cast before playing. See docs/PSX_CHARACTERS_RUNTIME.md.");
+    }
+
     static void register(Map<String, GlbMesh> meshes) {
         meshes.putAll(models());
         meshes.putAll(LocalCast.PLAYER_ALIASES);
@@ -80,8 +79,7 @@ public final class PsxCharacterMeshes {
 
     /** Resolve the host roster ID to its locally installed source without affecting gameplay identity. */
     static String playerId(PlayerAppearance appearance) {
-        String selected = "psx-" + appearance.appearanceId();
-        if (!models().containsKey(selected)) return appearance.meshId();
+        String selected = appearance.meshId();
         return BEGOTTEN.contains(selected) ? PLAYER_PREFIX + selected : selected;
     }
 
@@ -171,36 +169,28 @@ public final class PsxCharacterMeshes {
     }
 
     public static boolean isEnemy(String modelId) {
-        return modelId != null &&
-            (ENEMY_FALLBACK.equals(modelId) || WAILER.equals(modelId) || BEGOTTEN.contains(modelId));
+        return modelId != null && (WAILER.equals(modelId) || BEGOTTEN.contains(modelId));
     }
 
     public static String enemyId(String kind) {
-        String selected = switch (kind == null ? "" : kind) {
+        return switch (kind == null ? "" : kind) {
             case "lost-stalker" -> DEVOURER;
             case "lost-wailer" -> WAILER;
             case "lost-brute" -> MOURNER;
             default -> HARROWER;
         };
-        return isImported(selected) ? selected : ENEMY_FALLBACK;
     }
 
     public static String factionId(String faction, int actorId, int classId) {
-        int role = Math.max(0, Math.min(GameplayMeshes.HERO.length - 1, classId));
-        String fallback = GameplayMeshes.HERO[role];
-        String selected = switch (faction == null ? "" : faction) {
+        return switch (faction == null ? "" : faction) {
             case "THE_PENITENT" -> PENITENT.get(Math.floorMod(actorId, PENITENT.size()));
             case "THE_BEGOTTEN" -> BEGOTTEN.get(Math.floorMod(actorId, BEGOTTEN.size()));
-            default -> switch (role) {
-                case 0 -> WARDEN;
+            default -> switch (classId) {
                 case 1 -> MEDIC;
                 case 2 -> SHADE;
-                default -> fallback;
+                case 3 -> PENITENT.get(0);
+                default -> WARDEN;
             };
         };
-        if (isImported(selected)) return selected;
-        if ("THE_PENITENT".equals(faction)) return "hero-shade";
-        if ("THE_BEGOTTEN".equals(faction)) return ENEMY_FALLBACK;
-        return fallback;
     }
 }

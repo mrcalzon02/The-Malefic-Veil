@@ -56,10 +56,8 @@ public final class PlayableRoleReviveLanTest {
         check(FactionClasses.all().stream().filter(FactionClasses.Role::playable).map(FactionClasses.Role::id).toList()
             .equals(LOADOUTS.stream().map(loadout -> loadout.appearance().roleId()).toList()),
             "The fixture must cover the full playable roster");
-        if (PsxCharacterMeshes.models().isEmpty()) {
-            check(!required, "Set -Dveil.psx.cast to the complete local authored cast");
-            return;
-        }
+        if (required) PsxCharacterMeshes.requireCompleteForPlay();
+        if (PsxCharacterMeshes.models().isEmpty()) return;
         var catalog = new AtomicReference<Map<String, GlbMesh>>();
         SwingUtilities.invokeAndWait(() -> {
             var game = MaleficVeil.gpuSmokeSession(SEED);

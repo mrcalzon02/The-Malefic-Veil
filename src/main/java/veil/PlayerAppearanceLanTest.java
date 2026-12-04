@@ -58,12 +58,9 @@ public final class PlayerAppearanceLanTest {
     }
 
     private static void verifyCatalog() {
-        var models = new GameplayMeshes().meshes();
         var actorMeshes = List.of(WARDEN.meshId(), STITCHER.meshId(), CONFESSOR.meshId());
-        check(actorMeshes.equals(List.of("hero-warden", "hero-medic", "hero-occultist"))
-            && actorMeshes.stream().allMatch(id -> models.containsKey(id) && models.get(id).triangleCount() > 0)
-            && actorMeshes.stream().map(id -> models.get(id).triangles()).distinct().count() == 3,
-            "Playable roles must resolve to three distinct installed models");
+        check(actorMeshes.equals(List.of("psx-unraveled-warden", "psx-unraveled-medic", "psx-penitent-confessor")),
+            "Playable roles must bind the selected PSX bodies");
         check(PlayerAppearance.resolve(UNRAVELED, 1).equals(STITCHER)
             && PlayerAppearance.read("THE_PENITENT", 3, "penitent-confessor", "penitent-confessor").equals(CONFESSOR),
             "Canonical role expectations differ from the installed roster");

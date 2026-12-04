@@ -135,7 +135,7 @@ jobs:
         run: java -Djava.awt.headless=true -cp build/classes veil.SkinGlbTest
       - name: Verify authored Warden candidate bounds, texture and motion
         shell: bash
-        run: java -Djava.awt.headless=true -cp build/classes veil.ActorAnimationTest assets/authoring/actors/unraveled-warden-preview.glb
+        run: java -Djava.awt.headless=true -cp build/classes veil.ActorAnimationTest
       - name: Import all 124 CC0 GLBs and render seeded district models
         shell: bash
         run: java -Djava.awt.headless=true -cp build/classes veil.UrbanAssetTest

@@ -17,6 +17,9 @@ portable launches. Put the ten generated GLBs and the manifest directly in
 that user directory. For character review, pin the complete cast directory so
 an incomplete profile stops the launch with the missing model names.
 
+Desktop play requires all ten selected Characters PSX 1.2 models. The Warden
+uses Police 17. The editor and dedicated host can start without the cast.
+
 ```powershell
 $cast = Join-Path $env:USERPROFILE '.malefic-veil/runtime-characters'
 java "-Dveil.psx.cast=$cast" -jar MaleficVeil.jar

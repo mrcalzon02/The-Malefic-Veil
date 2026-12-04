@@ -199,7 +199,6 @@ public final class PropRenderer {
                 modelId=modelId.substring(0,modelId.length()-MaleficVeil.DOWNED_ACTOR_SUFFIX.length());
             boolean authoredAtlas=ARSENAL_MODELS.contains(modelId)||
                 PsxCharacterMeshes.isImported(modelId)||
-                modelId.startsWith(MaleficVeil.WARDEN_POSE_PREFIX + "-")||
                 UrbanLighting.ROOM_FIXTURE.equals(placement.model());
             boolean roof=UrbanScene.isRoof(placement);
             boolean raisedWall=placement.heightOffset()>0&&

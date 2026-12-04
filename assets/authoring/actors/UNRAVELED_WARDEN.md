@@ -1,6 +1,6 @@
 # Unraveled Warden · 3 December 2026
 
-**Status** · Technical candidate. Keep staged for art and live-game review.
+**Status** · Rejected for gameplay. Use Police 17 from Characters PSX 1.2 for the Warden.
 
 The Warden carries a blue heater casing over a navy work jacket, an ochre road-sign shoulder guard, a smaller pressed plate on the other arm, and a repaired canvas carrier. The straps run from the front over the shoulders onto the carrier. The radio, lens, respirator, gloves, knee plates and patched boots each use their own regions of an original packed atlas. The authoring scene contains no imported geometry, textures or animation.
 
@@ -33,11 +33,6 @@ The candidate is a two-clip locomotion pilot. It still needs art acceptance and 
 
 Java2D rendered the same host-approved walk sample as OpenGL. At the fixed camera, removing only the atlas changed 19,268 pixels in the Warden region. The actor remains translucent at the host's 61% opacity, and the City A foreground is framed more tightly in Java2D.
 
-## Run the staged asset
-
-From the repository root, start the normal Java 17 GPU client with the JVM property
-`-Dveil.preview.warden=true` before the JAR argument. Connect a second account
-equipped with Warden and observe it in the world. The reviewed preview GLB is
-available in this directory. The normal release asset lock omits this candidate.
+The gameplay loader uses the selected [Characters PSX 1.2 cast](../../../docs/PSX_CHARACTERS_RUNTIME.md).
 
 [Archived studio and native previews](../../../docs/asset-gallery/actor-warden.md)

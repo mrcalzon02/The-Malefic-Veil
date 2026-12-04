@@ -41,15 +41,9 @@ public record PlayerAppearance(CharacterRoster.Faction faction, int classId, Str
 
     public String factionId() { return faction == null ? UNASSIGNED : faction.name(); }
 
-    /** Bound authored models and the two temporary packaged faction stand-ins. */
+    /** Model binding for the selected Characters PSX cast. */
     public String meshId() {
-        var appearance = CharacterRoster.get(appearanceId);
-        if (appearance.runtimeReady()) return appearance.meshId();
-        return switch (appearanceId) {
-            case "penitent-confessor" -> "hero-occultist";
-            case "begotten-harrower" -> "hero-begotten-harrower";
-            default -> throw new IllegalStateException("Missing packaged appearance " + appearanceId);
-        };
+        return CharacterRoster.get(appearanceId).meshId();
     }
 
     static boolean isHarrower(String roleId) { return FactionClasses.HARROWER_ID.equals(roleId); }

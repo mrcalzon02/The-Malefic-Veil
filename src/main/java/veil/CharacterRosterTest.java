@@ -11,13 +11,13 @@ public final class CharacterRosterTest {
             check(ids.add(model.id()),"Duplicate appearance identifier");
             check(model.title()!=null&&!model.title().isBlank(),"Missing display title");
             check(model.sourceRequirement()!=null&&!model.sourceRequirement().isBlank(),"Missing provenance gate");
-            if(model.runtimeReady())check(model.sourceRequirement().equals("PROJECT_AUTHORED"),
+            if(model.runtimeReady())check(model.sourceRequirement().equals("LOCAL_CHARACTERS_PSX"),
                 "Unverified archive model advertised as ready");
         }
         for(var faction:CharacterRoster.Faction.values())
             check(CharacterRoster.byFaction(faction).size()>=3,"Faction requires three planned appearances");
-        check(CharacterRoster.all().stream().filter(CharacterRoster.Appearance::runtimeReady).count()==4,
-            "Only four existing authored models may be runtime-ready");
+        check(CharacterRoster.all().stream().filter(CharacterRoster.Appearance::runtimeReady).count()==9,
+            "Nine selected PSX character models must be bound");
         check(CharacterRoster.get("not-a-character")==null,"Unknown character should not resolve");
         System.out.println("PASS CharacterRosterTest: three factions, unique IDs and provenance readiness");
     }

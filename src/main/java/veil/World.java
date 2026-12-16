@@ -20,6 +20,12 @@ public final class World {
     public final List<UrbanProp> urbanProps = new ArrayList<>();
     /** Only extra physical obstacles, never every decorative Kenney tile. */
     private final List<UrbanProp> physicalProps = new ArrayList<>();
+    private static final double WALK_RADIUS=.19;
+    private static final int COLLISION_BUCKET=12;
+    private static final int COLLISION_GRID=(SIZE+COLLISION_BUCKET-1)/COLLISION_BUCKET;
+    // Each bucket contains every static circle that could overlap a walker
+    // anywhere in the bucket. Built once from the same authoritative props.
+    private final List<List<UrbanProp>> walkBuckets=new ArrayList<>(COLLISION_GRID*COLLISION_GRID);
     public record UrbanProp(String model,double x,double y,double heading,double scale,double radius,
                             double heightOffset) {
         public UrbanProp(String model,double x,double y,double heading,double scale,double radius){
@@ -108,6 +114,23 @@ public final class World {
         // Trees, shrubs and derelict source-kit trucks have real, shared collision footprints.
         urbanProps.addAll(UrbanDressing.generate(seed,city,spawns));
         for(UrbanProp p:urbanProps)if(p.solid())physicalProps.add(p);
+        for(int i=0;i<COLLISION_GRID*COLLISION_GRID;i++)walkBuckets.add(new ArrayList<>());
+        for(UrbanProp p:physicalProps){
+            // Extra epsilon is broad-phase padding only; the narrow phase
+            // retains the exact existing Math.hypot comparison.
+            double reach=p.radius+WALK_RADIUS+1e-6;
+            int minX=Math.max(0,(int)Math.floor((p.x-reach)/COLLISION_BUCKET));
+            int maxX=Math.min(COLLISION_GRID-1,(int)Math.floor((p.x+reach)/COLLISION_BUCKET));
+            int minY=Math.max(0,(int)Math.floor((p.y-reach)/COLLISION_BUCKET));
+            int maxY=Math.min(COLLISION_GRID-1,(int)Math.floor((p.y+reach)/COLLISION_BUCKET));
+            for(int by=minY;by<=maxY;by++)for(int bx=minX;bx<=maxX;bx++)
+                walkBuckets.get(by*COLLISION_GRID+bx).add(p);
+        }
+        for(int i=0;i<walkBuckets.size();i++)walkBuckets.set(i,List.copyOf(walkBuckets.get(i)));
+    }
+    private static boolean overlaps(UrbanProp p,double x,double y,double radius){
+        double reach=radius+p.radius,dx=x-p.x,dy=y-p.y;
+        return Math.abs(dx)<reach&&Math.abs(dy)<reach&&Math.hypot(dx,dy)<reach;
     }
     public static long mix(long a) {
         a=(a^(a>>>30))*0xbf58476d1ce4e5b9L;
@@ -158,11 +181,11 @@ public final class World {
     }
     /** Generated structures are not overwriteable by player-built devices or buildings. */
     public boolean worldStructureAt(double x,double y,double radius) {
-        if(!Double.isFinite(x)||!Double.isFinite(y)||radius<0)return true;
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(radius)||radius<0)return true;
         if(detailedCity(x,y)){
             if(city.worldStructureAt(x,y,radius))return true;
             for(UrbanProp p:physicalProps)
-                if(Math.hypot(x-p.x,y-p.y)<radius+p.radius)return true;
+                if(overlaps(p,x,y,radius))return true;
             return false;
         }
         int cx=parcelX(x),cy=parcelY(y);
@@ -184,19 +207,31 @@ public final class World {
     }
     public boolean solid(double x,double y){return tile((int)Math.floor(x),(int)Math.floor(y))!=0;}
     public boolean canWalk(double x,double y) {
-        double r=.19;
+        if(!Double.isFinite(x)||!Double.isFinite(y))return false;
+        double r=WALK_RADIUS;
         if(solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r))return false;
-        if(detailedCity(x,y))for(UrbanProp p:physicalProps)
-            if(Math.hypot(x-p.x,y-p.y)<p.radius+r)return false;
+        if(detailedCity(x,y)){
+            int bx=(int)(x/COLLISION_BUCKET),by=(int)(y/COLLISION_BUCKET);
+            for(UrbanProp p:walkBuckets.get(by*COLLISION_GRID+bx))
+                if(overlaps(p,x,y,r))return false;
+        }
         return true;
     }
     public boolean lineClear(double x,double y,double tx,double ty) {
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(tx)||!Double.isFinite(ty))return false;
         double dx=tx-x,dy=ty-y,len=Math.hypot(dx,dy);
+        if(!Double.isFinite(len))return false;
         if(len<.01) return true;
         for(double d=.08;d<len-.08;d+=.08)
             if(solid(x+dx*d/len,y+dy*d/len))return false;
+        double minX=Math.min(x,tx),maxX=Math.max(x,tx);
+        double minY=Math.min(y,ty),maxY=Math.max(y,ty),lenSquared=len*len;
         for(UrbanProp p:physicalProps) {
-            double t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(len*len)));
+            // A padded segment AABB is a rejection test only, not a new
+            // collider. Keep the existing projection and endpoint exclusions.
+            double reach=p.radius+1.0;
+            if(p.x<minX-reach||p.x>maxX+reach||p.y<minY-reach||p.y>maxY+reach)continue;
+            double t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/lenSquared));
             if(t>.05&&t<.95&&Math.hypot(x+dx*t-p.x,y+dy*t-p.y)<p.radius)return false;
         }
         return true;

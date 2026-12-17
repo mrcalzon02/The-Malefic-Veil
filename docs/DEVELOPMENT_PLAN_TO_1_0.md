@@ -145,6 +145,8 @@ Baseline reviewed December 3, 2026, Anchorage time. This is the active execution
 
 ## Where development stands
 
+- December 16 checkpoint `b5b7ac3` built from a clean Windows Java 17 source archive. The shaded client ran from a separate working directory with 87 locked loose assets, the pinned weather library and the local Characters PSX 1.2 cast. Five distinct textured role meshes and signed LAN combat, death lockout and paid station revival passed. Police 17 is the Warden. The automated run does not establish installed two-client visual acceptance or the public cast onboarding path.
+
 | Area | Available today | Release work still open |
 | --- | --- | --- |
 | Source and installer | The exact `d0c16c6` candidate passed the Windows and Linux host, GPU, desktop and impairment workflows. The independently read back `30bd0d3` installer is an unsigned development candidate. | Verify the final candidate and approved Windows publisher. Record human installed gameplay and final exact-build release acceptance. |

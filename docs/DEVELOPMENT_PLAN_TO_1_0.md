@@ -221,6 +221,12 @@ manifest entries and match the runtime source hashes before import. [Beckenburg 
 
 ## Installed City A acceptance session
 
+December 16 automated preflight on Windows Java 17 used the staged desktop JAR
+from `b5b7ac3` with the selected local PSX cast configured. The seeded baseline
+passed 20 Frontage maps and 40 stair round trips. Two signed LAN clients passed
+the upstairs shop pickup, loaded freight drive, cold restart and seeded rollback.
+The human installed two-client session and 30-minute tour remain open.
+
 Use one verified Windows installer revision for both players. Record the executable SHA-256 from the installer receipt, the installed revision, the test hardware and graphics driver, and the start and end times. If the development updater offers a different build, choose **Decline** to keep both installations on the recorded revision. Use two independent accounts and a disposable Frontage world at seed `20261020`.
 
 1. Launch from the installed shortcut. Open **Level Editor (Dev)** for the named world. In **Source Models**, place and transform part of the City A Kit. Undo, redo, save, close and reopen it. Exercise an occupied snap and confirm the saved scene stays intact.
